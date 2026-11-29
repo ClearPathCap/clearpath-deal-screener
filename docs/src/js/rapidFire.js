@@ -50,6 +50,10 @@ export const RF_LABELS = {
   taxIns:     'Preliminary estimate — enter actual to firm up',
   noCarry:    'Pre-rental carrying costs (holding costs while you rehab) are not included.',
 };
+// Property-tax fallback (Dan, 2026-11-29): the ONE place the flat rate lives, as a whole-number percent.
+// Used only when no market is selected or the selected market has no tax data. Aaron is choosing between
+// 1.5 and 1.25; changing it is this one line.
+export const RF_TAX_FALLBACK_PCT = 1.5;
 export const RF_DSCR_TARGET = 1.25;       // shown as a screening target only
 export const RF_FLIP_TARGET = 40000;      // the analyzer's default Min profit target; sets the stress check's "strong" bar
 
@@ -75,7 +79,7 @@ export const RF_ASSUMPTIONS = {
     { key: 'pm',       label: 'Property management',          unit: '%',  def: 8 },
     { key: 'maint',    label: 'Maintenance',                  unit: '%',  def: 5 },
     { key: 'capex',    label: 'CapEx reserve',                unit: '%',  def: 5 },
-    { key: 'tax',      label: 'Property taxes (per year)',    unit: '$',  basis: { pct: 1.5, of: 'price' }, note: RF_LABELS.taxIns },
+    { key: 'tax',      label: 'Property taxes (per year)',    unit: '$',  basis: { tax: true, of: 'price' }, note: RF_LABELS.taxIns },
     { key: 'ins',      label: 'Insurance (per year)',         unit: '$',  basis: { pct: 1.0, of: 'price' }, note: RF_LABELS.taxIns },
   ],
   brrrr: [
@@ -94,7 +98,7 @@ export const RF_ASSUMPTIONS = {
     { key: 'pm',          label: 'Property management',                  unit: '%',  def: 8 },
     { key: 'maint',       label: 'Maintenance',                          unit: '%',  def: 5 },
     { key: 'capex',       label: 'CapEx reserve',                        unit: '%',  def: 5 },
-    { key: 'tax',         label: 'Property taxes (per year)',            unit: '$',  basis: { pct: 1.5, of: 'max' }, note: RF_LABELS.taxIns },
+    { key: 'tax',         label: 'Property taxes (per year)',            unit: '$',  basis: { tax: true, of: 'max' }, note: RF_LABELS.taxIns },
     { key: 'ins',         label: 'Insurance (per year)',                 unit: '$',  basis: { pct: 1.0, of: 'max' }, note: RF_LABELS.taxIns },
   ],
 };
@@ -106,6 +110,7 @@ export function rfInitialState() {
     price: null, repLow: null, repHigh: null, arv: null, rent: null,
     financed: { flip: true, hold: true, brrrr: true },
     overrides: { flip: {}, hold: {}, brrrr: {} },
+    market: null,                                      // the selected market's tax data (rfSetMarket); null = none selected
     invalid: {},                                       // main fields holding a malformed entry
     badOverrides: { flip: {}, hold: {}, brrrr: {} },   // assumption entries that are malformed or out of range (not applied)
   };
@@ -142,17 +147,39 @@ export function rfSetOverride(state, path, key, value, invalid = false) {
   return { ...state, overrides: { ...state.overrides, [path]: o }, badOverrides: { ...(state.badOverrides || {}), [path]: bad } };
 }
 
+// The selected market (the app's active market; Rapid Fire adds no picker of its own). `taxRate` is the
+// market row's annual rate as a fraction (markets.js LTR_MARKETS); anything else means "no tax data".
+export function rfSetMarket(state, market) {
+  if (!market || !market.id) return { ...state, market: null };
+  const r = +market.taxRate;
+  const taxPct = market.taxRate != null && Number.isFinite(r) && r > 0 && r < 0.1 ? Math.round(r * 10000) / 100 : null;
+  return { ...state, market: { id: String(market.id), label: String(market.label || market.id), taxPct } };
+}
+// The rate behind the property-tax default, with its label: the selected market's data, or the flat
+// fallback, saying which and why.
+export function rfTaxRate(state) {
+  const mk = state.market;
+  if (mk && mk.taxPct != null) return { pct: mk.taxPct, source: 'market', label: 'Tax rate: ' + mk.label + ' data' };
+  return { pct: RF_TAX_FALLBACK_PCT, source: 'fallback',
+           label: 'Tax rate: flat estimate (' + (mk ? 'no tax data for ' + mk.label : 'no market selected') + ')' };
+}
+
 // The assumptions in force for a path: each with its value and whether the investor entered it.
 export function rfAssumptions(state, path = rfPath(state)) {
   const o = state.overrides[path] || {};
   const price = state.price || 0, arv = state.arv || 0;
+  const tr = rfTaxRate(state);
   return RF_ASSUMPTIONS[path].map((a) => {
-    let def = a.def;
-    if (a.basis) def = Math.round((a.basis.pct / 100) * (a.basis.of === 'max' ? Math.max(price, arv) : price));
+    let def = a.def, note = a.note;
+    if (a.basis) {
+      const pct = a.basis.tax ? tr.pct : a.basis.pct;
+      def = Math.round((pct / 100) * (a.basis.of === 'max' ? Math.max(price, arv) : price));
+      if (a.basis.tax) note = tr.label + ' · ' + pct + '% of ' + (a.basis.of === 'max' ? 'the higher of purchase price and ARV' : 'purchase price') + ' · ' + a.note;
+    }
     const entered = Object.prototype.hasOwnProperty.call(o, a.key);
     const bad = !!(((state.badOverrides || {})[path] || {})[a.key]);
     const [lo, hi] = rfBounds(a.key, a.unit);
-    return { ...a, def, value: entered ? o[a.key] : def, tag: entered ? 'entered' : 'defaulted', bad, bounds: [lo, hi] };
+    return { ...a, def, note, value: entered ? o[a.key] : def, tag: entered ? 'entered' : 'defaulted', bad, bounds: [lo, hi] };
   });
 }
 const valuesOf = (list) => Object.fromEntries(list.map((a) => [a.key, a.value]));
@@ -275,19 +302,58 @@ export function rapidFireModel(state) {
 }
 
 // The full analyzer's fields for this path (carry-over). Repairs carry the HIGH estimate (conservative).
-// Flip also carries the illustrative loan (blank = the analyzer's all-cash view), so the full analyzer's
-// financing matches the screen the investor just read. A value of '' clears that field.
+// Flip carries the illustrative loan and BRRRR the illustrative purchase loan (blank = the analyzer's
+// all-cash view), so the full analyzer's financing matches the screen the investor just read and never
+// keeps a previous deal's loan. `assumed` marks a loan that came from Rapid Fire's DEFAULT loan percent:
+// it is written, but it must read as a DealFit default, never as the investor's own entry.
+// `expenses` names the analyzer's tax and insurance fields; rfExpenseAction decides each one.
+// A value of '' clears that field.
 export function rfCarryOver(state) {
   const path = rfPath(state);
   const rep = state.repHigh == null ? state.repLow : state.repHigh;
+  const lo = state.repLow == null ? state.repHigh : state.repLow;
+  const o = state.overrides[path] || {};
+  const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
+  const EXP = ' Taxes and insurance carry only if you entered them here; a different deal\u2019s figures are cleared.';
   if (path === 'flip') {
     const r = rfRunFlip(state, rep || 0);
     return { page: 'flip', view: null, note: 'Carries your price, ARV, high repair estimate and the illustrative loan.',
-             fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep, 'f-loan': r.loan > 0 ? r.loan : '' } };
+             fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep, 'f-loan': r.loan > 0 ? r.loan : '' },
+             assumed: { 'f-loan': r.loan > 0 && !has('loanPct') }, expenses: {}, pageNote: '' };
   }
-  if (path === 'hold') return { page: 'rental', view: 'ltr', note: 'Carries your price and rent.', fields: { 'l-price': state.price, 'l-rent': state.rent } };
-  return { page: 'rental', view: 'brrr', note: 'Carries your price, ARV, rent and high repair estimate.',
-           fields: { 'b-price': state.price, 'b-rehab': rep, 'b-arv': state.arv, 'b-rent': state.rent } };
+  if (path === 'hold') {
+    const repTxt = rep > 0 ? (lo !== rep ? usd(lo) + '\u2013' + usd(rep) : usd(rep)) : '';
+    return { page: 'rental', view: 'ltr',
+             note: 'Carries your price and rent.' + (repTxt ? ' The rental analyzer has no repair field, so its cash to close leaves out your repairs (' + repTxt + ').' : '') + EXP,
+             fields: { 'l-price': state.price, 'l-rent': state.rent }, assumed: {},
+             expenses: { 'l-tax': 'tax', 'l-ins': 'ins' }, priceField: 'l-price', arvField: null,
+             pageNote: repTxt ? 'From Rapid Fire: your repairs (' + repTxt + ') are not in this analyzer\u2019s cash to close. It has no repair field, so add them to your own cash plan.' : '' };
+  }
+  const r = rfRunBrrrr(state, rep || 0);
+  return { page: 'rental', view: 'brrr', note: 'Carries your price, ARV, rent, high repair estimate and the illustrative purchase loan.' + EXP,
+           fields: { 'b-price': state.price, 'b-rehab': rep, 'b-arv': state.arv, 'b-rent': state.rent, 'b-acqloan': r.inp.acqLoan > 0 ? r.inp.acqLoan : '' },
+           assumed: { 'b-acqloan': r.inp.acqLoan > 0 && !has('acqPct') },
+           expenses: { 'b-tax': 'tax', 'b-ins': 'ins' }, priceField: 'b-price', arvField: 'b-arv', pageNote: '' };
+}
+const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
+
+// Tax and insurance on carry-over (closure L-b; Dan's corrective pass, 2026-11-29). Rapid Fire's figures
+// are estimates unless the investor entered them here, so:
+//  - an amount the investor ENTERED in Rapid Fire is written (it is their own figure);
+//  - an estimate is never written as if it were entered: the analyzer keeps its own rules (its market
+//    estimate where it applies one, otherwise Pending until an actual figure is entered);
+//  - a figure already in the analyzer stays only when the analyzer holds the SAME deal: its purchase
+//    price equals the carried price (an automatic BRRRR tax is ARV-based, so its ARV must match too).
+//    That keeps the investor's own same-deal edits; a different deal's tax or insurance is cleared.
+// `existing` = { present, userEdited, price, arv } read from the analyzer BEFORE anything is written.
+export function rfExpenseAction(state, key, existing, path = rfPath(state)) {
+  const o = state.overrides[path] || {};
+  if (Object.prototype.hasOwnProperty.call(o, key)) return { action: 'write', value: o[key] };
+  if (!existing || !existing.present) return { action: 'keep' };
+  const eq = (a, b) => a != null && b != null && Number.isFinite(+a) && Number.isFinite(+b) && Math.round(+a) === Math.round(+b);
+  const sameDeal = eq(existing.price, state.price)
+    && (path !== 'brrrr' || key !== 'tax' || existing.userEdited || eq(existing.arv, state.arv));
+  return { action: sameDeal ? 'keep' : 'clear' };
 }
 
 // Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"

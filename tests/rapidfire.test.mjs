@@ -56,7 +56,9 @@ console.log('— §C Hold —');
   ok(near(v('dscr').low, L.dscr) && !v('dscr').isRange && /1\.25/.test(m.results[2].note) && /DealFit screening target, not a universal lender requirement/.test(m.results[2].note), 'C4 DSCR is one value with the 1.25 screening-target label');
   ok(m.flags.includes(R.RF_LABELS.noCarry), 'C5 the plain flag: pre-rental carrying costs are not included');
   const a = Object.fromEntries(m.assumptions.map((x) => [x.key, x]));
-  ok(a.tax.value === 3000 && a.ins.value === 2000 && a.tax.note === 'Preliminary estimate — enter actual to firm up', 'C6 taxes 1.5% / insurance 1.0% of purchase, labeled preliminary');
+  // Re-pinned 2026-11-29 (Dan's corrective pass): the tax note now opens with its rate label; no market = the flat fallback.
+  ok(a.tax.value === 3000 && a.ins.value === 2000 && a.tax.note === 'Tax rate: flat estimate (no market selected) · 1.5% of purchase price · Preliminary estimate — enter actual to firm up'
+     && a.ins.note === 'Preliminary estimate — enter actual to firm up', 'C6 no market: taxes 1.5% (flat fallback, labeled) / insurance 1.0% of purchase, labeled preliminary');
   const m2 = R.rapidFireModel(R.rfSetField(s, 'rent', null));
   ok(!m2.ready && m2.prompts.includes('Enter the monthly rent to see Hold results.') && m2.results.every((r) => r.value === null), 'C7 missing rent: a prompt, no numbers');
   ok(R.rfSetField(s, 'rent', null).rent === null, 'C8 rent is never invented');
@@ -165,7 +167,9 @@ console.log('— §J independent review round 1 regressions —');
   const cb = R.rapidFireModel(R.rfSetBrrrr(R.rfSetStrategy(deal({ price: 150000, arv: 260000, repLow: 10000, repHigh: 30000 }), 'hold'), true));
   ok(cb.results[0].value.low < 0 && /returns more cash than you put in/.test(cb.results[0].note), 'J12 negative capital left is explained as cash back');
   // L5 / M1: carry-over notes and order
-  ok(/price and rent\.$/.test(R.rfCarryOver(h).note) && !/repair/.test(R.rfCarryOver(h).note), 'J13 the Hold carry note does not promise repairs (review L5)');
+  // Re-pinned 2026-11-29: the note still never promises repairs (review L5) and now says they are NOT carried (never silently lost).
+  ok(/^Carries your price and rent\. The rental analyzer has no repair field, so its cash to close leaves out your repairs \(\$30,000–\$50,000\)\./.test(R.rfCarryOver(h).note)
+     && !/carries[^.]*repair/i.test(R.rfCarryOver(h).note), 'J13 the Hold carry note does not promise repairs and says they are left out (review L5)');
   ok(R.rfCarryOver(deal()).fields['f-loan'] === 150000 && R.rfCarryOver(R.rfSetFinanced(deal(), 'flip', false)).fields['f-loan'] === '', 'J14 Flip carries the illustrative loan (blank = all-cash), so the analyzer matches (review M1)');
   const fn = viewSrc.slice(viewSrc.indexOf('export function rfOpenFullAnalyzer'));
   ok(fn.indexOf('written.push(el)') < fn.indexOf('_deps.showPage(c.page)') && fn.indexOf('switchRentalView(c.view') < fn.indexOf("dispatchEvent(new Event('input'"), 'J15 carry-over writes the fields, then switches page, then marks an old result stale (review M1)');
@@ -176,6 +180,60 @@ console.log('— §J independent review round 1 regressions —');
   const b2 = R.rfClearBad(R.rfSetOverride(h, 'hold', 'loanPct', 120), 'hold');
   const a2 = Object.fromEntries(R.rfAssumptions(b2).map((x) => [x.key, x]));
   ok(!a2.loanPct.bad && a2.loanPct.value === 80 && a2.loanPct.tag === 'defaulted' && /_state = rfClearBad\(_state, path\);/.test(viewSrc), 'J19 switching back to a path clears its rejected entries (closure L-a)'); }
+
+console.log('— §K corrective pass: market tax, carry-over isolation, provenance —');
+{ const h = R.rfSetStrategy(deal(), 'hold'), b = R.rfSetBrrrr(h, true);
+  const CLT = { id: 'charlotte-nc', label: 'Charlotte, NC', taxRate: 0.0083 };
+  const tax = (s) => R.rfAssumptions(s).find((x) => x.key === 'tax');
+  const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  ok(R.RF_TAX_FALLBACK_PCT === 1.5 && (code.match(/\b1\.5\b/g) || []).length === 1 && /export const RF_TAX_FALLBACK_PCT = 1\.5;/.test(code) && /basis: \{ tax: true, of: 'price' \}/.test(code) && /basis: \{ tax: true, of: 'max' \}/.test(code),
+     'K1 the flat tax fallback is ONE named constant (1.5%), used by both rental paths');
+  const hm = R.rfSetMarket(h, CLT), t = tax(hm);
+  ok(t.value === 1660 && t.tag === 'defaulted' && t.note.startsWith('Tax rate: Charlotte, NC data · 0.83% of purchase price · Preliminary estimate'), 'K2 a selected market: Hold tax = price × the market rate, labeled "Tax rate: Charlotte, NC data"');
+  ok(near(R.rapidFireModel(hm).results[0].value.low, F.computeLtr({ price: 200000, rentMo: 2000, tax: 1660, ins: 2000 }).cashFlowMo), 'K3 the market tax reaches the engine');
+  const bt = tax(R.rfSetMarket(b, CLT));
+  ok(bt.value === Math.round(320000 * 0.0083) && /of the higher of purchase price and ARV/.test(bt.note), 'K4 BRRRR market tax uses the higher of price and ARV');
+  ok(tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).note.startsWith('Tax rate: flat estimate (no tax data for Augusta, GA) · 1.5% of purchase price') && tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).value === 3000,
+     'K5 a market without tax data: the flat fallback, labeled with why');
+  ok(tax(R.rfSetMarket(h, null)).note.startsWith('Tax rate: flat estimate (no market selected)'), 'K6 no market selected: the flat fallback, labeled');
+  ok([0, -0.01, 0.5, 'x', NaN].every((r) => tax(R.rfSetMarket(h, { id: 'm', label: 'M', taxRate: r })).value === 3000), 'K7 an unusable market rate (0, negative, 50%, text) falls back to the flat rate');
+  const te = tax(R.rfSetOverride(R.rfSetMarket(h, CLT), 'hold', 'tax', 4100));
+  ok(te.value === 4100 && te.tag === 'entered', 'K8 an entered tax wins over the market estimate');
+  const mainSrc = rd('docs/src/js/main.js');
+  ok(/getMarket: \(\) => \{ const id = getActiveMarketId\(\); return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate \} : null; \}/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
+     'K9 the rate is the app\'s selected market\'s LTR tax data; Rapid Fire adds no market picker');
+  // Carry-over isolation (closure L-b) — rfExpenseAction against what the analyzer already holds
+  const X = (o) => ({ present: true, userEdited: false, price: 200000, arv: 320000, ...o });
+  const act = (s, key, ex, path) => R.rfExpenseAction(s, key, ex, path).action;
+  ok(act(R.rfSetOverride(h, 'hold', 'tax', 4100), 'tax', X({ price: 150000, userEdited: true })) === 'write' && R.rfExpenseAction(R.rfSetOverride(h, 'hold', 'tax', 4100), 'tax', X({})).value === 4100,
+     'K10 a tax the investor ENTERED in Rapid Fire is written');
+  ok(act(h, 'tax', X({ price: 150000 })) === 'clear' && act(h, 'tax', X({ price: 150000, userEdited: true })) === 'clear', 'K11 a different deal\'s tax (auto or typed) is cleared, never kept beside the new numbers (closure L-b)');
+  ok(act(h, 'tax', X({ userEdited: true })) === 'keep' && act(h, 'tax', X({})) === 'keep', 'K12 the same deal (same purchase price): the analyzer\'s tax stays — the investor\'s same-deal edit is kept');
+  ok(act(h, 'ins', X({ price: 150000, userEdited: true })) === 'clear' && act(h, 'ins', X({ userEdited: true })) === 'keep' && act(R.rfSetOverride(h, 'hold', 'ins', 1800), 'ins', X({})) === 'write', 'K13 insurance follows the same isolation');
+  ok(act(b, 'tax', X({ arv: 300000 }), 'brrrr') === 'clear' && act(b, 'tax', X({ arv: 300000, userEdited: true }), 'brrrr') === 'keep' && act(b, 'ins', X({ arv: 300000 }), 'brrrr') === 'keep',
+     'K14 BRRRR: an automatic (ARV-based) tax is cleared when the ARV changes; a typed tax or insurance on the same deal stays');
+  ok(act(h, 'tax', X({ present: false, price: 150000 })) === 'keep' && act(h, 'tax', X({ price: null })) === 'clear', 'K15 a blank field stays blank (Pending / the analyzer\'s own estimate); an unreadable price counts as a different deal');
+  const all = [deal(), h, b].map((s) => R.rfCarryOver(s));
+  ok(all.every((c) => !['l-tax', 'l-ins', 'b-tax', 'b-ins'].some((id) => id in c.fields)), 'K16 an estimated tax or insurance is never written as a carried field (estimates stay estimates; Pending stays Pending)');
+  const cb = R.rfCarryOver(b);
+  ok(cb.fields['b-acqloan'] === 150000 && cb.assumed['b-acqloan'] === true && R.rfCarryOver(R.rfSetFinanced(b, 'brrrr', false)).fields['b-acqloan'] === ''
+     && R.rfCarryOver(R.rfSetOverride(b, 'brrrr', 'acqPct', 70)).assumed['b-acqloan'] === false, 'K17 BRRRR carries the purchase loan (blank = all-cash), so a previous deal\'s loan never stays; a default loan is marked as one');
+  ok(R.rfCarryOver(deal()).assumed['f-loan'] === true && R.rfCarryOver(R.rfSetOverride(deal(), 'flip', 'loanPct', 70)).assumed['f-loan'] === false && R.rfCarryOver(R.rfSetFinanced(deal(), 'flip', false)).assumed['f-loan'] === false,
+     'K18 Flip: a loan from the default 75% is marked assumed; an entered loan percent is the investor\'s');
+  const ch = R.rfCarryOver(h), c0 = R.rfCarryOver(R.rfSetField(R.rfSetField(h, 'repLow', 0), 'repHigh', 0)), c1 = R.rfCarryOver(R.rfSetField(h, 'repLow', null));
+  ok(/^From Rapid Fire: your repairs \(\$30,000–\$50,000\) are not in this analyzer’s cash to close\./.test(ch.pageNote) && c0.pageNote === '' && !/repair/.test(c0.note) && /\(\$50,000\)/.test(c1.pageNote),
+     'K19 Hold → LTR: repairs are never silently lost — the rental page says they are left out (no line when repairs are $0)');
+  const FL = await import('../docs/src/js/flip.js');
+  const base = { used: { hold: 5, cc1: 2, cc2: 5, carry: 900, target: 40000, rate: 10, points: 3, loan: 150000, rep: 50000, self: false, financed: true }, raw: {}, defaults: {}, repSource: 'manual', cls: 'warm' };
+  const li = (o) => FL.flipFirstLookModel({ ...base, ...o }).items.find((i) => i.key === 'loan');
+  ok(li({ assumedLoan: true }).source === 'DealFit default' && li({}).source === 'Your entry' && li({ assumedLoan: true, prefilled: { 'f-loan': true } }).source === 'From your saved deal',
+     'K20 Quick look: a carried default loan reads "DealFit default", never "Your entry"; a typed loan and a saved deal read as before');
+  const fn = viewSrc.slice(viewSrc.indexOf('export function rfOpenFullAnalyzer'));
+  ok(fn.indexOf('before[id] = {') > 0 && fn.indexOf('before[id] = {') < fn.indexOf('put(el, v, !assumed)') && /for \(const el of \[\.\.\.written, \.\.\.cleared\]\) \{ try \{ el\.dispatchEvent\(new Event\('input'/.test(fn)
+     && /if \(assumed\) el\.dataset\.rfDefault = '1'; else delete el\.dataset\.rfDefault;/.test(fn) && /if \(!e \|\| e\.isTrusted\) delete el\.dataset\.rfDefault;/.test(viewSrc),
+     'K21 the analyzer\'s tax / insurance are read BEFORE anything is written; cleared fields mark an old result stale; a default loan loses its mark on a real keystroke');
+  const ltrView = html.slice(html.indexOf('id="rental-view-ltr"'), html.indexOf('id="ltr-slots"') + 400);
+  ok(/<p class="rf-carried" id="rf-carried-ltr" role="status" hidden><\/p>/.test(ltrView) && /function clearNewDeal\(type\) \{\r?\n  rfForgetCarry\(type\);/.test(mainSrc), 'K22 the rental page\'s "from Rapid Fire" line starts hidden and Clear & New Deal drops it'); }
 
 console.log('— §I the screen module loads without a page —');
 { const V = await import('../docs/src/js/rapidFireView.js');

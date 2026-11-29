@@ -448,7 +448,23 @@ if (base) {
     if (cur.split(REFERRAL_LINE).length !== 2) return false;   // exactly one insertion per engine file
     return cur.split(REFERRAL_LINE).join("';") === prod;
   };
-  const forbiddenNow = forbidden.filter(f => !c1Only(f) && !referralOnly(f));
+  // RE-PINNED 2026-11-29 (Rapid Fire corrective pass, Dan; flag for owner confirmation at release): flip.js may differ
+  // from its base ONLY by the Quick look's loan SOURCE label — a loan Rapid Fire carried from its default percent reads
+  // "DealFit default", never "Your entry". Display only: no calculation, verdict, record or handler changes. Swap exactly
+  // those three edits back; the rest must equal the base byte for byte (pinned by tests/rapidfire K20).
+  const RF_LOAN_SWAPS = [
+    ["\n    // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.\n    assumedLoan: flag('f-loan', 'rfDefault'),", ''],
+    ['adoptedTarget = null, assumedLoan = false, repSource', 'adoptedTarget = null, repSource'],
+    ["prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');", "prefilled['f-loan'] ? 'saved' : 'entry');"],
+  ];
+  const rfLoanOnly = (f, ref) => {
+    if (!/\/flip\.js$/.test(f)) return false;
+    const n = (t) => t.replace(/\r\n/g, '\n');
+    let cur = n(readFileSync(join(root, f), 'utf8'));
+    for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
+    return cur === n(execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8' }));
+  };
+  const forbiddenNow = forbidden.filter(f => !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base));
   ok(forbiddenNow.length === 0, 'E1 engines, sign-in, Supabase, vendor, tier/storage and legal files are byte-identical to production (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', base + ':docs/index.html'], { encoding: 'utf8' });

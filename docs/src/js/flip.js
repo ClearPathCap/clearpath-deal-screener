@@ -245,6 +245,8 @@ export function analyzeFlip() {
     // A saved-deal review prefill marks fields userEdited (to protect them from
     // presets) AND reviewPrefill; a real keystroke clears reviewPrefill.
     prefilled: Object.fromEntries(FL_IDS.concat(['f-loan', 'self-reno']).map(id => [id, flag(id, 'reviewPrefill')])),
+    // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.
+    assumedLoan: flag('f-loan', 'rfDefault'),
     presetText: _presetText,
     adoptedTarget: _adoptedTarget,
     repSource: lastFlipResult.repSource,
@@ -270,7 +272,7 @@ const FL_SRC = { entry: 'Your entry', adopted: 'DealFit suggestion you adopted',
 // Not counted as assumptions: the user's own entry or adopted choice, and a
 // saved deal's value (its origin is unknown — the lead asks the user to confirm it).
 const FL_NOT_ASSUMED = new Set(['entry', 'adopted', 'saved']);
-export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, presetText = {}, adoptedTarget = null, repSource, cls, addr, state, ptype }) {
+export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype }) {
   const pctTxt = (v) => (Math.round(v * 100) / 100) + '%';
   const sourceOf = (id, { marketDriven = false } = {}) => {
     const r = String(raw[id] ?? '').trim();
@@ -293,7 +295,7 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
   // "From your saved deal", like every other prefilled value. L3 (law §5): every
   // loan figure carries "(est.)".
   if (used.financed) {
-    add('loan', 'Loan amount', fmt(used.loan) + ' (est.)', prefilled['f-loan'] ? 'saved' : 'entry');
+    add('loan', 'Loan amount', fmt(used.loan) + ' (est.)', prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');
     add('rate', 'Loan rate (interest-only)', pctTxt(used.rate) + ' (est.)', sourceOf('f-rate'));
     add('points', 'Points', pctTxt(used.points) + ' (est.)', sourceOf('f-points'));
   } else {

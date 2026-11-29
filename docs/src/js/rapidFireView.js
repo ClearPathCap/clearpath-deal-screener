@@ -6,11 +6,12 @@ import { escapeHtml } from './format.js';
 import {
   rfInitialState, rfPath, rfSetStrategy, rfSetBrrrr, rfSetField, rfSetFinanced, rfSetOverride,
   rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, rfClearBad, RF_LABELS,
+  rfSetMarket, rfExpenseAction,
 } from './rapidFire.js';
 
 let _state = rfInitialState();
-let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null };
-let _assumptionPath = null;           // which path's assumption list is on screen
+let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null };
+let _assumptionPath = null;           // which path (and market) the assumption list on screen was built for
 let _statusTimer = 0;
 
 const $ = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -55,6 +56,33 @@ export function initRapidFire(deps = {}) {
     });
     list.addEventListener('change', (e) => { if (e.target && e.target.dataset && e.target.dataset.rfKey) renderAssumptions(false, true); });   // a cleared field shows its default again
   }
+  // A carried loan that came from Rapid Fire's default percent reads as a DealFit default until the
+  // investor types in that field (a real keystroke only; the carry-over's own events are untrusted).
+  for (const id of ['f-loan', 'b-acqloan']) {
+    const el = $(id);
+    if (!el || el.dataset.rfAssumedWired) continue;
+    el.dataset.rfAssumedWired = '1';
+    el.addEventListener('input', (e) => { if (!e || e.isTrusted) delete el.dataset.rfDefault; });
+  }
+  // The rental page's carried-repairs line goes when the investor changes that deal's price.
+  const lp = $('l-price');
+  if (lp && !lp.dataset.rfCarryWired) {
+    lp.dataset.rfCarryWired = '1';
+    lp.addEventListener('input', (e) => { if (!e || e.isTrusted) rfForgetCarry('ltr'); });
+  }
+}
+
+// Clear & New Deal (main.js) and a new price drop the "from Rapid Fire" line on that analyzer.
+export function rfForgetCarry(type) {
+  const n = $('rf-carried-' + type);
+  if (n) { n.hidden = true; n.textContent = ''; }
+}
+
+// The app's selected market, read fresh on every render (sign-in can hydrate markets at any time).
+function syncMarket() {
+  let mk = null;
+  try { mk = _deps.getMarket ? _deps.getMarket() : null; } catch { mk = null; }
+  _state = rfSetMarket(_state, mk);
 }
 
 export function openRapidFire() {
@@ -73,6 +101,7 @@ export function rfUiSetBrrrr(on) { _state = rfSetBrrrr(_state, on); render(); }
 
 function render() {
   if (typeof document === 'undefined' || !$('page-rapid')) return;
+  syncMarket();
   const path = rfPath(_state);
   const isHold = _state.strategy === 'hold';
   const rFlip = $('rf-s-flip'), rHold = $('rf-s-hold');
@@ -87,9 +116,11 @@ function render() {
     const el = $(id); if (!el) continue;
     if ((_state.invalid || {})[key]) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
   }
-  renderAssumptions(_assumptionPath !== path);
+  renderAssumptions(_assumptionPath !== assumptionKey());
   renderResults();
 }
+// The assumption list is rebuilt when the path or the market changes (the tax row's label follows the market).
+function assumptionKey() { return rfPath(_state) + '|' + ((_state.market && _state.market.id) || ''); }
 
 function renderResults() {
   const m = rapidFireModel(_state);
@@ -140,8 +171,8 @@ function renderAssumptions(rebuild, settle = false) {
   const path = rfPath(_state);
   let m = rapidFireModel(_state);
   const financed = !!_state.financed[path];
-  if (rebuild || _assumptionPath !== path) {
-    _assumptionPath = path;
+  if (rebuild || _assumptionPath !== assumptionKey()) {
+    _assumptionPath = assumptionKey();
     _state = rfClearBad(_state, path);          // closure L-a: a rebuilt list never shows an error next to the default it uses
     list.innerHTML =
       '<label class="rf-fin"><input type="checkbox" id="rf-financed"' + (financed ? ' checked' : '') + ' aria-describedby="rf-fin-note"> Model with financing</label>'
@@ -178,22 +209,48 @@ function renderAssumptions(rebuild, settle = false) {
 // The path into the full analyzer. Review M1: the values are written FIRST, then the page and sub-view
 // switch (so market presets see the new price / ARV), then each field announces the change so a result
 // already on that page is marked stale instead of sitting next to new inputs.
+// Dan's corrective pass (2026-11-29): tax and insurance follow rfExpenseAction (read BEFORE anything is
+// written): the investor's Rapid Fire entry is written as theirs; a same-deal figure already there stays;
+// a different deal's figure is cleared, so the analyzer re-estimates it or shows it Pending. An estimate
+// is never written as an entered figure, and a default loan is marked so it never reads "Your entry".
 export function rfOpenFullAnalyzer() {
   const m = rapidFireModel(_state);
   if (!m.ready) return { status: 'incomplete' };
   const c = rfCarryOver(_state);
-  const written = [];
+  const num = (el) => { if (!el) return null; const r = rfReadMoney(el.value); return r.invalid ? null : r.value; };
+  const before = {};
+  for (const id of Object.keys(c.expenses)) {
+    const el = $(id);
+    if (el) before[id] = { present: String(el.value || '').trim() !== '', userEdited: !!el.dataset.userEdited,
+                           price: num($(c.priceField)), arv: c.arvField ? num($(c.arvField)) : null };
+  }
+  const written = [], cleared = [], kept = [];
+  const put = (el, v, own) => {
+    el.value = v === '' ? '' : Math.round(v).toLocaleString('en-US');
+    if (own && v !== '') el.dataset.userEdited = '1'; else delete el.dataset.userEdited;
+    delete el.dataset.autoFilled; delete el.dataset.reviewPrefill;
+    if (_deps.refreshMask) _deps.refreshMask(el);
+  };
   for (const [id, v] of Object.entries(c.fields)) {
     const el = $(id);
     if (!el || v == null) continue;
-    el.value = v === '' ? '' : Math.round(v).toLocaleString('en-US');
-    el.dataset.userEdited = '1';          // the investor's own number: market presets must not replace it
-    delete el.dataset.autoFilled;
-    if (_deps.refreshMask) _deps.refreshMask(el);
+    const assumed = !!(c.assumed && c.assumed[id]);
+    put(el, v, !assumed);                 // the investor's own number: market presets must not replace it
+    if (assumed) el.dataset.rfDefault = '1'; else delete el.dataset.rfDefault;
     written.push(el);
   }
+  for (const [id, key] of Object.entries(c.expenses)) {
+    const el = $(id);
+    if (!el || !before[id]) continue;
+    const act = rfExpenseAction(_state, key, before[id]);
+    if (act.action === 'write') { put(el, act.value, true); written.push(el); }
+    else if (act.action === 'clear') { put(el, '', false); cleared.push(el); }
+    else kept.push(el);
+  }
+  const note = $('rf-carried-' + (c.view || c.page));
+  if (note) { note.textContent = c.pageNote || ''; note.hidden = !c.pageNote; }
   if (_deps.showPage) _deps.showPage(c.page);
   if (c.view && _deps.switchRentalView) _deps.switchRentalView(c.view, $('subtab-' + c.view));
-  for (const el of written) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }
-  return { status: 'opened', page: c.page, view: c.view, fields: written.map((e) => e.id) };
+  for (const el of [...written, ...cleared]) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }
+  return { status: 'opened', page: c.page, view: c.view, fields: written.map((e) => e.id), cleared: cleared.map((e) => e.id), kept: kept.map((e) => e.id) };
 }

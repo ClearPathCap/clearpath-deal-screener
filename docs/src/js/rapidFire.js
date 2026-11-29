@@ -348,9 +348,10 @@ const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
 //  - `prev` = the analyzer's current values for the carried deal fields (null = blank or unreadable);
 //  - `last` = what Rapid Fire's last carry into this analyzer wrote ({ sig, wrote }), or null when there was
 //    none or a Clear & New Deal / saved-deal review has happened since.
-// A blank analyzer price means there is no previous deal. If the analyzer still holds exactly what Rapid
-// Fire last wrote there, the deal is the same when at most ONE of Rapid Fire's four inputs changed since
-// (price, repair range, ARV, rent: a new offer, a rent update). Otherwise it is the same deal only when
+// A blank analyzer price means there is no previous deal. While Rapid Fire's last carry still holds that
+// analyzer (no Clear & New Deal or review since), the deal is the same when at most ONE of Rapid Fire's four
+// inputs changed since (price, repair range, ARV, rent: a new offer, a rent update) — whatever the investor
+// refined in the analyzer itself meanwhile (closure N1). With no such carry, it is the same deal only when
 // every carried input matches. Anything else is a different deal: the view runs that analyzer's own Clear
 // & New Deal before writing, so no previous deal's tax, insurance, address, loan or pending saved-deal
 // review sits next to the new numbers. Loans are financing, not identity.
@@ -362,7 +363,7 @@ export function rfSameDeal(carry, prev, last, state) {
   const keys = Object.keys(carry.fields).filter((id) => !(id in (carry.assumed || {})));
   const eq = (a, b) => a != null && b != null && Number.isFinite(+a) && Number.isFinite(+b) && Math.round(+a) === Math.round(+b);
   const strict = keys.filter((id) => !eq(prev[id], carry.fields[id]));
-  if (last && last.wrote && keys.every((id) => eq(prev[id], last.wrote[id]))) {
+  if (last && last.sig) {
     const now = rfDealSig(state), was = last.sig || {};
     const same1 = (a, b) => (a == null && b == null) || eq(a, b);
     const changed = ['price', 'rep', 'arv', 'rent'].filter((k) => k === 'rep'

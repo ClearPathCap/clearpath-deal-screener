@@ -212,7 +212,8 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
      'K12 same price is NOT an identity: a different rent at the same price is a different deal; a new price AND new repairs after a carry is a new deal (review M1 wrong keep)');
   ok(SD(R.rfSetField(h, 'price', 190000), P, LAST(h)).same && SD(R.rfSetField(h, 'rent', 2100), P, LAST(h)).same && SD(R.rfSetField(R.rfSetField(h, 'repLow', 25000), 'repHigh', 45000), P, LAST(h)).same,
      'K13 Rapid Fire\'s own carried deal re-screened with ONE input changed (a new offer, a rent update, a new repair range) stays the same deal (review M1 wrong wipe)');
-  ok(!SD(R.rfSetField(h, 'price', 190000), { 'l-price': 200000, 'l-rent': 2050 }, LAST(h)).same, 'K13b if the investor changed the analyzer since the carry, only an exact match counts as the same deal');
+  ok(SD(h, { 'l-price': 200000, 'l-rent': 1950 }, LAST(h)).same && SD(R.rfSetField(h, 'price', 190000), { 'l-price': 205000, 'l-rent': 1950 }, LAST(h)).same && !SD(h, { 'l-price': 200000, 'l-rent': 1950 }, null).same,
+     'K13b the investor\'s own refinements in the analyzer after a carry never turn the next carry into a new deal (closure N1); with no carry, only an exact match is the same deal');
   const bp = { 'b-price': 200000, 'b-rehab': 50000, 'b-arv': 320000, 'b-rent': 2000, 'b-acqloan': 99999 };
   ok(SD(b, bp, null).same && !SD(b, { ...bp, 'b-arv': 300000 }, null).same && SD(R.rfSetField(b, 'arv', 330000), { ...bp, 'b-acqloan': 150000 }, LAST(b)).same, 'K14 BRRRR: loans are financing, not identity; price, rehab, ARV and rent are');
   const X = (o) => ({ present: true, userEdited: false, arvChanged: false, ...o });
@@ -243,7 +244,7 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
      && fn.indexOf('_deps.clearDeal(c.type)') < fn.indexOf('put(el, v, !assumed)') && /for \(const el of \[\.\.\.written, \.\.\.cleared\]\) \{ try \{ el\.dispatchEvent\(new Event\('input'/.test(fn)
      && /if \(assumed\) el\.dataset\.rfDefault = '1'; else delete el\.dataset\.rfDefault;/.test(fn) && /if \(!e \|\| e\.isTrusted\) delete el\.dataset\.rfDefault;/.test(viewSrc),
      'K21 the analyzer is read BEFORE anything is written; a different deal runs Clear & New Deal first; written and cleared fields mark an old result stale; a default loan loses its mark on a real keystroke');
-  ok(/New deal: the previous numbers here were cleared, including your ' \+ list\(lost\) \+ '\./.test(fn) && /lost\.push\(\(key === 'tax' \? 'tax \$' : 'insurance \$'\) \+ v\)/.test(fn) && /lost\.push\('address'\)/.test(fn),
+  ok(/if \(!sd\.same\) notes\.push\('New deal: Clear & New Deal reset the previous numbers here' \+ \(lost\.length \? ', including your ' \+ list\(lost\) : ''\) \+ '\.'/.test(fn) && /\(Object\.keys\(c\.expenses\)\.length \? ' Enter this property/.test(fn) && /\['brrr', 'b-rehab'\]/.test(viewSrc) && /lost\.push\(\(key === 'tax' \? 'tax \$' : 'insurance \$'\) \+ v\)/.test(fn) && /lost\.push\('address'\)/.test(fn),
      'K21b a typed tax, insurance or address cleared for a new deal is named on the page (never silently lost)');
   ok(/Same deal: kept your ' \+ list\(keptTyped\) \+ '\. If this is a different property, use Clear & New Deal\.'/.test(fn) && /_lastCarry\[c\.type\] = \{ sig: rfDealSig\(_state\), wrote: \{ \.\.\.c\.fields \} \};/.test(fn),
      'K21c typed figures KEPT on a same-deal carry are named too, with the way out (Clear & New Deal)');

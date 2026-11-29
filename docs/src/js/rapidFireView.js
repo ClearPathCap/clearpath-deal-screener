@@ -68,7 +68,8 @@ export function initRapidFire(deps = {}) {
     el.addEventListener('input', (e) => { if (!e || e.isTrusted) delete el.dataset.rfDefault; });
   }
   // An analyzer's "from Rapid Fire" line goes when the investor types a new price there.
-  for (const [type, id] of Object.entries(PRICE_FIELD)) {
+  // Closure N3: on BRRRR, typing a rehab amount answers the "$0 repairs" line too.
+  for (const [type, id] of [...Object.entries(PRICE_FIELD), ['brrr', 'b-rehab']]) {
     const el = $(id);
     if (!el || el.dataset.rfCarryWired) continue;
     el.dataset.rfCarryWired = '1';
@@ -270,7 +271,9 @@ export function rfOpenFullAnalyzer() {
   }
   const notes = [];
   const list = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
-  if (lost.length) notes.push('New deal: the previous numbers here were cleared, including your ' + list(lost) + '. Enter this property\u2019s figures; until then the analyzer estimates the tax or shows it Pending.');
+  // Closure N2: say it for every new deal, name the typed figures, and mention tax only where the analyzer has it.
+  if (!sd.same) notes.push('New deal: Clear & New Deal reset the previous numbers here' + (lost.length ? ', including your ' + list(lost) : '') + '.'
+    + (Object.keys(c.expenses).length ? ' Enter this property\u2019s tax and insurance; until then the analyzer estimates the tax or shows it Pending.' : ''));
   if (keptTyped.length) notes.push('Same deal: kept your ' + list(keptTyped) + '. If this is a different property, use Clear & New Deal.');
   if (c.pageNote) notes.push(c.pageNote);
   const note = $('rf-carried-' + c.type);

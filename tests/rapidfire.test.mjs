@@ -171,7 +171,11 @@ console.log('— §J independent review round 1 regressions —');
   ok(fn.indexOf('written.push(el)') < fn.indexOf('_deps.showPage(c.page)') && fn.indexOf('switchRentalView(c.view') < fn.indexOf("dispatchEvent(new Event('input'"), 'J15 carry-over writes the fields, then switches page, then marks an old result stale (review M1)');
   ok(/rf-financed'\) \{ _state = rfSetFinanced\(_state, path, t\.checked\); renderAssumptions\(false\);/.test(viewSrc), 'J16 the financing toggle is never rebuilt under the focus (review M3)');
   ok(!/id="rf-results" aria-live/.test(page) && /id="rf-status" role="status" aria-live="polite"/.test(page), 'J17 one settled screen-reader summary instead of re-announcing every card (review L1)');
-  ok(/class="rf-back" onclick="rfBack\(\)"/.test(page) && /export function rfBack\(\)/.test(viewSrc), 'J18 an on-screen Back (review L6)'); }
+  ok(/class="rf-back" onclick="rfBack\(\)"/.test(page) && /export function rfBack\(\)/.test(viewSrc), 'J18 an on-screen Back (review L6)');
+  // Closure L-a: a rebuilt list drops rejected entries, so no error sits next to the default in force
+  const b2 = R.rfClearBad(R.rfSetOverride(h, 'hold', 'loanPct', 120), 'hold');
+  const a2 = Object.fromEntries(R.rfAssumptions(b2).map((x) => [x.key, x]));
+  ok(!a2.loanPct.bad && a2.loanPct.value === 80 && a2.loanPct.tag === 'defaulted' && /_state = rfClearBad\(_state, path\);/.test(viewSrc), 'J19 switching back to a path clears its rejected entries (closure L-a)'); }
 
 console.log('— §I the screen module loads without a page —');
 { const V = await import('../docs/src/js/rapidFireView.js');

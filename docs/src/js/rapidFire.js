@@ -123,6 +123,9 @@ export function rfSetField(state, key, value, invalid = false) {
   if (invalid) inv[key] = true; else delete inv[key];
   return { ...state, [key]: v, invalid: inv };      // only this field changes — ARV and rent never overwrite each other
 }
+// Closure L-a: when a path's assumption list is shown afresh, entries that were rejected (not applied) are
+// dropped, so every row shows the value actually in force.
+export function rfClearBad(state, path) { return { ...state, badOverrides: { ...(state.badOverrides || {}), [path]: {} } }; }
 export function rfSetFinanced(state, path, on) { return { ...state, financed: { ...state.financed, [path]: !!on } }; }
 // An override is applied only when it is a valid number inside its bounds; otherwise it is recorded as
 // bad (shown on its row) and the default stays in force.

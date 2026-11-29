@@ -5,7 +5,7 @@
 import { escapeHtml } from './format.js';
 import {
   rfInitialState, rfPath, rfSetStrategy, rfSetBrrrr, rfSetField, rfSetFinanced, rfSetOverride,
-  rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, RF_LABELS,
+  rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, rfClearBad, RF_LABELS,
 } from './rapidFire.js';
 
 let _state = rfInitialState();
@@ -138,10 +138,11 @@ function renderAssumptions(rebuild, settle = false) {
   const list = $('rf-assumption-list');
   if (!list) return;
   const path = rfPath(_state);
-  const m = rapidFireModel(_state);
+  let m = rapidFireModel(_state);
   const financed = !!_state.financed[path];
   if (rebuild || _assumptionPath !== path) {
     _assumptionPath = path;
+    _state = rfClearBad(_state, path);          // closure L-a: a rebuilt list never shows an error next to the default it uses
     list.innerHTML =
       '<label class="rf-fin"><input type="checkbox" id="rf-financed"' + (financed ? ' checked' : '') + ' aria-describedby="rf-fin-note"> Model with financing</label>'
       + '<p class="rf-anote" id="rf-fin-note">' + escapeHtml(RF_LABELS.financing) + '. Turn off for an all-cash view.</p>'

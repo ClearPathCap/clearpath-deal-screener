@@ -210,13 +210,7 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
      'K10 an entered tax or insurance is carried; an estimate never is (Flip has none)');
   ok(typeof R.rfSameDeal === 'undefined' && typeof R.rfDealSig === 'undefined' && typeof R.rfExpenseAction === 'undefined' && !/sameDeal|DealSig|keptTyped/.test(src + viewSrc),
      'K11 no deal-identity heuristic remains: property identity is never inferred from matching financial inputs (closes R-1 / R-2)');
-  const tn = (s, t) => R.rfTaxNote(s, t);
-  ok(/^Tax: Rapid Fire estimated tax at \$3,000\/yr \(Tax rate: flat estimate \(no market selected\)\); this analyzer shows tax Pending until you enter the actual figure\. Insurance: Rapid Fire’s estimate \(\$2,000\/yr\) is not carried; it shows Pending/.test(tn(h, null)),
-     'K12 R-4: with no analyzer tax, the line shows Rapid Fire\'s figure and its basis, and says the analyzer shows Pending');
-  ok(/this analyzer’s own estimate matches\./.test(tn(R.rfSetMarket(h, CLT), 1660)) && /this analyzer uses its own estimate, \$2,000\/yr\. Enter the actual tax to firm up\./.test(tn(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' }), 2000)),
-     'K13 R-4: a matching analyzer estimate is said to match; a different one is shown beside Rapid Fire\'s, never hidden');
-  ok(/^Tax: your \$4,100\/yr carried\. Insurance: your \$1,800\/yr carried\.$/.test(tn(R.rfSetOverride(R.rfSetOverride(h, 'hold', 'tax', 4100), 'hold', 'ins', 1800), 1234)) && tn(deal(), null) === '',
-     'K14 entered figures are said to be carried; Flip has no tax line');
+  ok(typeof R.rfTaxNote === 'undefined', 'K12 scope (Aaron, 2026-11-29 18:31): no tax-comparison line was added (R-4 transparency dropped)');
   const all = [deal(), h, b].map((s) => R.rfCarryOver(s));
   ok(all.every((c) => !['l-tax', 'l-ins', 'b-tax', 'b-ins'].some((id) => id in c.fields)), 'K16 an estimated tax or insurance is never written as a carried field (estimates stay estimates; Pending stays Pending)');
   const cb = R.rfCarryOver(b);
@@ -286,21 +280,22 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   let r = V.rfOpenFullAnalyzer();
   ok(r.status === 'opened' && log.clear === 1 && els['l-price'].value === '200,000' && els['l-rent'].value === '2,000' && els['l-tax'].value === '' && log.modal.length === 0,
      'L1 the first transfer into a blank analyzer starts a new draft with no question; tax and insurance stay blank (Pending)');
-  ok(/^From Rapid Fire: your repairs \(\$30,000–\$50,000\)[\s\S]*Tax: Rapid Fire estimated tax at \$3,000\/yr[\s\S]*shows tax Pending/.test(els['rf-carried-ltr'].textContent) && !els['rf-carried-ltr'].hidden,
-     'L1b the rental page says what was not carried (repairs, estimates), with Rapid Fire\'s tax basis (R-4)');
+  ok(/^From Rapid Fire: your repairs \(\$30,000–\$50,000\) are not in this analyzer’s cash to close\. It has no repair field, so add them to your own cash plan\.$/.test(els['rf-carried-ltr'].textContent) && !els['rf-carried-ltr'].hidden,
+     'L1b the rental page says the repairs were not carried');
   r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'unchanged' && log.clear === 1 && log.modal.length === 0, 'L2 an identical repeat into the untouched destination is a no-op (it only opens the analyzer)');
+  ok(r.status === 'opened' && log.clear === 2 && els['l-price'].value === '200,000' && log.modal.length === 0 && !/status: 'unchanged'/.test(viewSrc),
+     'L2 an identical repeat ALSO starts a fresh analysis (no "same deal" shortcut); the analyzer as Rapid Fire left it holds nothing of the investor\'s, so no question');
   type('rf-price', '190,000'); r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'opened' && log.clear === 2 && els['l-price'].value === '190,000' && log.modal.length === 0, 'L3 a single-input change into an untouched destination starts a new draft, no question (no identity inferred)');
+  ok(r.status === 'opened' && log.clear === 3 && els['l-price'].value === '190,000' && log.modal.length === 0, 'L3 a single-input change into an untouched destination starts a new draft, no question (no identity inferred)');
   user('l-tax', '4,000'); user('l-addr', '12 Oak St');
   r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'confirm' && log.clear === 2 && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.modal.at(-1) === 'open:modal-rf-replace'
+  ok(r.status === 'confirm' && log.clear === 3 && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.modal.at(-1) === 'open:modal-rf-replace'
      && /The Long-Term Rental analyzer holds numbers you entered\. Starting a new analysis there replaces them; anything you haven’t saved will be lost\. Saved deals are never changed\./.test(els['rf-replace-text'].textContent),
      'L4 the SAME Rapid Fire numbers after the investor typed in the analyzer: it asks first and changes nothing yet (identical inputs never mean the same property)');
   r = V.rfCancelReplace();
-  ok(r.status === 'cancelled' && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.clear === 2 && log.modal.at(-1) === 'close:modal-rf-replace', 'L5 Cancel keeps everything');
+  ok(r.status === 'cancelled' && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.clear === 3 && log.modal.at(-1) === 'close:modal-rf-replace', 'L5 Cancel keeps everything');
   V.rfOpenFullAnalyzer(); r = V.rfConfirmReplace();
-  ok(r.status === 'opened' && log.clear === 3 && els['l-tax'].value === '' && els['l-addr'].value === '' && els['l-price'].value === '190,000', 'L6 Start new analysis: a new draft; the previous tax and address are gone');
+  ok(r.status === 'opened' && log.clear === 4 && els['l-tax'].value === '' && els['l-addr'].value === '' && els['l-price'].value === '190,000', 'L6 Start new analysis: a new draft; the previous tax and address are gone');
   type('rf-rent', '2,100'); user('l-hoa', '1,200'); r = V.rfOpenFullAnalyzer();
   ok(r.status === 'confirm', 'L7 a single-input change after the investor edited the analyzer asks first (never a silent keep or wipe)');
   V.rfCancelReplace();
@@ -311,13 +306,13 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   ok(r.status === 'confirm' && els['l-addr'].value === '77 Elm St', 'L8 identical financial inputs, different property: never treated as the same deal — it asks before replacing');
   V.rfConfirmReplace();
   ok(els['l-addr'].value === '' && els['l-price'].value === '190,000', 'L8b after confirming, the other property\'s address is gone');
-  // A pending saved-deal review in that analyzer — even an otherwise identical, untouched repeat asks first.
+  // A pending saved-deal review in that analyzer — even an analyzer exactly as Rapid Fire left it asks first.
   reviewing = '412 Oak St'; r = V.rfOpenFullAnalyzer();
   ok(r.status === 'confirm' && r.reviewing && /This ends your review of “412 Oak St” in Long-Term Rental without changing the saved deal\./.test(els['rf-replace-text'].textContent), 'L9 a pending saved-deal review: it asks, naming the deal and saying it is not changed');
   V.rfCancelReplace();
-  ok(reviewing === '412 Oak St' && log.clear === 4, 'L10 Cancel leaves the review running');
+  ok(reviewing === '412 Oak St' && log.clear === 5, 'L10 Cancel leaves the review running');
   V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
-  ok(reviewing === null && log.clear === 5, 'L11 confirming ends the review through Clear & New Deal (the saved record is untouched; nothing saves)');
+  ok(reviewing === null && log.clear === 6, 'L11 confirming ends the review through Clear & New Deal (the saved record is untouched; nothing saves)');
   // Flip: an address typed before opening Rapid Fire is user content — asked, not silently cleared.
   V.rfUiSetStrategy('flip'); type('rf-arv', '320,000'); user('f-addr', '9 New Ave');
   r = V.rfOpenFullAnalyzer();

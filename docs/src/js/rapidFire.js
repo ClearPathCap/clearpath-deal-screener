@@ -353,25 +353,6 @@ export function rfExpenseCarry(state, path = rfPath(state)) {
   for (const [id, key] of Object.entries(c.expenses)) if (Object.prototype.hasOwnProperty.call(o, key)) out[id] = o[key];
   return out;
 }
-// What the screen tells the investor about tax and insurance after a transfer (R-4: differences between
-// Rapid Fire's assumption and the analyzer's own are shown, never hidden). `analyzerTax` = the number the
-// analyzer holds after its presets ran (null = blank: Pending).
-export function rfTaxNote(state, analyzerTax, path = rfPath(state)) {
-  if (path === 'flip') return '';
-  const a = Object.fromEntries(rfAssumptions(state, path).map((x) => [x.key, x]));
-  const parts = [];
-  if (a.tax.tag === 'entered') parts.push('Tax: your ' + usd(a.tax.value) + '/yr carried.');
-  else {
-    const rf = 'Rapid Fire estimated tax at ' + usd(a.tax.value) + '/yr (' + rfTaxRate(state).label + ')';
-    if (analyzerTax == null) parts.push('Tax: ' + rf + '; this analyzer shows tax Pending until you enter the actual figure.');
-    else if (Math.round(analyzerTax) === Math.round(a.tax.value)) parts.push('Tax: ' + rf + '; this analyzer\u2019s own estimate matches.');
-    else parts.push('Tax: ' + rf + '; this analyzer uses its own estimate, ' + usd(analyzerTax) + '/yr. Enter the actual tax to firm up.');
-  }
-  parts.push(a.ins.tag === 'entered' ? 'Insurance: your ' + usd(a.ins.value) + '/yr carried.'
-    : 'Insurance: Rapid Fire\u2019s estimate (' + usd(a.ins.value) + '/yr) is not carried; it shows Pending until you enter the actual figure.');
-  return parts.join(' ');
-}
-
 // Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"
 // (below zero there is a good outcome: cash back), never for DSCR.
 export function rfValueClass(key, v) {

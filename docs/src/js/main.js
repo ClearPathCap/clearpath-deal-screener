@@ -56,7 +56,7 @@ import { initPlatform, openPaymentPage, paymentsInApp, NATIVE_PAYMENT_MESSAGE } 
 import { canStepBack, topSheet } from './viewstack.js';   // native-readiness: Android Back reads the view stack's model (kept below the engine imports)
 import { AUTH_LINK_PARAMS } from './signinCode.js';   // native-readiness: an app deep link carries the same sign-in link parameters a browser visit would
 import { fetchMarketIntel } from './marketIntel.js';
-import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer, rfBack, rfForgetCarry } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
+import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer, rfBack, rfForgetCarry, rfConfirmReplace, rfCancelReplace } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
 import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
          pipelineLoadState, PIPELINE_ALLOWANCE } from './storage.js';
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
@@ -2618,6 +2618,8 @@ Object.assign(window, {
   rfSetBrrrr: rfUiSetBrrrr,
   rfOpenFullAnalyzer,
   rfBack,
+  rfConfirmReplace,
+  rfCancelReplace,
   togglePaidPlans,          // DF-SIGNIN-SHEET: the signed-out "Compare paid plans" control
   manageSubscription,
   calcRepair,
@@ -2716,10 +2718,12 @@ handleCheckoutReturn();   // Wave 5: checkout return is a sync TRIGGER, never en
 applyTierToUI();
 initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canStepBack()) return false; history.back(); return true; },
   // Tax default: the market the analyzers use (renderMarketSlots' guard: an unlocked, populated active slot, else slot 0 — review L1),
-  // its LTR tax data, else the flat fallback. A different deal is cleared with the analyzer's own Clear & New Deal.
+  // its LTR tax data, else the flat fallback. Each transfer starts a new draft with the analyzer's own Clear & New Deal;
+  // `reviewing` names a pending saved-deal review in that analyzer (the transfer asks first, and never saves).
   getMarket: () => { const slot = _activeSlot < getUnlockedSlotCount() && getMarketForSlot(_activeSlot) ? _activeSlot : 0; const id = getMarketForSlot(slot);
                      return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate } : null; },
-  clearDeal: (type) => clearNewDeal(type) });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
+  clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
+  reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();
 renderGuideMarketIntel();   // item 4: build region intel from selected markets
 // Public tool pages (/risk-evaluation/ and the calculator pages) link in as

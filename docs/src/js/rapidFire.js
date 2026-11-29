@@ -303,10 +303,10 @@ export function rapidFireModel(state) {
 
 // The full analyzer's fields for this path (carry-over). Repairs carry the HIGH estimate (conservative).
 // Flip carries the illustrative loan and BRRRR the illustrative purchase loan (blank = the analyzer's
-// all-cash view), so the full analyzer's financing matches the screen the investor just read and never
-// keeps a previous deal's loan. `assumed` marks a loan that came from Rapid Fire's DEFAULT loan percent:
-// it is written, but it must read as a DealFit default, never as the investor's own entry.
-// `type` is the analyzer (Clear & New Deal's name for it); `expenses` names its tax and insurance fields.
+// all-cash view), so the full analyzer's financing matches the screen the investor just read. `assumed`
+// marks a loan that came from Rapid Fire's DEFAULT loan percent: it is written, but it must read as a
+// DealFit default, never as the investor's own entry. `type` is the analyzer (Clear & New Deal's name for
+// it); `expenses` names its tax and insurance fields (only an amount ENTERED here is carried — rfExpenseCarry).
 // A value of '' clears that field.
 export function rfCarryOver(state) {
   const path = rfPath(state);
@@ -314,28 +314,29 @@ export function rfCarryOver(state) {
   const lo = state.repLow == null ? state.repHigh : state.repLow;
   const o = state.overrides[path] || {};
   const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
-  const NEW = ' If the analyzer holds a different deal, it starts a new one first (Clear & New Deal).';
-  const EXP = ' Taxes and insurance carry only if you entered them here.';
+  const NEW = ' Each transfer starts a new analysis there; saved deals are never changed.';
   if (path === 'flip') {
     const r = rfRunFlip(state, rep || 0);
-    return { type: 'flip', page: 'flip', view: null, priceField: 'f-ask', arvField: 'f-arv',
+    return { type: 'flip', page: 'flip', view: null,
              note: 'Carries your price, ARV, high repair estimate and the illustrative loan.' + NEW,
              fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep, 'f-loan': r.loan > 0 ? r.loan : '' },
              assumed: { 'f-loan': r.loan > 0 && !has('loanPct') }, expenses: {}, pageNote: '' };
   }
   if (path === 'hold') {
     const repTxt = rep > 0 ? (lo !== rep ? usd(lo) + '\u2013' + usd(rep) : usd(rep)) : '';
-    return { type: 'ltr', page: 'rental', view: 'ltr', priceField: 'l-price', arvField: null,
-             note: 'Carries your price and rent.' + (repTxt ? ' The rental analyzer has no repair field, so its cash to close leaves out your repairs (' + repTxt + ').' : '') + EXP + NEW,
+    return { type: 'ltr', page: 'rental', view: 'ltr',
+             note: 'Carries your price and rent.' + (repTxt ? ' The rental analyzer has no repair field, so its cash to close leaves out your repairs (' + repTxt + ').' : '')
+               + ' Taxes and insurance carry only if you entered them here.' + NEW,
              fields: { 'l-price': state.price, 'l-rent': state.rent }, assumed: {},
              expenses: { 'l-tax': 'tax', 'l-ins': 'ins' },
              pageNote: repTxt ? 'From Rapid Fire: your repairs (' + repTxt + ') are not in this analyzer\u2019s cash to close. It has no repair field, so add them to your own cash plan.' : '' };
   }
   const r = rfRunBrrrr(state, rep || 0);
-  // Review L2: the BRRRR analyzer runs only with a rehab amount above $0 (brrr.js, protected) — say so.
+  // Review L2 / R-3 (accepted): the BRRRR analyzer runs only with a rehab amount above $0 (brrr.js, protected) — say so.
   const zero = !(rep > 0);
-  return { type: 'brrr', page: 'rental', view: 'brrr', priceField: 'b-price', arvField: 'b-arv',
-           note: 'Carries your price, ARV, rent, high repair estimate and the illustrative purchase loan.' + (zero ? ' The BRRRR analyzer needs a rehab amount above $0 to run.' : '') + EXP + NEW,
+  return { type: 'brrr', page: 'rental', view: 'brrr',
+           note: 'Carries your price, ARV, rent, high repair estimate and the illustrative purchase loan.' + (zero ? ' The BRRRR analyzer needs a rehab amount above $0 to run.' : '')
+             + ' Taxes and insurance carry only if you entered them here.' + NEW,
            fields: { 'b-price': state.price, 'b-rehab': rep, 'b-arv': state.arv, 'b-rent': state.rent, 'b-acqloan': r.inp.acqLoan > 0 ? r.inp.acqLoan : '' },
            assumed: { 'b-acqloan': r.inp.acqLoan > 0 && !has('acqPct') },
            expenses: { 'b-tax': 'tax', 'b-ins': 'ins' },
@@ -343,51 +344,32 @@ export function rfCarryOver(state) {
 }
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
-// Is the analyzer already holding THIS deal? (Closure L-b; review M1 of the corrective pass: price alone is
-// not an identity.) Read BEFORE anything is written:
-//  - `prev` = the analyzer's current values for the carried deal fields (null = blank or unreadable);
-//  - `last` = what Rapid Fire's last carry into this analyzer wrote ({ sig, wrote }), or null when there was
-//    none or a Clear & New Deal / saved-deal review has happened since.
-// A blank analyzer price means there is no previous deal. While Rapid Fire's last carry still holds that
-// analyzer (no Clear & New Deal or review since), the deal is the same when at most ONE of Rapid Fire's four
-// inputs changed since (price, repair range, ARV, rent: a new offer, a rent update) — whatever the investor
-// refined in the analyzer itself meanwhile (closure N1). With no such carry, it is the same deal only when
-// every carried input matches. Anything else is a different deal: the view runs that analyzer's own Clear
-// & New Deal before writing, so no previous deal's tax, insurance, address, loan or pending saved-deal
-// review sits next to the new numbers. Loans are financing, not identity.
-export function rfDealSig(state) {
-  return { price: state.price, rep: [state.repLow, state.repHigh], arv: state.arv, rent: state.rent };
+// Tax and insurance on a transfer (Dan's final simplification, 2026-11-29). Every transfer starts a NEW
+// analyzer draft, so nothing from a previous deal is there to keep or clear. Only an amount the investor
+// ENTERED in Rapid Fire is carried (it is their own figure); Rapid Fire's estimates never are — the analyzer
+// applies its own market estimate or shows Pending until an actual figure is entered.
+export function rfExpenseCarry(state, path = rfPath(state)) {
+  const c = rfCarryOver(state), o = state.overrides[path] || {}, out = {};
+  for (const [id, key] of Object.entries(c.expenses)) if (Object.prototype.hasOwnProperty.call(o, key)) out[id] = o[key];
+  return out;
 }
-export function rfSameDeal(carry, prev, last, state) {
-  if (!prev || prev[carry.priceField] == null) return { previous: false, same: true, changed: [] };
-  const keys = Object.keys(carry.fields).filter((id) => !(id in (carry.assumed || {})));
-  const eq = (a, b) => a != null && b != null && Number.isFinite(+a) && Number.isFinite(+b) && Math.round(+a) === Math.round(+b);
-  const strict = keys.filter((id) => !eq(prev[id], carry.fields[id]));
-  if (last && last.sig) {
-    const now = rfDealSig(state), was = last.sig || {};
-    const same1 = (a, b) => (a == null && b == null) || eq(a, b);
-    const changed = ['price', 'rep', 'arv', 'rent'].filter((k) => k === 'rep'
-      ? !(same1(now.rep[0], (was.rep || [])[0]) && same1(now.rep[1], (was.rep || [])[1]))
-      : !same1(now[k], was[k]));
-    return { previous: true, same: changed.length <= 1, changed };
+// What the screen tells the investor about tax and insurance after a transfer (R-4: differences between
+// Rapid Fire's assumption and the analyzer's own are shown, never hidden). `analyzerTax` = the number the
+// analyzer holds after its presets ran (null = blank: Pending).
+export function rfTaxNote(state, analyzerTax, path = rfPath(state)) {
+  if (path === 'flip') return '';
+  const a = Object.fromEntries(rfAssumptions(state, path).map((x) => [x.key, x]));
+  const parts = [];
+  if (a.tax.tag === 'entered') parts.push('Tax: your ' + usd(a.tax.value) + '/yr carried.');
+  else {
+    const rf = 'Rapid Fire estimated tax at ' + usd(a.tax.value) + '/yr (' + rfTaxRate(state).label + ')';
+    if (analyzerTax == null) parts.push('Tax: ' + rf + '; this analyzer shows tax Pending until you enter the actual figure.');
+    else if (Math.round(analyzerTax) === Math.round(a.tax.value)) parts.push('Tax: ' + rf + '; this analyzer\u2019s own estimate matches.');
+    else parts.push('Tax: ' + rf + '; this analyzer uses its own estimate, ' + usd(analyzerTax) + '/yr. Enter the actual tax to firm up.');
   }
-  return { previous: true, same: strict.length === 0, changed: strict };
-}
-
-// Tax and insurance on a SAME-deal carry (a different deal is cleared first, above). Rapid Fire's figures
-// are estimates unless the investor entered them here, so:
-//  - an amount the investor ENTERED in Rapid Fire is written (it is their own figure);
-//  - otherwise the analyzer's figure stays: the investor's own same-deal edit is kept, and an estimate is
-//    never written as if it were entered (the analyzer keeps its market estimate, or Pending);
-//  - except an automatic BRRRR tax, which the analyzer bases on the ARV: when the ARV changed it is
-//    cleared so the analyzer re-estimates it (or shows Pending), never left at the old ARV's figure.
-// `existing` = { present, userEdited, arvChanged } read from the analyzer BEFORE anything is written.
-export function rfExpenseAction(state, key, existing, path = rfPath(state)) {
-  const o = state.overrides[path] || {};
-  if (Object.prototype.hasOwnProperty.call(o, key)) return { action: 'write', value: o[key] };
-  if (!existing || !existing.present) return { action: 'keep' };
-  if (path === 'brrrr' && key === 'tax' && !existing.userEdited && existing.arvChanged) return { action: 'clear' };
-  return { action: 'keep' };
+  parts.push(a.ins.tag === 'entered' ? 'Insurance: your ' + usd(a.ins.value) + '/yr carried.'
+    : 'Insurance: Rapid Fire\u2019s estimate (' + usd(a.ins.value) + '/yr) is not carried; it shows Pending until you enter the actual figure.');
+  return parts.join(' ');
 }
 
 // Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"

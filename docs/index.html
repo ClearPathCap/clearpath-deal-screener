@@ -1382,6 +1382,18 @@
 </div>
 
 <!-- Market change confirmation popup (item 6) -->
+<!-- Rapid Fire: confirm before a transfer replaces unsaved analyzer content or ends a saved-deal review (saved deals are never changed). -->
+<div class="modal-backdrop" id="modal-rf-replace">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-rf-replace-title">
+    <h3 id="modal-rf-replace-title">Start a new analysis?</h3>
+    <p id="rf-replace-text">Starting a new analysis replaces what the analyzer holds now. Saved deals are never changed.</p>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="rfCancelReplace()">Keep what's there</button>
+      <button class="btn-confirm accent" onclick="rfConfirmReplace()">Start new analysis</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="modal-market-confirm">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-market-confirm-title">
     <h3 id="modal-market-confirm-title">Change Market Region?</h3>

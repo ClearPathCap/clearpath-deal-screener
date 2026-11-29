@@ -536,7 +536,8 @@ const unnamed = controls.filter(m => {
 ok(controls.length > 80 && unnamed.length === 0, 'F1 every analyzer field, select and toggle has an accessible name (' + unnamed.join(', ') + ')');
 const dialogs = [...html.matchAll(/<div class="modal[^"]*"[^>]*role="dialog"[^>]*>/g)].map(m => m[0]);
 const dlgOk = dialogs.filter(d => /aria-modal="true"/.test(d) && (/aria-label="[^"]+"/.test(d) || (() => { const id = (d.match(/aria-labelledby="([^"]+)"/) || [])[1]; return id && html.includes(`id="${id}"`); })()));
-ok(dialogs.length === 9 && dlgOk.length === 9, 'F2 nine sheets (the sign-in sheet joined in DF-SIGNIN-SHEET) are announced as modal dialogs with a title (' + dlgOk.length + '/' + dialogs.length + ')');
+// Re-pinned 2026-11-29 (Rapid Fire final simplification, Dan): the transfer's confirmation sheet (modal-rf-replace) joins.
+ok(dialogs.length === 10 && dlgOk.length === 10, 'F2 ten sheets (the sign-in sheet joined in DF-SIGNIN-SHEET, the Rapid Fire confirmation in the final simplification) are announced as modal dialogs with a title (' + dlgOk.length + '/' + dialogs.length + ')');
 ok(/class="modal modal-picker" role="dialog" aria-modal="true" aria-labelledby="picker-headline"/.test(html) && /id="picker-headline"/.test(html) && /class="picker-title" id="picker-headline"/.test(mainJs),
   'F2 the market picker is named by its title (#picker-headline, kept by the design wave when the title becomes a state code)');
 ok(/class="modal modal-upgrade" id="upgrade-modal-body" role="dialog" aria-modal="true" aria-labelledby="upgrade-modal-title"/.test(html), 'F2 the sign-in / plans sheet is a modal dialog named by its title (DF-SIGNIN-SHEET)');

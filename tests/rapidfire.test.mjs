@@ -172,7 +172,9 @@ console.log('— §J independent review round 1 regressions —');
      && !/carries[^.]*repair/i.test(R.rfCarryOver(h).note), 'J13 the Hold carry note does not promise repairs and says they are left out (review L5)');
   ok(R.rfCarryOver(deal()).fields['f-loan'] === 150000 && R.rfCarryOver(R.rfSetFinanced(deal(), 'flip', false)).fields['f-loan'] === '', 'J14 Flip carries the illustrative loan (blank = all-cash), so the analyzer matches (review M1)');
   const fn = viewSrc.slice(viewSrc.indexOf('export function rfOpenFullAnalyzer'));
-  ok(fn.indexOf('written.push(el)') < fn.indexOf('_deps.showPage(c.page)') && fn.indexOf('switchRentalView(c.view') < fn.indexOf("dispatchEvent(new Event('input'"), 'J15 carry-over writes the fields, then switches page, then marks an old result stale (review M1)');
+  // Re-pinned 2026-11-29 (final simplification): the page switch moved into navigate(); the order law is unchanged.
+  ok(fn.indexOf('written.push(el)') < fn.indexOf('navigate(c);\n  for (const el of written)') && fn.indexOf('navigate(c);\n  for (const el of written)') < fn.indexOf("dispatchEvent(new Event('input'")
+     && /function navigate\(c\) \{\n  if \(_deps\.showPage\) _deps\.showPage\(c\.page\);\n  if \(c\.view && _deps\.switchRentalView\)/.test(viewSrc), 'J15 carry-over writes the fields, then switches page, then marks an old result stale (review M1)');
   ok(/rf-financed'\) \{ _state = rfSetFinanced\(_state, path, t\.checked\); renderAssumptions\(false\);/.test(viewSrc), 'J16 the financing toggle is never rebuilt under the focus (review M3)');
   ok(!/id="rf-results" aria-live/.test(page) && /id="rf-status" role="status" aria-live="polite"/.test(page), 'J17 one settled screen-reader summary instead of re-announcing every card (review L1)');
   ok(/class="rf-back" onclick="rfBack\(\)"/.test(page) && /export function rfBack\(\)/.test(viewSrc), 'J18 an on-screen Back (review L6)');
@@ -202,28 +204,19 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   const mainSrc = rd('docs/src/js/main.js');
   ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate \} : null; \},/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
      'K9 the rate is the app\'s selected market\'s LTR tax data; Rapid Fire adds no market picker');
-  // Carry-over isolation (closure L-b; review M1/M2) — which deal the analyzer already holds
-  const SD = (s, prev, last) => R.rfSameDeal(R.rfCarryOver(s), prev, last, s);
-  const P = { 'l-price': 200000, 'l-rent': 2000 };
-  const LAST = (s) => ({ sig: R.rfDealSig(s), wrote: { ...R.rfCarryOver(s).fields } });
-  ok(!SD(h, { 'l-price': null, 'l-rent': 1500 }, null).previous && SD(h, { 'l-price': null }, null).same, 'K10 a blank analyzer price: there is no previous deal (nothing to clear; an address typed for this deal stays)');
-  ok(SD(h, P, null).same && !SD(h, { ...P, 'l-rent': 1800 }, null).same, 'K11 an analyzer deal Rapid Fire did not carry is the same deal only when every carried input matches');
-  ok(!SD(R.rfSetField(h, 'rent', 1700), P, null).same && !SD(R.rfSetField(R.rfSetField(h, 'price', 180000), 'repHigh', 40000), P, LAST(h)).same,
-     'K12 same price is NOT an identity: a different rent at the same price is a different deal; a new price AND new repairs after a carry is a new deal (review M1 wrong keep)');
-  ok(SD(R.rfSetField(h, 'price', 190000), P, LAST(h)).same && SD(R.rfSetField(h, 'rent', 2100), P, LAST(h)).same && SD(R.rfSetField(R.rfSetField(h, 'repLow', 25000), 'repHigh', 45000), P, LAST(h)).same,
-     'K13 Rapid Fire\'s own carried deal re-screened with ONE input changed (a new offer, a rent update, a new repair range) stays the same deal (review M1 wrong wipe)');
-  ok(SD(h, { 'l-price': 200000, 'l-rent': 1950 }, LAST(h)).same && SD(R.rfSetField(h, 'price', 190000), { 'l-price': 205000, 'l-rent': 1950 }, LAST(h)).same && !SD(h, { 'l-price': 200000, 'l-rent': 1950 }, null).same,
-     'K13b the investor\'s own refinements in the analyzer after a carry never turn the next carry into a new deal (closure N1); with no carry, only an exact match is the same deal');
-  const bp = { 'b-price': 200000, 'b-rehab': 50000, 'b-arv': 320000, 'b-rent': 2000, 'b-acqloan': 99999 };
-  ok(SD(b, bp, null).same && !SD(b, { ...bp, 'b-arv': 300000 }, null).same && SD(R.rfSetField(b, 'arv', 330000), { ...bp, 'b-acqloan': 150000 }, LAST(b)).same, 'K14 BRRRR: loans are financing, not identity; price, rehab, ARV and rent are');
-  const X = (o) => ({ present: true, userEdited: false, arvChanged: false, ...o });
-  const act = (s, key, ex, path) => R.rfExpenseAction(s, key, ex, path).action;
-  ok(act(R.rfSetOverride(h, 'hold', 'tax', 4100), 'tax', X({ userEdited: true })) === 'write' && R.rfExpenseAction(R.rfSetOverride(h, 'hold', 'tax', 4100), 'tax', X({})).value === 4100,
-     'K15 same deal: a tax the investor ENTERED in Rapid Fire is written');
-  ok(act(h, 'tax', X({ userEdited: true })) === 'keep' && act(h, 'ins', X({ userEdited: true })) === 'keep' && act(h, 'tax', X({})) === 'keep' && act(h, 'tax', X({ present: false })) === 'keep'
-     && act(R.rfSetOverride(h, 'hold', 'ins', 1800), 'ins', X({})) === 'write', 'K15b same deal: the investor\'s own tax and insurance stay; a blank stays blank (Pending / the analyzer\'s estimate)');
-  ok(act(b, 'tax', X({ arvChanged: true }), 'brrrr') === 'clear' && act(b, 'tax', X({ arvChanged: true, userEdited: true }), 'brrrr') === 'keep' && act(b, 'ins', X({ arvChanged: true }), 'brrrr') === 'keep',
-     'K15c BRRRR same deal: an automatic (ARV-based) tax is cleared when the ARV changed; a typed tax or insurance stays');
+  // Tax and insurance on a transfer (final simplification): only an amount ENTERED in Rapid Fire is carried.
+  ok(JSON.stringify(R.rfExpenseCarry(h)) === '{}' && R.rfExpenseCarry(R.rfSetOverride(h, 'hold', 'tax', 4100))['l-tax'] === 4100
+     && R.rfExpenseCarry(R.rfSetOverride(b, 'brrrr', 'ins', 1800))['b-ins'] === 1800 && JSON.stringify(R.rfExpenseCarry(deal())) === '{}',
+     'K10 an entered tax or insurance is carried; an estimate never is (Flip has none)');
+  ok(typeof R.rfSameDeal === 'undefined' && typeof R.rfDealSig === 'undefined' && typeof R.rfExpenseAction === 'undefined' && !/sameDeal|DealSig|keptTyped/.test(src + viewSrc),
+     'K11 no deal-identity heuristic remains: property identity is never inferred from matching financial inputs (closes R-1 / R-2)');
+  const tn = (s, t) => R.rfTaxNote(s, t);
+  ok(/^Tax: Rapid Fire estimated tax at \$3,000\/yr \(Tax rate: flat estimate \(no market selected\)\); this analyzer shows tax Pending until you enter the actual figure\. Insurance: Rapid Fire’s estimate \(\$2,000\/yr\) is not carried; it shows Pending/.test(tn(h, null)),
+     'K12 R-4: with no analyzer tax, the line shows Rapid Fire\'s figure and its basis, and says the analyzer shows Pending');
+  ok(/this analyzer’s own estimate matches\./.test(tn(R.rfSetMarket(h, CLT), 1660)) && /this analyzer uses its own estimate, \$2,000\/yr\. Enter the actual tax to firm up\./.test(tn(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' }), 2000)),
+     'K13 R-4: a matching analyzer estimate is said to match; a different one is shown beside Rapid Fire\'s, never hidden');
+  ok(/^Tax: your \$4,100\/yr carried\. Insurance: your \$1,800\/yr carried\.$/.test(tn(R.rfSetOverride(R.rfSetOverride(h, 'hold', 'tax', 4100), 'hold', 'ins', 1800), 1234)) && tn(deal(), null) === '',
+     'K14 entered figures are said to be carried; Flip has no tax line');
   const all = [deal(), h, b].map((s) => R.rfCarryOver(s));
   ok(all.every((c) => !['l-tax', 'l-ins', 'b-tax', 'b-ins'].some((id) => id in c.fields)), 'K16 an estimated tax or insurance is never written as a carried field (estimates stay estimates; Pending stays Pending)');
   const cb = R.rfCarryOver(b);
@@ -240,14 +233,13 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   ok(li({ assumedLoan: true }).source === 'DealFit default' && li({}).source === 'Your entry' && li({ assumedLoan: true, prefilled: { 'f-loan': true } }).source === 'From your saved deal',
      'K20 Quick look: a carried default loan reads "DealFit default", never "Your entry"; a typed loan and a saved deal read as before');
   const fn = viewSrc.slice(viewSrc.indexOf('export function rfOpenFullAnalyzer'));
-  ok(fn.indexOf('before[id] = {') > 0 && fn.indexOf('const sd = rfSameDeal(') > fn.indexOf('prev[id] = num(') && fn.indexOf('_deps.clearDeal(c.type)') > fn.indexOf('const sd = rfSameDeal(')
-     && fn.indexOf('_deps.clearDeal(c.type)') < fn.indexOf('put(el, v, !assumed)') && /for \(const el of \[\.\.\.written, \.\.\.cleared\]\) \{ try \{ el\.dispatchEvent\(new Event\('input'/.test(fn)
+  ok(fn.indexOf('if (_deps.clearDeal) _deps.clearDeal(c.type);') > 0 && fn.indexOf('if (_deps.clearDeal) _deps.clearDeal(c.type);') < fn.indexOf('put(el, v, !assumed)')
      && /if \(assumed\) el\.dataset\.rfDefault = '1'; else delete el\.dataset\.rfDefault;/.test(fn) && /if \(!e \|\| e\.isTrusted\) delete el\.dataset\.rfDefault;/.test(viewSrc),
-     'K21 the analyzer is read BEFORE anything is written; a different deal runs Clear & New Deal first; written and cleared fields mark an old result stale; a default loan loses its mark on a real keystroke');
-  ok(/if \(!sd\.same\) notes\.push\('New deal: Clear & New Deal reset the previous numbers here' \+ \(lost\.length \? ', including your ' \+ list\(lost\) : ''\) \+ '\.'/.test(fn) && /\(Object\.keys\(c\.expenses\)\.length \? ' Enter this property/.test(fn) && /\['brrr', 'b-rehab'\]/.test(viewSrc) && /lost\.push\(\(key === 'tax' \? 'tax \$' : 'insurance \$'\) \+ v\)/.test(fn) && /lost\.push\('address'\)/.test(fn),
-     'K21b a typed tax, insurance or address cleared for a new deal is named on the page (never silently lost)');
-  ok(/Same deal: kept your ' \+ list\(keptTyped\) \+ '\. If this is a different property, use Clear & New Deal\.'/.test(fn) && /_lastCarry\[c\.type\] = \{ sig: rfDealSig\(_state\), wrote: \{ \.\.\.c\.fields \} \};/.test(fn),
-     'K21c typed figures KEPT on a same-deal carry are named too, with the way out (Clear & New Deal)');
+     'K21 every transfer starts a new draft (Clear & New Deal) before writing; a default loan loses its mark on a real keystroke');
+  ok(!/saveDeal|updateDeal|deleteDeal|savePipeline|removeDeal|storage\.js|pipeline\.js|supabase/i.test(viewSrc) && /Saved deals are never changed\./.test(fn),
+     'K21b the transfer never saves, updates or deletes a deal (no pipeline / storage access) and says so');
+  ok(/<div class="modal-backdrop" id="modal-rf-replace">[\s\S]*?<h3 id="modal-rf-replace-title">Start a new analysis\?<\/h3>[\s\S]*?onclick="rfCancelReplace\(\)">Keep what's there<\/button>[\s\S]*?onclick="rfConfirmReplace\(\)">Start new analysis<\/button>/.test(html)
+     && /  rfConfirmReplace,\r?\n  rfCancelReplace,/.test(mainSrc), 'K21c one confirmation sheet, Cancel first ("Keep what\'s there"), wired to window');
   const ltrView = html.slice(html.indexOf('id="rental-view-ltr"'), html.indexOf('id="ltr-slots"') + 400);
   ok(/<p class="rf-carried" id="rf-carried-ltr" role="status" hidden><\/p>/.test(ltrView) && /id="flip-slots"><\/div>\r?\n  <p class="rf-carried" id="rf-carried-flip" role="status" hidden><\/p>/.test(html)
      && /id="brrr-slots"><\/div>\r?\n    <p class="rf-carried" id="rf-carried-brrr" role="status" hidden><\/p>/.test(html) && /function clearNewDeal\(type\) \{\r?\n  rfForgetCarry\(type\);/.test(mainSrc),
@@ -255,7 +247,7 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   ok(/if \(!REVIEW_FIELDS\[type\]\) \{ endDealReview\(\); return \{ status: 'unsupported' \}; \}\r?\n  rfForgetCarry\(type\);/.test(mainSrc)
      && /export function rfForgetCarry\(type\) \{\n  hideNote\(type\);\n  if \(type in _lastCarry\) _lastCarry\[type\] = null;\n  const loan = LOAN_FIELD\[type\] && \$\(LOAN_FIELD\[type\]\);\n  if \(loan\) delete loan\.dataset\.rfDefault;/.test(viewSrc),
      'K23 a saved-deal review or Clear & New Deal ends Rapid Fire\'s hold: line hidden, no longer "Rapid Fire\'s deal", default-loan mark dropped (review L3/L4)');
-  ok(/getMarket: \(\) => \{ const slot = _activeSlot < getUnlockedSlotCount\(\) && getMarketForSlot\(_activeSlot\) \? _activeSlot : 0; const id = getMarketForSlot\(slot\);/.test(mainSrc) && /clearDeal: \(type\) => clearNewDeal\(type\) \}\);/.test(mainSrc),
+  ok(/getMarket: \(\) => \{ const slot = _activeSlot < getUnlockedSlotCount\(\) && getMarketForSlot\(_activeSlot\) \? _activeSlot : 0; const id = getMarketForSlot\(slot\);/.test(mainSrc) && /clearDeal: \(type\) => clearNewDeal\(type\), openModal, closeModal,\r?\n  reviewing: \(type\) => \{ const rid = getReviewingDealId\(\); const d = rid != null \? getDeals\(\)\.find\(x => x\.id === rid\) : null; return d && d\.type === type \? \(d\.name \|\| 'this saved deal'\) : null; \} \}\);/.test(mainSrc),
      'K24 Rapid Fire\'s market is the analyzers\' market (unlocked, populated active slot, else slot 0 — review L1)');
   const z0 = R.rfCarryOver(R.rfSetField(R.rfSetField(b, 'repLow', 0), 'repHigh', 0));
   ok(/needs a rehab amount above \$0 to run/.test(z0.note) && /needs a rehab amount above \$0 to run/.test(z0.pageNote) && !/above \$0/.test(R.rfCarryOver(b).note), 'K25 a $0-repair BRRRR carry says the BRRRR analyzer needs rehab above $0 (review L2; brrr.js unchanged)'); }
@@ -264,6 +256,75 @@ console.log('— §I the screen module loads without a page —');
 { const V = await import('../docs/src/js/rapidFireView.js');
   let threw = false; try { V.initRapidFire({}); V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(true); } catch (e) { threw = e; }
   ok(!threw && R.rfPath(V.rapidFireState()) === 'brrrr', 'I1 importable and callable in Node (no top-level DOM)'); }
+
+console.log('— §L the transfer rule, driven through the real view code on a small simulated page —');
+{ // A minimal DOM: just enough elements for rapidFireView's transfer (no layout, no rendering).
+  class FE {
+    constructor(id, o = {}) { Object.assign(this, { id, type: 'text', value: '', checked: false, hidden: false, textContent: '', dataset: {}, _h: {}, ...o }); }
+    addEventListener(t, f) { (this._h[t] || (this._h[t] = [])).push(f); }
+    dispatchEvent(e) { (this._h[e.type] || []).forEach((f) => f(e)); return true; }
+    setAttribute() {} removeAttribute() {}
+  }
+  const els = {}, forms = {};
+  const mk = (form, ids) => { forms[form] = ids.map((id) => (els[id] = new FE(id))); };
+  mk('rental-view-ltr', ['l-addr', 'l-city', 'l-state', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes']);
+  mk('page-flip', ['f-addr', 'f-ask', 'f-arv', 'f-rep', 'f-loan', 'flip-deal-name', 'flip-notes']);
+  for (const id of ['rf-price', 'rf-rep-low', 'rf-rep-high', 'rf-arv', 'rf-rent', 'rf-carried-ltr', 'rf-carried-flip', 'rf-replace-text']) els[id] = new FE(id);
+  for (const f of Object.keys(forms)) els[f] = { querySelectorAll: () => forms[f] };
+  globalThis.document = { getElementById: (id) => els[id] || null, activeElement: null };
+  const V = await import('../docs/src/js/rapidFireView.js');
+  const log = { clear: 0, modal: [], pages: [] };
+  let reviewing = null;
+  const CLEAR = { ltr: ['l-addr', 'l-city', 'l-state', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'ltr-deal-name', 'ltr-notes'], flip: ['f-addr', 'f-ask', 'f-arv', 'f-rep', 'flip-deal-name', 'flip-notes'] };
+  V.initRapidFire({ showPage: (p) => log.pages.push(p), switchRentalView: () => {}, refreshMask: () => {},
+    clearDeal: (t) => { log.clear++; reviewing = null; V.rfForgetCarry(t); for (const id of CLEAR[t]) { els[id].value = ''; els[id].dataset = {}; } },   // like main.js clearNewDeal: ends the review, saves nothing
+    reviewing: () => reviewing, openModal: (id) => log.modal.push('open:' + id), closeModal: (id) => log.modal.push('close:' + id), getMarket: () => null });
+  const type = (id, v) => { els[id].value = v; els[id].dispatchEvent(new Event('input')); };                   // a Rapid Fire field
+  const user = (id, v) => { els[id].value = v; els[id].dataset.userEdited = '1'; };                             // the investor typing in the analyzer
+  V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(false);
+  type('rf-price', '200,000'); type('rf-rep-low', '30,000'); type('rf-rep-high', '50,000'); type('rf-rent', '2,000');
+  let r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'opened' && log.clear === 1 && els['l-price'].value === '200,000' && els['l-rent'].value === '2,000' && els['l-tax'].value === '' && log.modal.length === 0,
+     'L1 the first transfer into a blank analyzer starts a new draft with no question; tax and insurance stay blank (Pending)');
+  ok(/^From Rapid Fire: your repairs \(\$30,000–\$50,000\)[\s\S]*Tax: Rapid Fire estimated tax at \$3,000\/yr[\s\S]*shows tax Pending/.test(els['rf-carried-ltr'].textContent) && !els['rf-carried-ltr'].hidden,
+     'L1b the rental page says what was not carried (repairs, estimates), with Rapid Fire\'s tax basis (R-4)');
+  r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'unchanged' && log.clear === 1 && log.modal.length === 0, 'L2 an identical repeat into the untouched destination is a no-op (it only opens the analyzer)');
+  type('rf-price', '190,000'); r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'opened' && log.clear === 2 && els['l-price'].value === '190,000' && log.modal.length === 0, 'L3 a single-input change into an untouched destination starts a new draft, no question (no identity inferred)');
+  user('l-tax', '4,000'); user('l-addr', '12 Oak St');
+  r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'confirm' && log.clear === 2 && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.modal.at(-1) === 'open:modal-rf-replace'
+     && /The Long-Term Rental analyzer holds numbers you entered\. Starting a new analysis there replaces them; anything you haven’t saved will be lost\. Saved deals are never changed\./.test(els['rf-replace-text'].textContent),
+     'L4 the SAME Rapid Fire numbers after the investor typed in the analyzer: it asks first and changes nothing yet (identical inputs never mean the same property)');
+  r = V.rfCancelReplace();
+  ok(r.status === 'cancelled' && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.clear === 2 && log.modal.at(-1) === 'close:modal-rf-replace', 'L5 Cancel keeps everything');
+  V.rfOpenFullAnalyzer(); r = V.rfConfirmReplace();
+  ok(r.status === 'opened' && log.clear === 3 && els['l-tax'].value === '' && els['l-addr'].value === '' && els['l-price'].value === '190,000', 'L6 Start new analysis: a new draft; the previous tax and address are gone');
+  type('rf-rent', '2,100'); user('l-hoa', '1,200'); r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'confirm', 'L7 a single-input change after the investor edited the analyzer asks first (never a silent keep or wipe)');
+  V.rfCancelReplace();
+  // A deal typed by hand (not from Rapid Fire) with IDENTICAL price and rent — a different property.
+  V.rfForgetCarry('ltr'); for (const id of CLEAR.ltr) { els[id].value = ''; els[id].dataset = {}; }
+  user('l-price', '190,000'); user('l-rent', '2,100'); user('l-addr', '77 Elm St');
+  r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'confirm' && els['l-addr'].value === '77 Elm St', 'L8 identical financial inputs, different property: never treated as the same deal — it asks before replacing');
+  V.rfConfirmReplace();
+  ok(els['l-addr'].value === '' && els['l-price'].value === '190,000', 'L8b after confirming, the other property\'s address is gone');
+  // A pending saved-deal review in that analyzer — even an otherwise identical, untouched repeat asks first.
+  reviewing = '412 Oak St'; r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'confirm' && r.reviewing && /This ends your review of “412 Oak St” in Long-Term Rental without changing the saved deal\./.test(els['rf-replace-text'].textContent), 'L9 a pending saved-deal review: it asks, naming the deal and saying it is not changed');
+  V.rfCancelReplace();
+  ok(reviewing === '412 Oak St' && log.clear === 4, 'L10 Cancel leaves the review running');
+  V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+  ok(reviewing === null && log.clear === 5, 'L11 confirming ends the review through Clear & New Deal (the saved record is untouched; nothing saves)');
+  // Flip: an address typed before opening Rapid Fire is user content — asked, not silently cleared.
+  V.rfUiSetStrategy('flip'); type('rf-arv', '320,000'); user('f-addr', '9 New Ave');
+  r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'confirm' && /The Fix & Flip analyzer holds numbers you entered/.test(els['rf-replace-text'].textContent) && els['f-addr'].value === '9 New Ave', 'L12 Flip asks before replacing what the investor typed there');
+  V.rfConfirmReplace();
+  ok(els['f-ask'].value === '190,000' && els['f-loan'].value === '142,500' && els['f-loan'].dataset.rfDefault === '1' && !els['f-loan'].dataset.userEdited, 'L13 Flip carries the default loan marked as a DealFit default');
+  delete globalThis.document; }
 
 console.log(`\nrapidfire: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -6,12 +6,17 @@ import { escapeHtml } from './format.js';
 import {
   rfInitialState, rfPath, rfSetStrategy, rfSetBrrrr, rfSetField, rfSetFinanced, rfSetOverride,
   rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, rfClearBad, RF_LABELS,
-  rfSetMarket, rfExpenseAction, rfSameDeal, rfDealSig,
+  rfSetMarket, rfExpenseCarry, rfTaxNote,
 } from './rapidFire.js';
 
 let _state = rfInitialState();
-let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null, clearDeal: null };
-const _lastCarry = { flip: null, ltr: null, brrr: null };   // what Rapid Fire's last carry wrote into each analyzer
+let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null, clearDeal: null,
+              reviewing: null, openModal: null, closeModal: null };
+// What Rapid Fire's last transfer into each analyzer carried, and the analyzer's whole form right after it.
+const _lastCarry = { flip: null, ltr: null, brrr: null };
+const FORM = { flip: 'page-flip', ltr: 'rental-view-ltr', brrr: 'rental-view-brrr' };
+const ANALYZER_NAME = { flip: 'Fix & Flip', ltr: 'Long-Term Rental', brrr: 'BRRRR' };
+let _pendingTransfer = false;
 const LOAN_FIELD = { flip: 'f-loan', brrr: 'b-acqloan' };
 const PRICE_FIELD = { flip: 'f-ask', ltr: 'l-price', brrr: 'b-price' };
 let _assumptionPath = null;           // which path (and market) the assumption list on screen was built for
@@ -79,7 +84,7 @@ export function initRapidFire(deps = {}) {
 function hideNote(type) { const n = $('rf-carried-' + type); if (n) { n.hidden = true; n.textContent = ''; } }
 
 // Clear & New Deal and a saved-deal review (main.js) end Rapid Fire's hold on that analyzer: its line
-// goes, its deal no longer counts as Rapid Fire's last carry, and a default-loan mark is dropped (review L3/L4).
+// goes, its form no longer counts as Rapid Fire's untouched last transfer, and a default-loan mark is dropped.
 export function rfForgetCarry(type) {
   hideNote(type);
   if (type in _lastCarry) _lastCarry[type] = null;
@@ -215,38 +220,57 @@ function renderAssumptions(rebuild, settle = false) {
   }
 }
 
-// The path into the full analyzer. Review M1: the values are written FIRST, then the page and sub-view
-// switch (so market presets see the new price / ARV), then each field announces the change so a result
-// already on that page is marked stale instead of sitting next to new inputs.
-// Corrective pass (Dan, 2026-11-29; review M1/M2): if the analyzer holds a DIFFERENT deal (rfSameDeal),
-// its own Clear & New Deal runs first — no previous deal's tax, insurance, address, loan or pending
-// saved-deal review stays next to the new numbers — and the page says what typed figures were cleared.
-// On the same deal, tax and insurance follow rfExpenseAction. An estimate is never written as an entered
-// figure, and a default loan is marked so it never reads "Your entry".
-export function rfOpenFullAnalyzer() {
+// ── The transfer into the full analyzer (Dan's final simplification, 2026-11-29) ──
+// Deterministic, and it never infers property identity from matching financial inputs:
+//  1. Every transfer starts a NEW analyzer draft: that analyzer's own Clear & New Deal runs first, so no
+//     previous deal's tax, insurance, address, loan or result sits next to the new numbers.
+//  2. An identical repeat transfer into the UNTOUCHED destination of the last transfer is a no-op (it only
+//     opens the analyzer): same carried values, and the analyzer's whole form exactly as that transfer left it.
+//  3. Before replacing unsaved analyzer content (anything the investor typed or a saved deal filled), or
+//     ending an active saved-deal review, the investor confirms. Cancel changes nothing.
+//  4. A saved deal is never modified or deleted: ending a review only stops it (the record is untouched);
+//     this module never saves.
+// Order (review M1): values are written FIRST, then the page and sub-view switch, then each written field
+// announces the change, so the market presets and stale watch see the new numbers.
+function formSnapshot(type) {
+  const root = $(FORM[type]);
+  if (!root) return '';
+  return [...root.querySelectorAll('input, select, textarea')].filter((el) => el.id)
+    .map((el) => el.id + '=' + (el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '1' : '0') : el.value)
+      + (el.dataset.userEdited ? '*' : '') + (el.dataset.reviewPrefill ? '#' : '')).join('|');
+}
+function hasUserContent(type) {
+  const root = $(FORM[type]);
+  if (!root) return false;
+  return [...root.querySelectorAll('input, select, textarea')].some((el) =>
+    (el.dataset && (el.dataset.userEdited || el.dataset.reviewPrefill || el.dataset.explicitBlank))
+    || (/-(deal-name|notes)$/.test(el.id) && String(el.value || '').trim() !== ''));
+}
+function carriedValues(c) { return JSON.stringify({ ...c.fields, ...rfExpenseCarry(_state) }); }
+
+export function rfOpenFullAnalyzer(opts = {}) {
   const m = rapidFireModel(_state);
   if (!m.ready) return { status: 'incomplete' };
   const c = rfCarryOver(_state);
-  const num = (el) => { if (!el) return null; const r = rfReadMoney(el.value); return r.invalid ? null : r.value; };
-  const typed = (id) => { const el = $(id); return el && el.dataset.userEdited && String(el.value || '').trim() !== '' ? el.value : null; };
-  const prev = {};
-  for (const id of Object.keys(c.fields)) prev[id] = num($(id));
-  const before = {};
-  for (const id of Object.keys(c.expenses)) {
-    const el = $(id);
-    if (el) before[id] = { present: String(el.value || '').trim() !== '', userEdited: !!el.dataset.userEdited,
-                           arvChanged: c.arvField ? num($(c.arvField)) !== _state.arv : false };
+  const last = _lastCarry[c.type];
+  const reviewing = _deps.reviewing ? _deps.reviewing(c.type) : null;
+  const untouched = !!last && !reviewing && last.snap === formSnapshot(c.type);
+  if (untouched && last.values === carriedValues(c)) {          // rule 2: identical repeat → just open it
+    navigate(c);
+    return { status: 'unchanged', page: c.page, view: c.view };
   }
-  const sd = rfSameDeal(c, prev, _lastCarry[c.type], _state);
-  const lost = [];
-  if (!sd.same) {
-    for (const [id, key] of Object.entries(c.expenses)) { const v = typed(id); if (v) lost.push((key === 'tax' ? 'tax $' : 'insurance $') + v); }
-    const addr = $(c.type === 'flip' ? 'f-addr' : c.type === 'ltr' ? 'l-addr' : 'b-addr');
-    if (addr && String(addr.value || '').trim() !== '') lost.push('address');
-    if (_deps.clearDeal) _deps.clearDeal(c.type);
-    for (const id of Object.keys(c.expenses)) if (before[id]) before[id] = { present: false };   // Clear & New Deal emptied them
+  if (!opts.confirmed && (reviewing || (!untouched && hasUserContent(c.type)))) {   // rule 3
+    const txt = $('rf-replace-text');
+    if (txt) txt.textContent = (reviewing
+      ? 'This ends your review of \u201c' + reviewing + '\u201d in ' + ANALYZER_NAME[c.type] + ' without changing the saved deal. '
+      : 'The ' + ANALYZER_NAME[c.type] + ' analyzer holds numbers you entered. ')
+      + 'Starting a new analysis there replaces them; anything you haven\u2019t saved will be lost. Saved deals are never changed.';
+    _pendingTransfer = true;
+    if (_deps.openModal) _deps.openModal('modal-rf-replace');
+    return { status: 'confirm', reviewing: !!reviewing };
   }
-  const written = [], cleared = [], kept = [], keptTyped = [];
+  if (_deps.clearDeal) _deps.clearDeal(c.type);                  // rule 1: a new draft (ends a review; saves nothing)
+  const written = [];
   const put = (el, v, own) => {
     el.value = v === '' ? '' : Math.round(v).toLocaleString('en-US');
     if (own && v !== '') el.dataset.userEdited = '1'; else delete el.dataset.userEdited;
@@ -261,26 +285,31 @@ export function rfOpenFullAnalyzer() {
     if (assumed) el.dataset.rfDefault = '1'; else delete el.dataset.rfDefault;
     written.push(el);
   }
-  for (const [id, key] of Object.entries(c.expenses)) {
-    const el = $(id);
-    if (!el || !before[id]) continue;
-    const act = rfExpenseAction(_state, key, before[id]);
-    if (act.action === 'write') { put(el, act.value, true); written.push(el); }
-    else if (act.action === 'clear') { put(el, '', false); cleared.push(el); }
-    else { kept.push(el); const v = typed(id); if (v && act.action === 'keep') keptTyped.push((key === 'tax' ? 'tax $' : 'insurance $') + v); }
-  }
-  const notes = [];
-  const list = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
-  // Closure N2: say it for every new deal, name the typed figures, and mention tax only where the analyzer has it.
-  if (!sd.same) notes.push('New deal: Clear & New Deal reset the previous numbers here' + (lost.length ? ', including your ' + list(lost) : '') + '.'
-    + (Object.keys(c.expenses).length ? ' Enter this property\u2019s tax and insurance; until then the analyzer estimates the tax or shows it Pending.' : ''));
-  if (keptTyped.length) notes.push('Same deal: kept your ' + list(keptTyped) + '. If this is a different property, use Clear & New Deal.');
-  if (c.pageNote) notes.push(c.pageNote);
+  for (const [id, v] of Object.entries(rfExpenseCarry(_state))) { const el = $(id); if (el) { put(el, v, true); written.push(el); } }
+  navigate(c);
+  for (const el of written) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }
+  // The page line, written after the analyzer's presets ran so the tax comparison is the real one (R-4).
+  const taxEl = Object.keys(c.expenses)[0] ? $(Object.keys(c.expenses)[0]) : null;
+  const taxNow = taxEl ? rfReadMoney(taxEl.value).value : null;
+  const notes = [c.pageNote, rfTaxNote(_state, taxNow)].filter(Boolean);
   const note = $('rf-carried-' + c.type);
   if (note) { note.textContent = notes.join(' '); note.hidden = notes.length === 0; }
-  _lastCarry[c.type] = { sig: rfDealSig(_state), wrote: { ...c.fields } };
+  _lastCarry[c.type] = { values: carriedValues(c), snap: formSnapshot(c.type) };
+  return { status: 'opened', page: c.page, view: c.view, fields: written.map((e) => e.id) };
+}
+function navigate(c) {
   if (_deps.showPage) _deps.showPage(c.page);
   if (c.view && _deps.switchRentalView) _deps.switchRentalView(c.view, $('subtab-' + c.view));
-  for (const el of [...written, ...cleared]) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }
-  return { status: 'opened', page: c.page, view: c.view, newDeal: !sd.same, lost, keptTyped, fields: written.map((e) => e.id), cleared: cleared.map((e) => e.id), kept: kept.map((e) => e.id) };
+}
+// The confirmation sheet's two answers. Cancel closes it and changes nothing.
+export function rfConfirmReplace() {
+  if (_deps.closeModal) _deps.closeModal('modal-rf-replace');
+  if (!_pendingTransfer) return { status: 'none' };
+  _pendingTransfer = false;
+  return rfOpenFullAnalyzer({ confirmed: true });
+}
+export function rfCancelReplace() {
+  _pendingTransfer = false;
+  if (_deps.closeModal) _deps.closeModal('modal-rf-replace');
+  return { status: 'cancelled' };
 }

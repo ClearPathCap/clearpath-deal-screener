@@ -399,6 +399,7 @@ function reviewDeal(id) {
   if (!deal) return { status: 'not-found' };
   const type = deal.type;
   if (!REVIEW_FIELDS[type]) { endDealReview(); return { status: 'unsupported' }; }
+  rfForgetCarry(type);        // Rapid Fire (review L3/L4): a reviewed deal is not Rapid Fire's carry
   const data = deal.data || {};
   // 0. One review at a time: every analyzer leaves review UI, this one restarts clean.
   for (const t of Object.keys(REVIEW_FIELDS)) { exitReviewUI(t); releaseReviewProtection(t); }
@@ -2714,7 +2715,11 @@ initTierBadge();
 handleCheckoutReturn();   // Wave 5: checkout return is a sync TRIGGER, never entitlement
 applyTierToUI();
 initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canStepBack()) return false; history.back(); return true; },
-  getMarket: () => { const id = getActiveMarketId(); return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate } : null; } });   // tax default: the selected market's LTR tax data, else the flat fallback   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
+  // Tax default: the market the analyzers use (renderMarketSlots' guard: an unlocked, populated active slot, else slot 0 — review L1),
+  // its LTR tax data, else the flat fallback. A different deal is cleared with the analyzer's own Clear & New Deal.
+  getMarket: () => { const slot = _activeSlot < getUnlockedSlotCount() && getMarketForSlot(_activeSlot) ? _activeSlot : 0; const id = getMarketForSlot(slot);
+                     return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate } : null; },
+  clearDeal: (type) => clearNewDeal(type) });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();
 renderGuideMarketIntel();   // item 4: build region intel from selected markets
 // Public tool pages (/risk-evaluation/ and the calculator pages) link in as

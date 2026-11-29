@@ -1136,6 +1136,6 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 .rf-back{display:inline-flex;align-items:center;min-height:var(--tap);margin:var(--sp-2) 0 -6px;padding:0 2px;background:none;border:0;color:var(--accent);font-family:var(--font);font-size:var(--fs-label);font-weight:var(--fw-bold);cursor:pointer}
 .rf-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-/* Rapid Fire carry-over: what the rental analyzer could not take (repairs). */
+/* Rapid Fire carry-over: what an analyzer could not take (repairs) or cleared for a new deal. */
 .rf-carried{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-label);line-height:var(--lh-snug);color:var(--text);background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--warn)}
 .rf-carried[hidden]{display:none}

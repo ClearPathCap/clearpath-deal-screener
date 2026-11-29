@@ -306,7 +306,7 @@ export function rapidFireModel(state) {
 // all-cash view), so the full analyzer's financing matches the screen the investor just read and never
 // keeps a previous deal's loan. `assumed` marks a loan that came from Rapid Fire's DEFAULT loan percent:
 // it is written, but it must read as a DealFit default, never as the investor's own entry.
-// `expenses` names the analyzer's tax and insurance fields; rfExpenseAction decides each one.
+// `type` is the analyzer (Clear & New Deal's name for it); `expenses` names its tax and insurance fields.
 // A value of '' clears that field.
 export function rfCarryOver(state) {
   const path = rfPath(state);
@@ -314,46 +314,79 @@ export function rfCarryOver(state) {
   const lo = state.repLow == null ? state.repHigh : state.repLow;
   const o = state.overrides[path] || {};
   const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
-  const EXP = ' Taxes and insurance carry only if you entered them here; a different deal\u2019s figures are cleared.';
+  const NEW = ' If the analyzer holds a different deal, it starts a new one first (Clear & New Deal).';
+  const EXP = ' Taxes and insurance carry only if you entered them here.';
   if (path === 'flip') {
     const r = rfRunFlip(state, rep || 0);
-    return { page: 'flip', view: null, note: 'Carries your price, ARV, high repair estimate and the illustrative loan.',
+    return { type: 'flip', page: 'flip', view: null, priceField: 'f-ask', arvField: 'f-arv',
+             note: 'Carries your price, ARV, high repair estimate and the illustrative loan.' + NEW,
              fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep, 'f-loan': r.loan > 0 ? r.loan : '' },
              assumed: { 'f-loan': r.loan > 0 && !has('loanPct') }, expenses: {}, pageNote: '' };
   }
   if (path === 'hold') {
     const repTxt = rep > 0 ? (lo !== rep ? usd(lo) + '\u2013' + usd(rep) : usd(rep)) : '';
-    return { page: 'rental', view: 'ltr',
-             note: 'Carries your price and rent.' + (repTxt ? ' The rental analyzer has no repair field, so its cash to close leaves out your repairs (' + repTxt + ').' : '') + EXP,
+    return { type: 'ltr', page: 'rental', view: 'ltr', priceField: 'l-price', arvField: null,
+             note: 'Carries your price and rent.' + (repTxt ? ' The rental analyzer has no repair field, so its cash to close leaves out your repairs (' + repTxt + ').' : '') + EXP + NEW,
              fields: { 'l-price': state.price, 'l-rent': state.rent }, assumed: {},
-             expenses: { 'l-tax': 'tax', 'l-ins': 'ins' }, priceField: 'l-price', arvField: null,
+             expenses: { 'l-tax': 'tax', 'l-ins': 'ins' },
              pageNote: repTxt ? 'From Rapid Fire: your repairs (' + repTxt + ') are not in this analyzer\u2019s cash to close. It has no repair field, so add them to your own cash plan.' : '' };
   }
   const r = rfRunBrrrr(state, rep || 0);
-  return { page: 'rental', view: 'brrr', note: 'Carries your price, ARV, rent, high repair estimate and the illustrative purchase loan.' + EXP,
+  // Review L2: the BRRRR analyzer runs only with a rehab amount above $0 (brrr.js, protected) — say so.
+  const zero = !(rep > 0);
+  return { type: 'brrr', page: 'rental', view: 'brrr', priceField: 'b-price', arvField: 'b-arv',
+           note: 'Carries your price, ARV, rent, high repair estimate and the illustrative purchase loan.' + (zero ? ' The BRRRR analyzer needs a rehab amount above $0 to run.' : '') + EXP + NEW,
            fields: { 'b-price': state.price, 'b-rehab': rep, 'b-arv': state.arv, 'b-rent': state.rent, 'b-acqloan': r.inp.acqLoan > 0 ? r.inp.acqLoan : '' },
            assumed: { 'b-acqloan': r.inp.acqLoan > 0 && !has('acqPct') },
-           expenses: { 'b-tax': 'tax', 'b-ins': 'ins' }, priceField: 'b-price', arvField: 'b-arv', pageNote: '' };
+           expenses: { 'b-tax': 'tax', 'b-ins': 'ins' },
+           pageNote: zero ? 'From Rapid Fire: your repairs are $0. This analyzer needs a rehab amount above $0 to run, so enter the rehab you expect.' : '' };
 }
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
-// Tax and insurance on carry-over (closure L-b; Dan's corrective pass, 2026-11-29). Rapid Fire's figures
+// Is the analyzer already holding THIS deal? (Closure L-b; review M1 of the corrective pass: price alone is
+// not an identity.) Read BEFORE anything is written:
+//  - `prev` = the analyzer's current values for the carried deal fields (null = blank or unreadable);
+//  - `last` = what Rapid Fire's last carry into this analyzer wrote ({ sig, wrote }), or null when there was
+//    none or a Clear & New Deal / saved-deal review has happened since.
+// A blank analyzer price means there is no previous deal. If the analyzer still holds exactly what Rapid
+// Fire last wrote there, the deal is the same when at most ONE of Rapid Fire's four inputs changed since
+// (price, repair range, ARV, rent: a new offer, a rent update). Otherwise it is the same deal only when
+// every carried input matches. Anything else is a different deal: the view runs that analyzer's own Clear
+// & New Deal before writing, so no previous deal's tax, insurance, address, loan or pending saved-deal
+// review sits next to the new numbers. Loans are financing, not identity.
+export function rfDealSig(state) {
+  return { price: state.price, rep: [state.repLow, state.repHigh], arv: state.arv, rent: state.rent };
+}
+export function rfSameDeal(carry, prev, last, state) {
+  if (!prev || prev[carry.priceField] == null) return { previous: false, same: true, changed: [] };
+  const keys = Object.keys(carry.fields).filter((id) => !(id in (carry.assumed || {})));
+  const eq = (a, b) => a != null && b != null && Number.isFinite(+a) && Number.isFinite(+b) && Math.round(+a) === Math.round(+b);
+  const strict = keys.filter((id) => !eq(prev[id], carry.fields[id]));
+  if (last && last.wrote && keys.every((id) => eq(prev[id], last.wrote[id]))) {
+    const now = rfDealSig(state), was = last.sig || {};
+    const same1 = (a, b) => (a == null && b == null) || eq(a, b);
+    const changed = ['price', 'rep', 'arv', 'rent'].filter((k) => k === 'rep'
+      ? !(same1(now.rep[0], (was.rep || [])[0]) && same1(now.rep[1], (was.rep || [])[1]))
+      : !same1(now[k], was[k]));
+    return { previous: true, same: changed.length <= 1, changed };
+  }
+  return { previous: true, same: strict.length === 0, changed: strict };
+}
+
+// Tax and insurance on a SAME-deal carry (a different deal is cleared first, above). Rapid Fire's figures
 // are estimates unless the investor entered them here, so:
 //  - an amount the investor ENTERED in Rapid Fire is written (it is their own figure);
-//  - an estimate is never written as if it were entered: the analyzer keeps its own rules (its market
-//    estimate where it applies one, otherwise Pending until an actual figure is entered);
-//  - a figure already in the analyzer stays only when the analyzer holds the SAME deal: its purchase
-//    price equals the carried price (an automatic BRRRR tax is ARV-based, so its ARV must match too).
-//    That keeps the investor's own same-deal edits; a different deal's tax or insurance is cleared.
-// `existing` = { present, userEdited, price, arv } read from the analyzer BEFORE anything is written.
+//  - otherwise the analyzer's figure stays: the investor's own same-deal edit is kept, and an estimate is
+//    never written as if it were entered (the analyzer keeps its market estimate, or Pending);
+//  - except an automatic BRRRR tax, which the analyzer bases on the ARV: when the ARV changed it is
+//    cleared so the analyzer re-estimates it (or shows Pending), never left at the old ARV's figure.
+// `existing` = { present, userEdited, arvChanged } read from the analyzer BEFORE anything is written.
 export function rfExpenseAction(state, key, existing, path = rfPath(state)) {
   const o = state.overrides[path] || {};
   if (Object.prototype.hasOwnProperty.call(o, key)) return { action: 'write', value: o[key] };
   if (!existing || !existing.present) return { action: 'keep' };
-  const eq = (a, b) => a != null && b != null && Number.isFinite(+a) && Number.isFinite(+b) && Math.round(+a) === Math.round(+b);
-  const sameDeal = eq(existing.price, state.price)
-    && (path !== 'brrrr' || key !== 'tax' || existing.userEdited || eq(existing.arv, state.arv));
-  return { action: sameDeal ? 'keep' : 'clear' };
+  if (path === 'brrrr' && key === 'tax' && !existing.userEdited && existing.arvChanged) return { action: 'clear' };
+  return { action: 'keep' };
 }
 
 // Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"

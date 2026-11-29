@@ -6,11 +6,14 @@ import { escapeHtml } from './format.js';
 import {
   rfInitialState, rfPath, rfSetStrategy, rfSetBrrrr, rfSetField, rfSetFinanced, rfSetOverride,
   rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, rfClearBad, RF_LABELS,
-  rfSetMarket, rfExpenseAction,
+  rfSetMarket, rfExpenseAction, rfSameDeal, rfDealSig,
 } from './rapidFire.js';
 
 let _state = rfInitialState();
-let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null };
+let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null, clearDeal: null };
+const _lastCarry = { flip: null, ltr: null, brrr: null };   // what Rapid Fire's last carry wrote into each analyzer
+const LOAN_FIELD = { flip: 'f-loan', brrr: 'b-acqloan' };
+const PRICE_FIELD = { flip: 'f-ask', ltr: 'l-price', brrr: 'b-price' };
 let _assumptionPath = null;           // which path (and market) the assumption list on screen was built for
 let _statusTimer = 0;
 
@@ -64,18 +67,23 @@ export function initRapidFire(deps = {}) {
     el.dataset.rfAssumedWired = '1';
     el.addEventListener('input', (e) => { if (!e || e.isTrusted) delete el.dataset.rfDefault; });
   }
-  // The rental page's carried-repairs line goes when the investor changes that deal's price.
-  const lp = $('l-price');
-  if (lp && !lp.dataset.rfCarryWired) {
-    lp.dataset.rfCarryWired = '1';
-    lp.addEventListener('input', (e) => { if (!e || e.isTrusted) rfForgetCarry('ltr'); });
+  // An analyzer's "from Rapid Fire" line goes when the investor types a new price there.
+  for (const [type, id] of Object.entries(PRICE_FIELD)) {
+    const el = $(id);
+    if (!el || el.dataset.rfCarryWired) continue;
+    el.dataset.rfCarryWired = '1';
+    el.addEventListener('input', (e) => { if (!e || e.isTrusted) hideNote(type); });
   }
 }
+function hideNote(type) { const n = $('rf-carried-' + type); if (n) { n.hidden = true; n.textContent = ''; } }
 
-// Clear & New Deal (main.js) and a new price drop the "from Rapid Fire" line on that analyzer.
+// Clear & New Deal and a saved-deal review (main.js) end Rapid Fire's hold on that analyzer: its line
+// goes, its deal no longer counts as Rapid Fire's last carry, and a default-loan mark is dropped (review L3/L4).
 export function rfForgetCarry(type) {
-  const n = $('rf-carried-' + type);
-  if (n) { n.hidden = true; n.textContent = ''; }
+  hideNote(type);
+  if (type in _lastCarry) _lastCarry[type] = null;
+  const loan = LOAN_FIELD[type] && $(LOAN_FIELD[type]);
+  if (loan) delete loan.dataset.rfDefault;
 }
 
 // The app's selected market, read fresh on every render (sign-in can hydrate markets at any time).
@@ -209,22 +217,35 @@ function renderAssumptions(rebuild, settle = false) {
 // The path into the full analyzer. Review M1: the values are written FIRST, then the page and sub-view
 // switch (so market presets see the new price / ARV), then each field announces the change so a result
 // already on that page is marked stale instead of sitting next to new inputs.
-// Dan's corrective pass (2026-11-29): tax and insurance follow rfExpenseAction (read BEFORE anything is
-// written): the investor's Rapid Fire entry is written as theirs; a same-deal figure already there stays;
-// a different deal's figure is cleared, so the analyzer re-estimates it or shows it Pending. An estimate
-// is never written as an entered figure, and a default loan is marked so it never reads "Your entry".
+// Corrective pass (Dan, 2026-11-29; review M1/M2): if the analyzer holds a DIFFERENT deal (rfSameDeal),
+// its own Clear & New Deal runs first — no previous deal's tax, insurance, address, loan or pending
+// saved-deal review stays next to the new numbers — and the page says what typed figures were cleared.
+// On the same deal, tax and insurance follow rfExpenseAction. An estimate is never written as an entered
+// figure, and a default loan is marked so it never reads "Your entry".
 export function rfOpenFullAnalyzer() {
   const m = rapidFireModel(_state);
   if (!m.ready) return { status: 'incomplete' };
   const c = rfCarryOver(_state);
   const num = (el) => { if (!el) return null; const r = rfReadMoney(el.value); return r.invalid ? null : r.value; };
+  const typed = (id) => { const el = $(id); return el && el.dataset.userEdited && String(el.value || '').trim() !== '' ? el.value : null; };
+  const prev = {};
+  for (const id of Object.keys(c.fields)) prev[id] = num($(id));
   const before = {};
   for (const id of Object.keys(c.expenses)) {
     const el = $(id);
     if (el) before[id] = { present: String(el.value || '').trim() !== '', userEdited: !!el.dataset.userEdited,
-                           price: num($(c.priceField)), arv: c.arvField ? num($(c.arvField)) : null };
+                           arvChanged: c.arvField ? num($(c.arvField)) !== _state.arv : false };
   }
-  const written = [], cleared = [], kept = [];
+  const sd = rfSameDeal(c, prev, _lastCarry[c.type], _state);
+  const lost = [];
+  if (!sd.same) {
+    for (const [id, key] of Object.entries(c.expenses)) { const v = typed(id); if (v) lost.push((key === 'tax' ? 'tax $' : 'insurance $') + v); }
+    const addr = $(c.type === 'flip' ? 'f-addr' : c.type === 'ltr' ? 'l-addr' : 'b-addr');
+    if (addr && String(addr.value || '').trim() !== '') lost.push('address');
+    if (_deps.clearDeal) _deps.clearDeal(c.type);
+    for (const id of Object.keys(c.expenses)) if (before[id]) before[id] = { present: false };   // Clear & New Deal emptied them
+  }
+  const written = [], cleared = [], kept = [], keptTyped = [];
   const put = (el, v, own) => {
     el.value = v === '' ? '' : Math.round(v).toLocaleString('en-US');
     if (own && v !== '') el.dataset.userEdited = '1'; else delete el.dataset.userEdited;
@@ -245,12 +266,18 @@ export function rfOpenFullAnalyzer() {
     const act = rfExpenseAction(_state, key, before[id]);
     if (act.action === 'write') { put(el, act.value, true); written.push(el); }
     else if (act.action === 'clear') { put(el, '', false); cleared.push(el); }
-    else kept.push(el);
+    else { kept.push(el); const v = typed(id); if (v && act.action === 'keep') keptTyped.push((key === 'tax' ? 'tax $' : 'insurance $') + v); }
   }
-  const note = $('rf-carried-' + (c.view || c.page));
-  if (note) { note.textContent = c.pageNote || ''; note.hidden = !c.pageNote; }
+  const notes = [];
+  const list = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
+  if (lost.length) notes.push('New deal: the previous numbers here were cleared, including your ' + list(lost) + '. Enter this property\u2019s figures; until then the analyzer estimates the tax or shows it Pending.');
+  if (keptTyped.length) notes.push('Same deal: kept your ' + list(keptTyped) + '. If this is a different property, use Clear & New Deal.');
+  if (c.pageNote) notes.push(c.pageNote);
+  const note = $('rf-carried-' + c.type);
+  if (note) { note.textContent = notes.join(' '); note.hidden = notes.length === 0; }
+  _lastCarry[c.type] = { sig: rfDealSig(_state), wrote: { ...c.fields } };
   if (_deps.showPage) _deps.showPage(c.page);
   if (c.view && _deps.switchRentalView) _deps.switchRentalView(c.view, $('subtab-' + c.view));
   for (const el of [...written, ...cleared]) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }
-  return { status: 'opened', page: c.page, view: c.view, fields: written.map((e) => e.id), cleared: cleared.map((e) => e.id), kept: kept.map((e) => e.id) };
+  return { status: 'opened', page: c.page, view: c.view, newDeal: !sd.same, lost, keptTyped, fields: written.map((e) => e.id), cleared: cleared.map((e) => e.id), kept: kept.map((e) => e.id) };
 }

@@ -1078,3 +1078,54 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
    about 2.9:1). It is a message, not a faded control: full opacity, --text-2. */
 .picker-item.disabled{opacity:1}
 .picker-item.disabled .picker-item-label{color:var(--text-2);font-weight:var(--fw-medium)}
+
+/* ── Rapid Fire any-exit v1 (2026-11-29) ─────────────────────────────────────
+   One phone screen: a two-option segmented control, the same three input rows
+   in every mode (only the ARV / rent slot swaps), three result cards in one
+   fixed layout, compact warnings, the disclosure, a path into the full
+   analyzer, and a collapsed Assumptions list. Design-system tokens only. */
+.rf-entry{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:var(--control-h-lg);margin:var(--sp-2) 0 0;padding:var(--sp-3) var(--sp-4);background:var(--surface);border:1px solid var(--accent);border-radius:var(--r-md);color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.rf-entry-title{font-size:var(--fs-body);font-weight:var(--fw-heavy);color:var(--accent)}
+.rf-entry-sub{font-size:var(--fs-label);color:var(--text-2)}
+.rf-entry:focus-visible,.rf-opt input:focus-visible + span,.rf-full:focus-visible,.rf-assumptions summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rf-lede{font-size:var(--fs-label);color:var(--text-2);margin:0 0 var(--sp-2)}
+.rf-seg{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0 0 var(--sp-2);padding:3px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+.rf-seg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.rf-opt{display:flex;cursor:pointer;-webkit-user-select:none;user-select:none}
+.rf-opt span{flex:1;display:flex;align-items:center;justify-content:center;min-height:var(--control-h);border-radius:var(--r-sm);font-size:var(--fs-body);font-weight:var(--fw-bold);color:var(--text-2)}
+.rf-opt input:checked + span{background:var(--accent);color:var(--accent-text)}
+.rf-brrrr{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--tap);margin:0 0 var(--sp-2);font-size:var(--fs-label);font-weight:var(--fw-semibold);color:var(--text);cursor:pointer}
+.rf-brrrr[hidden],.rf-swap .field[hidden]{display:none}
+.rf-brrrr input{width:20px;height:20px;accent-color:var(--accent)}
+.rf-swap.rf-one{grid-template-columns:1fr}   /* one swap field (Flip: ARV; Hold: rent) spans the row; BRRRR shows both */
+.rf-prompt{font-size:var(--fs-label);color:var(--warn);margin:var(--sp-3) 0 0}
+.rf-prompt[hidden]{display:none}
+.rf-results{display:grid;grid-template-columns:1fr;gap:6px;margin:var(--sp-3) 0 0}
+.rf-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:10px var(--sp-3)}
+.rf-label{font-size:var(--fs-label);font-weight:var(--fw-semibold);color:var(--text-2)}
+.rf-range-tag{font-size:var(--fs-caption);font-weight:var(--fw-regular);color:var(--text-2)}
+.rf-value{font-family:var(--mono);font-size:20px;font-weight:500;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums}
+.rf-value.rf-neg{color:var(--danger)}
+.rf-note{font-size:var(--fs-caption);color:var(--text-2);margin-top:2px;line-height:var(--lh-snug)}
+.rf-range-note{font-size:var(--fs-caption);color:var(--text-2);margin:var(--sp-2) 0 0}
+.rf-range-note[hidden],.rf-warnings[hidden]{display:none}
+.rf-warnings{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:6px}
+.rf-warnings li{font-size:var(--fs-label);line-height:var(--lh-snug);padding-left:var(--sp-4);position:relative;color:var(--text)}
+.rf-warnings li::before{content:'';position:absolute;left:2px;top:.45em;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.rf-warnings li.rf-flag::before{background:var(--text-2)}
+.rf-disclosure{font-size:var(--fs-caption);color:var(--text-2);line-height:var(--lh-body);margin:var(--sp-4) 0 var(--sp-3)}
+.rf-full{width:100%;min-height:var(--control-h)}
+.rf-full:disabled{opacity:.5;cursor:default}
+.rf-full-note{font-size:var(--fs-caption);color:var(--text-2);margin:6px 0 0}
+.rf-assumptions{margin:var(--sp-4) 0 var(--sp-6);border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+.rf-assumptions summary{min-height:var(--control-h);display:flex;align-items:center;padding:0 var(--sp-4);font-size:var(--fs-label);font-weight:var(--fw-bold);cursor:pointer}
+#rf-assumption-list{padding:0 var(--sp-4) var(--sp-3)}
+.rf-fin{display:block;font-size:var(--fs-label);font-weight:var(--fw-semibold);padding:var(--sp-2) 0}
+.rf-arow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:6px var(--sp-2);padding:var(--sp-2) 0;border-top:1px solid var(--border)}
+.rf-arow[hidden]{display:none}
+.rf-arow label{font-size:var(--fs-label);color:var(--text)}
+.rf-ainput{display:flex;align-items:center;gap:4px}
+.rf-ainput input{width:84px;height:36px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);font-family:var(--mono);font-size:16px;text-align:right;padding:0 8px}
+.rf-unit{font-size:var(--fs-caption);color:var(--text-2)}
+.rf-tag{font-size:var(--fs-caption);color:var(--text-2);min-width:62px;text-align:right}
+.rf-anote{grid-column:1/-1;font-size:var(--fs-caption);color:var(--text-2);line-height:var(--lh-snug)}

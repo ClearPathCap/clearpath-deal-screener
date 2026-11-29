@@ -103,6 +103,9 @@
     </div>
   </div>
 
+  <!-- Rapid Fire any-exit v1: the one entry point (no fifth tab — the bar holds four). -->
+  <button type="button" class="rf-entry" onclick="openRapidFire()"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">Screen a flip or a hold in seconds</span></button>
+
   <!-- item 6: MARKET REGIONS label + 6-slot container -->
   <div class="slabel">Market Regions</div>
   <div class="market-slots" id="flip-slots"></div>
@@ -971,6 +974,67 @@
       </div>
     </div>
   </div><!-- /rental-view-brrr -->
+</div>
+
+<!-- ═══════════════════════════════════════
+     RAPID FIRE (any-exit v1, 2026-11-29): one phone screen over the existing
+     engines (rapidFire.js adapter → finance.js computeFlip / computeLtr /
+     computeBrrr). Not a tab: opened from the top of Fix & Flip; Back returns.
+════════════════════════════════════════ -->
+<div class="page" id="page-rapid">
+  <div class="header">
+    <div class="header-left">
+      <div class="header-meta">
+        <h2>Rapid Fire</h2>
+      </div>
+    </div>
+  </div>
+  <p class="rf-lede">Screen a deal as a flip or a hold in seconds. Estimates only.</p>
+
+  <fieldset class="rf-seg">
+    <legend class="sr-only">Exit strategy</legend>
+    <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-flip" value="flip" checked onchange="rfSetStrategy('flip')"><span>Fix &amp; Flip</span></label>
+    <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-hold" value="hold" onchange="rfSetStrategy('hold')"><span>Hold</span></label>
+  </fieldset>
+  <label class="rf-brrrr" id="rf-brrrr-wrap" hidden><input type="checkbox" id="rf-brrrr" onchange="rfSetBrrrr(this.checked)"> Refinance after rehab (BRRRR)</label>
+
+  <div class="field">
+    <label for="rf-price">Purchase price</label>
+    <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="rf-price" class="has-pfx" placeholder="e.g. 200,000" data-currency></div>
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label for="rf-rep-low">Repairs, low</label>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="rf-rep-low" class="has-pfx" placeholder="e.g. 30,000" data-currency></div>
+    </div>
+    <div class="field">
+      <label for="rf-rep-high">Repairs, high</label>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="rf-rep-high" class="has-pfx" placeholder="e.g. 50,000" data-currency></div>
+    </div>
+  </div>
+  <div class="field-row rf-swap rf-one">
+    <div class="field" id="rf-arv-field">
+      <label for="rf-arv">ARV (after-repair value)</label>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="rf-arv" class="has-pfx" placeholder="e.g. 320,000" data-currency></div>
+    </div>
+    <div class="field" id="rf-rent-field" hidden>
+      <label for="rf-rent">Monthly rent</label>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="rf-rent" class="has-pfx" placeholder="e.g. 2,000" data-currency></div>
+    </div>
+  </div>
+
+  <p class="rf-prompt" id="rf-prompt" role="status" aria-live="polite">Enter the purchase price.</p>
+  <div class="rf-results" id="rf-results" aria-live="polite"></div>
+  <p class="rf-range-note" id="rf-range-note" hidden></p>
+  <ul class="rf-warnings" id="rf-warnings" hidden></ul>
+  <p class="rf-disclosure">Estimate only — not a loan offer, approval, or guarantee of terms. Taxes, insurance and operating expenses are estimates. Business-purpose, non-owner-occupied investment property only. Clear Path Capital is a broker; final terms come from the lender.</p>
+  <button type="button" class="btn btn-secondary rf-full" id="rf-full" onclick="rfOpenFullAnalyzer()" disabled>Open the full analyzer with these numbers</button>
+  <p class="rf-full-note">Carries your price, ARV or rent, and your high repair estimate. The full analyzer uses its own assumptions.</p>
+
+  <details class="rf-assumptions">
+    <summary>Assumptions</summary>
+    <div id="rf-assumption-list"></div>
+  </details>
 </div>
 
 <!-- ═══════════════════════════════════════

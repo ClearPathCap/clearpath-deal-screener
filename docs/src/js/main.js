@@ -56,6 +56,7 @@ import { initPlatform, openPaymentPage, paymentsInApp, NATIVE_PAYMENT_MESSAGE } 
 import { canStepBack, topSheet } from './viewstack.js';   // native-readiness: Android Back reads the view stack's model (kept below the engine imports)
 import { AUTH_LINK_PARAMS } from './signinCode.js';   // native-readiness: an app deep link carries the same sign-in link parameters a browser visit would
 import { fetchMarketIntel } from './marketIntel.js';
+import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
 import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
          pipelineLoadState, PIPELINE_ALLOWANCE } from './storage.js';
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
@@ -2609,6 +2610,11 @@ Object.assign(window, {
   setRepairTier: (name, el) => { setRepairTier(name, el); refreshStale('flip'); },
   startCheckout,
   continuePlanCheckout,
+  // Rapid Fire any-exit v1 (2026-11-29)
+  openRapidFire,
+  rfSetStrategy: rfUiSetStrategy,
+  rfSetBrrrr: rfUiSetBrrrr,
+  rfOpenFullAnalyzer,
   togglePaidPlans,          // DF-SIGNIN-SHEET: the signed-out "Compare paid plans" control
   manageSubscription,
   calcRepair,
@@ -2689,6 +2695,7 @@ const installLinkVisit = consumeInstallLink();
 initInstallHint();
 initGuideMode();
 initCurrencyInputs();
+initRapidFire({ showPage, switchRentalView, refreshMask });   // Rapid Fire: wires its own fields; no work until opened
 // User-edited guards for the % / number fields — armed BEFORE the first preset
 // render so (a) a keystroke that landed before this module ran is recognised
 // as the user's (value already differs from the HTML default) and (b) every

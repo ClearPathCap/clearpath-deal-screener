@@ -2695,7 +2695,6 @@ const installLinkVisit = consumeInstallLink();
 initInstallHint();
 initGuideMode();
 initCurrencyInputs();
-initRapidFire({ showPage, switchRentalView, refreshMask });   // Rapid Fire: wires its own fields; no work until opened
 // User-edited guards for the % / number fields — armed BEFORE the first preset
 // render so (a) a keystroke that landed before this module ran is recognised
 // as the user's (value already differs from the HTML default) and (b) every
@@ -2712,6 +2711,7 @@ initRapidFire({ showPage, switchRentalView, refreshMask });   // Rapid Fire: wir
 initTierBadge();
 handleCheckoutReturn();   // Wave 5: checkout return is a sync TRIGGER, never entitlement
 applyTierToUI();
+initRapidFire({ showPage, switchRentalView, refreshMask });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();
 renderGuideMarketIntel();   // item 4: build region intel from selected markets
 // Public tool pages (/risk-evaluation/ and the calculator pages) link in as

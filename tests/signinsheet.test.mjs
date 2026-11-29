@@ -125,8 +125,13 @@ let have = false; try { execFileSync('git', ['-C', root, 'cat-file', '-e', BASE 
 if (have) {
   const show = (p) => execFileSync('git', ['-C', root, 'show', BASE + ':' + p], { encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n');
   const changed = execFileSync('git', ['-C', root, 'diff', '--name-only', BASE, '--', 'docs', 'supabase', 'native'], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  const ALLOWED = ['docs/index.html', 'docs/src/css/styles.css', 'docs/src/js/main.js', 'docs/src/js/sheetfocus.js'];
-  ok(changed.every(f => ALLOWED.includes(f)), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !ALLOWED.includes(f)).join(', ') + ')');
+  // RE-PINNED 2026-11-29 (Rapid Fire v1, same-commit law): an allowlist of changed files broke on every later wave
+  // (new modules are legitimate). This suite owns the sign-in / session / payment code, so F1 now names exactly
+  // those files and requires them byte-identical to 66bfeec; the engines are guarded by their own suites.
+  const PROTECTED = ['docs/src/js/auth.js', 'docs/src/js/signinCode.js', 'docs/src/js/supabaseClient.js', 'docs/src/js/sessionStore.js',
+    'docs/src/js/resumeIntent.js', 'docs/src/js/payments.js', 'docs/src/js/tiers.js', 'docs/src/js/storage.js'];
+  const touched = changed.filter(f => PROTECTED.includes(f) || /^supabase\//.test(f));
+  ok(touched.length === 0, 'F1 auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage and Supabase are byte-identical to 66bfeec (' + touched.join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',
     'takeAuthLinkFromUrl', 'showPendingAuthLink', 'finishLinkSignIn', 'doSignOut', 'updateAccountUI', 'setSigninFocus', 'codeStepOpen', 'closeCodeStep', 'showCodeStep',

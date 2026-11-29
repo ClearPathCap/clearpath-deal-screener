@@ -14,6 +14,32 @@
 // Compliance: illustrative modeling only — no lender pricing, no CPC referral
 // gates (90% LTC / 70% ARV) used as loan amounts, no "you qualify" language.
 import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings } from './finance.js';
+import { currencyMaskValue } from './format.js';
+
+// Money fields read through the app's own F-3 currency rule: "250k", "-5000", "1e5" or a second
+// decimal point are INVALID (a prompt), never silently normalized into a plausible number.
+export function rfReadMoney(raw) {
+  const m = currencyMaskValue(raw);
+  if (m.malformed) return { value: null, invalid: true };
+  return { value: m.value == null ? null : m.value, invalid: false };
+}
+// Assumption fields: a plain non-negative decimal (commas only as thousands separators in $ fields).
+export function rfReadNumber(raw, unit) {
+  const s = String(raw ?? '').trim();
+  if (s === '') return { value: null, invalid: false };
+  const t = unit === '$' ? s.replace(/[$,\s]/g, '') : s;
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(t)) return { value: null, invalid: true };
+  return { value: parseFloat(t), invalid: false };
+}
+// Bounds for assumption overrides (the analyzers' validateInputs ranges where they exist).
+const RF_BOUNDS = { '%': [0, 100], 'mo': [0, 60], 'yr': [1, 40], '$': [0, 10000000] };
+const RATE_KEYS = ['rate', 'acqRate', 'refiRate'], POINT_KEYS = ['points', 'acqPoints'];
+export function rfBounds(key, unit) {
+  if (RATE_KEYS.includes(key)) return [0, 30];
+  if (POINT_KEYS.includes(key)) return [0, 15];
+  return RF_BOUNDS[unit] || [0, 1e9];
+}
+export const RF_FIELD_LABELS = { price: 'Purchase price', repLow: 'Repairs, low', repHigh: 'Repairs, high', arv: 'ARV', rent: 'Monthly rent' };
 
 export const RF_LABELS = {
   ltv:        'DealFit illustrative modeling assumption',
@@ -80,22 +106,37 @@ export function rfInitialState() {
     price: null, repLow: null, repHigh: null, arv: null, rent: null,
     financed: { flip: true, hold: true, brrrr: true },
     overrides: { flip: {}, hold: {}, brrrr: {} },
+    invalid: {},                                       // main fields holding a malformed entry
+    badOverrides: { flip: {}, hold: {}, brrrr: {} },   // assumption entries that are malformed or out of range (not applied)
   };
 }
 export function rfPath(state) { return state.strategy === 'hold' ? (state.brrrr ? 'brrrr' : 'hold') : 'flip'; }
 export function rfSetStrategy(state, strategy) { return { ...state, strategy: strategy === 'hold' ? 'hold' : 'flip' }; }
 export function rfSetBrrrr(state, on) { return { ...state, brrrr: !!on }; }
 const FIELDS = ['price', 'repLow', 'repHigh', 'arv', 'rent'];
-export function rfSetField(state, key, value) {
+// `invalid` true = the investor typed something that is not a dollar amount: the field counts as empty
+// AND the screen says so (never a number).
+export function rfSetField(state, key, value, invalid = false) {
   if (!FIELDS.includes(key)) return state;
-  const v = value == null || value === '' || !Number.isFinite(+value) ? null : +value;
-  return { ...state, [key]: v };          // only this field changes — ARV and rent never overwrite each other
+  const v = invalid || value == null || value === '' || !Number.isFinite(+value) ? null : +value;
+  const inv = { ...(state.invalid || {}) };
+  if (invalid) inv[key] = true; else delete inv[key];
+  return { ...state, [key]: v, invalid: inv };      // only this field changes — ARV and rent never overwrite each other
 }
 export function rfSetFinanced(state, path, on) { return { ...state, financed: { ...state.financed, [path]: !!on } }; }
-export function rfSetOverride(state, path, key, value) {
+// An override is applied only when it is a valid number inside its bounds; otherwise it is recorded as
+// bad (shown on its row) and the default stays in force.
+export function rfSetOverride(state, path, key, value, invalid = false) {
   const o = { ...(state.overrides[path] || {}) };
-  if (value == null || value === '' || !Number.isFinite(+value)) delete o[key]; else o[key] = +value;
-  return { ...state, overrides: { ...state.overrides, [path]: o } };
+  const bad = { ...((state.badOverrides || {})[path] || {}) };
+  const a = (RF_ASSUMPTIONS[path] || []).find((x) => x.key === key);
+  delete o[key]; delete bad[key];
+  if (invalid) bad[key] = true;
+  else if (value != null && value !== '' && Number.isFinite(+value)) {
+    const [lo, hi] = rfBounds(key, a ? a.unit : '');
+    if (+value < lo || +value > hi) bad[key] = true; else o[key] = +value;
+  }
+  return { ...state, overrides: { ...state.overrides, [path]: o }, badOverrides: { ...(state.badOverrides || {}), [path]: bad } };
 }
 
 // The assumptions in force for a path: each with its value and whether the investor entered it.
@@ -106,7 +147,9 @@ export function rfAssumptions(state, path = rfPath(state)) {
     let def = a.def;
     if (a.basis) def = Math.round((a.basis.pct / 100) * (a.basis.of === 'max' ? Math.max(price, arv) : price));
     const entered = Object.prototype.hasOwnProperty.call(o, a.key);
-    return { ...a, def, value: entered ? o[a.key] : def, tag: entered ? 'entered' : 'defaulted' };
+    const bad = !!(((state.badOverrides || {})[path] || {})[a.key]);
+    const [lo, hi] = rfBounds(a.key, a.unit);
+    return { ...a, def, value: entered ? o[a.key] : def, tag: entered ? 'entered' : 'defaulted', bad, bounds: [lo, hi] };
   });
 }
 const valuesOf = (list) => Object.fromEntries(list.map((a) => [a.key, a.value]));
@@ -121,6 +164,7 @@ export function rfMissing(state, path = rfPath(state)) {
   return need;
 }
 export const RF_PROMPTS = {
+  invalid: 'Not a valid dollar amount — use numbers only (for example 250,000).',
   price:   'Enter the purchase price.',
   repairs: 'Enter a repair estimate (low and high; enter 0 if none).',
   arv:     'Enter the ARV (after-repair value).',
@@ -175,10 +219,15 @@ export function rapidFireModel(state) {
   const need = rfMissing(state, path);
   const lo0 = state.repLow == null ? state.repHigh : state.repLow;
   const hi0 = state.repHigh == null ? state.repLow : state.repHigh;
-  const errors = lo0 != null && hi0 != null && lo0 > hi0 ? ['order'] : [];
-  const base = { path, assumptions, financed: !!state.financed[path], flags: [], warnings: [] };
+  const relevant = ['price', 'repLow', 'repHigh', ...(path !== 'hold' ? ['arv'] : []), ...(path !== 'flip' ? ['rent'] : [])];
+  const invalidFields = relevant.filter((k) => (state.invalid || {})[k]);
+  const errors = [...(invalidFields.length ? ['invalid'] : []), ...(lo0 != null && hi0 != null && lo0 > hi0 ? ['order'] : [])];
+  const base = { path, assumptions, financed: !!state.financed[path], flags: [], warnings: [], invalidFields };
   if (need.length || errors.length) {
-    return { ...base, ready: false, need, errors, prompts: [...errors, ...need].map((k) => RF_PROMPTS[k]), results: shell };
+    const prompts = [...errors, ...need].map((k) => k === 'invalid'
+      ? invalidFields.map((f) => RF_FIELD_LABELS[f]).join(', ') + ': ' + RF_PROMPTS.invalid
+      : RF_PROMPTS[k]);
+    return { ...base, ready: false, need, errors, prompts, results: shell };
   }
   const repLow = lo0, repHigh = hi0;
   const res = shell.map((r) => ({ ...r }));
@@ -190,7 +239,7 @@ export function rapidFireModel(state) {
     at('profit').value = pair(H.m.profit, L.m.profit);
     at('cash').value = pair(L.m.cashIn, H.m.cashIn);
     at('loan').value = single(L.loan);
-    at('loan').note = L.financed ? RF_LABELS.financing + ' · ' + RF_LABELS.notQuote : 'All-cash view: no loan modeled';
+    at('loan').note = L.loan > 0 ? RF_LABELS.financing + ' · ' + RF_LABELS.notQuote : 'All-cash view: no loan modeled';
     const s = computeFlipStress({ ...H.inp, financed: H.financed, target: RF_FLIP_TARGET });
     if (H.m.profit < 0) warnings.push('Loses money at your high repair estimate.');
     if (s.marginOfSafety === 'fails') warnings.push('Fails the stress check (ARV −5%, repairs +10%, one extra month).');
@@ -214,18 +263,33 @@ export function rapidFireModel(state) {
     at('before').value = pair(L.m.cashInvested, H.m.cashInvested);
     at('cashflow').value = single(L.m.cashFlowMo);
     at('cashflow').note = 'After the refinance payment, vacancy, management, maintenance, CapEx reserve, taxes and insurance';
+    if (Math.min(L.m.capitalLeft, H.m.capitalLeft) < 0) at('left').note = 'Below $0 means the refinance returns more cash than you put in.';
     if (L.m.dscr != null && L.m.dscr < 1.0) warnings.push('Rent does not cover the refinance payment (DSCR below 1.00).');
     if (L.m.cashFlowMo < 0) warnings.push('Negative cash flow after the refinance.');
-    if (H.m.marginOfSafety === 'fails') warnings.push('Fails the stress check (ARV −5%, rent −5%).');
+    if (H.m.marginOfSafety === 'fails') warnings.push('Fails the stress check (ARV −5%, rent −5%): the rent must still cover the refinance payment and the refinance must return at least half the cash invested.');
   }
   return { ...base, ready: true, need: [], errors: [], prompts: [], results: res, warnings, flags, repLow, repHigh };
 }
 
 // The full analyzer's fields for this path (carry-over). Repairs carry the HIGH estimate (conservative).
+// Flip also carries the illustrative loan (blank = the analyzer's all-cash view), so the full analyzer's
+// financing matches the screen the investor just read. A value of '' clears that field.
 export function rfCarryOver(state) {
   const path = rfPath(state);
   const rep = state.repHigh == null ? state.repLow : state.repHigh;
-  if (path === 'flip') return { page: 'flip', view: null, fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep } };
-  if (path === 'hold') return { page: 'rental', view: 'ltr', fields: { 'l-price': state.price, 'l-rent': state.rent } };
-  return { page: 'rental', view: 'brrr', fields: { 'b-price': state.price, 'b-rehab': rep, 'b-arv': state.arv, 'b-rent': state.rent } };
+  if (path === 'flip') {
+    const r = rfRunFlip(state, rep || 0);
+    return { page: 'flip', view: null, note: 'Carries your price, ARV, high repair estimate and the illustrative loan.',
+             fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep, 'f-loan': r.loan > 0 ? r.loan : '' } };
+  }
+  if (path === 'hold') return { page: 'rental', view: 'ltr', note: 'Carries your price and rent.', fields: { 'l-price': state.price, 'l-rent': state.rent } };
+  return { page: 'rental', view: 'brrr', note: 'Carries your price, ARV, rent and high repair estimate.',
+           fields: { 'b-price': state.price, 'b-rehab': rep, 'b-arv': state.arv, 'b-rent': state.rent } };
+}
+
+// Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"
+// (below zero there is a good outcome: cash back), never for DSCR.
+export function rfValueClass(key, v) {
+  if (!v || key === 'dscr' || key === 'left') return '';
+  return v.high < 0 ? 'rf-neg' : '';
 }

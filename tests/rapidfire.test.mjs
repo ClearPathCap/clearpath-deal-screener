@@ -139,6 +139,40 @@ console.log('— §H compliance copy and the screen —');
   ok(R.rfCarryOver(deal()).fields['f-rep'] === 50000 && R.rfCarryOver(R.rfSetStrategy(deal(), 'hold')).fields['l-rent'] === 2000, 'H10 Flip → f-ask/f-arv/f-rep; Hold → l-price/l-rent');
   ok(/el\.dataset\.userEdited = '1';/.test(viewSrc), 'H11 carried values are protected from market presets'); }
 
+console.log('— §J independent review round 1 regressions —');
+{ // H1: the app's F-3 money rule — never a plausible number from a malformed entry
+  ok(['250k', '-5000', '1e5', '1.2.3', '$5x'].every((t) => R.rfReadMoney(t).invalid && R.rfReadMoney(t).value === null), 'J1 "250k", "-5000", "1e5", "1.2.3", "$5x" are invalid, never a number (review H1)');
+  ok(R.rfReadMoney('250,000').value === 250000 && R.rfReadMoney('$1,200.50').value === 1200.5 && R.rfReadMoney('').value === null && !R.rfReadMoney('').invalid, 'J2 ordinary currency still reads');
+  const s = R.rfSetField(deal(), 'price', null, true); const m = R.rapidFireModel(s);
+  ok(!m.ready && /Purchase price: Not a valid dollar amount/.test(m.prompts[0]) && m.results.every((r) => r.value === null), 'J3 a malformed price shows a plain message and no numbers');
+  ok(R.rapidFireModel(R.rfSetField(s, 'price', 200000)).ready, 'J4 correcting it clears the message');
+  ok(R.rapidFireModel(R.rfSetField(deal(), 'rent', null, true)).ready, 'J5 a malformed field the path does not use (rent on Flip) does not block');
+  // L2: bounded assumptions; out of range is shown and not applied
+  const h = R.rfSetStrategy(deal(), 'hold');
+  const bad = R.rfSetOverride(h, 'hold', 'loanPct', 120);
+  const a = Object.fromEntries(R.rfAssumptions(bad).map((x) => [x.key, x]));
+  ok(a.loanPct.bad && a.loanPct.value === 80 && a.loanPct.tag === 'defaulted', 'J6 a loan of 120% is flagged and not applied; the default stays (review L2)');
+  ok(Object.fromEntries(R.rfAssumptions(R.rfSetOverride(h, 'hold', 'rate', 725)).map((x) => [x.key, x])).rate.bad, 'J7 a rate typed as 725 is out of range');
+  ok(R.rfReadNumber('7,25', '%').invalid && R.rfReadNumber('6.5', '%').value === 6.5 && R.rfReadNumber('5,500', '$').value === 5500, 'J8 "7,25" is not a percent; "6.5" and "5,500" read');
+  // L3: a 0% loan reads as all-cash
+  const z = R.rapidFireModel(R.rfSetOverride(deal(), 'flip', 'loanPct', 0));
+  ok(z.results[2].value.low === 0 && /All-cash/.test(z.results[2].note), 'J9 a 0% loan says all-cash, not "illustrative financing" (review L3)');
+  // L4: the full BRRRR stress cause
+  ok(/must return at least half the cash invested/.test(src), 'J10 the BRRRR stress message names both causes (review L4)');
+  // M2: colours
+  ok(R.rfValueClass('left', { low: -1675, high: 21325 }) === '' && R.rfValueClass('profit', { low: -5000, high: 12000 }) === ''
+     && R.rfValueClass('profit', { low: -9000, high: -1000 }) === 'rf-neg' && R.rfValueClass('cashflow', { low: -715, high: -715 }) === 'rf-neg', 'J11 red only when the whole range is below zero, never for capital left (review M2)');
+  const cb = R.rapidFireModel(R.rfSetBrrrr(R.rfSetStrategy(deal({ price: 150000, arv: 260000, repLow: 10000, repHigh: 30000 }), 'hold'), true));
+  ok(cb.results[0].value.low < 0 && /returns more cash than you put in/.test(cb.results[0].note), 'J12 negative capital left is explained as cash back');
+  // L5 / M1: carry-over notes and order
+  ok(/price and rent\.$/.test(R.rfCarryOver(h).note) && !/repair/.test(R.rfCarryOver(h).note), 'J13 the Hold carry note does not promise repairs (review L5)');
+  ok(R.rfCarryOver(deal()).fields['f-loan'] === 150000 && R.rfCarryOver(R.rfSetFinanced(deal(), 'flip', false)).fields['f-loan'] === '', 'J14 Flip carries the illustrative loan (blank = all-cash), so the analyzer matches (review M1)');
+  const fn = viewSrc.slice(viewSrc.indexOf('export function rfOpenFullAnalyzer'));
+  ok(fn.indexOf('written.push(el)') < fn.indexOf('_deps.showPage(c.page)') && fn.indexOf('switchRentalView(c.view') < fn.indexOf("dispatchEvent(new Event('input'"), 'J15 carry-over writes the fields, then switches page, then marks an old result stale (review M1)');
+  ok(/rf-financed'\) \{ _state = rfSetFinanced\(_state, path, t\.checked\); renderAssumptions\(false\);/.test(viewSrc), 'J16 the financing toggle is never rebuilt under the focus (review M3)');
+  ok(!/id="rf-results" aria-live/.test(page) && /id="rf-status" role="status" aria-live="polite"/.test(page), 'J17 one settled screen-reader summary instead of re-announcing every card (review L1)');
+  ok(/class="rf-back" onclick="rfBack\(\)"/.test(page) && /export function rfBack\(\)/.test(viewSrc), 'J18 an on-screen Back (review L6)'); }
+
 console.log('— §I the screen module loads without a page —');
 { const V = await import('../docs/src/js/rapidFireView.js');
   let threw = false; try { V.initRapidFire({}); V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(true); } catch (e) { threw = e; }

@@ -56,7 +56,7 @@ import { initPlatform, openPaymentPage, paymentsInApp, NATIVE_PAYMENT_MESSAGE } 
 import { canStepBack, topSheet } from './viewstack.js';   // native-readiness: Android Back reads the view stack's model (kept below the engine imports)
 import { AUTH_LINK_PARAMS } from './signinCode.js';   // native-readiness: an app deep link carries the same sign-in link parameters a browser visit would
 import { fetchMarketIntel } from './marketIntel.js';
-import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
+import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer, rfBack } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
 import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
          pipelineLoadState, PIPELINE_ALLOWANCE } from './storage.js';
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
@@ -2615,6 +2615,7 @@ Object.assign(window, {
   rfSetStrategy: rfUiSetStrategy,
   rfSetBrrrr: rfUiSetBrrrr,
   rfOpenFullAnalyzer,
+  rfBack,
   togglePaidPlans,          // DF-SIGNIN-SHEET: the signed-out "Compare paid plans" control
   manageSubscription,
   calcRepair,
@@ -2711,7 +2712,7 @@ initCurrencyInputs();
 initTierBadge();
 handleCheckoutReturn();   // Wave 5: checkout return is a sync TRIGGER, never entitlement
 applyTierToUI();
-initRapidFire({ showPage, switchRentalView, refreshMask });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
+initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canStepBack()) return false; history.back(); return true; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();
 renderGuideMarketIntel();   // item 4: build region intel from selected markets
 // Public tool pages (/risk-evaluation/ and the calculator pages) link in as

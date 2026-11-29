@@ -129,7 +129,9 @@ if (have) {
   // (new modules are legitimate). This suite owns the sign-in / session / payment code, so F1 now names exactly
   // those files and requires them byte-identical to 66bfeec; the engines are guarded by their own suites.
   const PROTECTED = ['docs/src/js/auth.js', 'docs/src/js/signinCode.js', 'docs/src/js/supabaseClient.js', 'docs/src/js/sessionStore.js',
-    'docs/src/js/resumeIntent.js', 'docs/src/js/payments.js', 'docs/src/js/tiers.js', 'docs/src/js/storage.js'];
+    'docs/src/js/resumeIntent.js', 'docs/src/js/payments.js', 'docs/src/js/tiers.js', 'docs/src/js/storage.js',
+    // Rapid Fire review L7: the CPC hand-off, funding, platform and shared-view modules stay guarded too.
+    'docs/src/js/clearpath.js', 'docs/src/js/funding.js', 'docs/src/js/platform.js', 'docs/src/js/sharedView.js'];
   const touched = changed.filter(f => PROTECTED.includes(f) || /^supabase\//.test(f));
   ok(touched.length === 0, 'F1 auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage and Supabase are byte-identical to 66bfeec (' + touched.join(', ') + ')');
   const bmj = show('docs/src/js/main.js');

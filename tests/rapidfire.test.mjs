@@ -278,8 +278,10 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   const V = await import('../docs/src/js/rapidFireView.js');
   const log = { clear: 0, modal: [], pages: [] };
   let reviewing = null;
-  // Exactly what main.js clearNewDeal resets (§4A F2: it leaves the LTR / BRRRR property type alone, so this
-  // simulation does too; Rapid Fire's own fresh-draft step must reset it). §M runs the real clearNewDeal.
+  // A simplified STAND-IN for main.js clearNewDeal, not a copy of it: it returns only the controls modeled on
+  // this small page to their HTML defaults (main.js resets many more, and to its own values). One behavior is
+  // deliberately the same as main.js: it leaves the LTR / BRRRR property type alone (§4A F2), so Rapid Fire's
+  // own fresh-draft step must reset that. §M runs the REAL clearNewDeal over the full forms.
   const CLEAR = { ltr: ['l-addr', 'l-city', 'l-state', 'l-units', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes'],
                   flip: ['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft', 'f-ask', 'f-arv', 'f-rep', 'flip-deal-name', 'flip-notes'],
                   brrr: ['b-addr', 'b-city', 'b-state', 'b-units', 'b-price', 'b-rehab', 'b-arv', 'b-rent', 'b-acqloan', 'b-tax', 'b-ins', 'brrr-deal-name', 'brrr-notes'] };
@@ -287,7 +289,7 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   const reset = (t) => { for (const id of CLEAR[t]) { els[id].value = dflt(els[id]); els[id].dataset = {}; } };
   const resetAll = (t) => { reset(t); const s = els[t[0] === 'l' ? 'l-ptype' : t[0] === 'b' ? 'b-ptype' : 'f-ptype']; s.value = dflt(s); s.dataset = {}; };   // a hand-started form
   V.initRapidFire({ showPage: (p) => log.pages.push(p), switchRentalView: () => {}, refreshMask: () => {},
-    clearDeal: (t) => { log.clear++; reviewing = null; V.rfForgetCarry(t); reset(t); },   // like main.js clearNewDeal: ends the review, resets every field to its default, saves nothing
+    clearDeal: (t) => { log.clear++; reviewing = null; V.rfForgetCarry(t); reset(t); },   // the stand-in above: ends the review, resets the modeled controls (not the property type), saves nothing
     reviewing: () => reviewing, openModal: (id) => log.modal.push('open:' + id), closeModal: (id) => log.modal.push('close:' + id), getMarket: () => null });
   const type = (id, v) => { els[id].value = v; els[id].dispatchEvent(new Event('input')); };                   // a Rapid Fire field
   const user = (id, v) => { els[id].value = v; els[id].dataset.userEdited = '1'; };                             // the investor typing in the analyzer
@@ -538,6 +540,103 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
      && /if \(!e\.isTrusted \|\| !t \|\| !t\.id/.test(viewSrc) && /freshSelects\(c\.type\);/.test(viewSrc)
      && /el\.dataset\.rfInvestor \|\| \(el\.dataset\.userEdited && !el\.dataset\.rfCarried\)/.test(viewSrc),
      'M18 the mechanism is pinned: trusted input / change on each analyzer form marks the control; the transfer resets selects after Clear & New Deal');
+
+  // ── §4A investor-action protection (Dan, 2026-11-30): a button the investor taps to adopt a DealFit suggestion
+  // writes its deal field in code (no input event). It must count exactly like typing that value.
+  console.log('— §M (actions) investor-initiated programmatic field changes, every analyzer —');
+  const RFA = V.RF_FIELD_ACTIONS || {};
+  // The action-to-field audit: EVERY clickable control inside each analyzer form in index.html (a button, a link,
+  // a role="button" row, an onclick or an id-less checkbox), keyed by its id or else its onclick, and what it
+  // does to deal fields. "FIELD <id>" = writes that deal field in code. A control added later without a line here fails M19.
+  const AUDIT = {
+    flip: { '#fg-adopt': 'FIELD f-target', '#use-est-btn': 'FIELD f-rep',
+      'toggleGuideMode(this.checked)': 'display preference (Guide mode help text)', 'openRapidFire()': 'navigation (opens Rapid Fire)',
+      'analyzeFlip()': 'ordinary analysis', "setRepairTier('light',this)": 'estimator display preference (scope card)',
+      "setRepairTier('mid',this)": 'estimator display preference (scope card)', "setRepairTier('full',this)": 'estimator display preference (scope card)',
+      '#fv-whatif': 'opens the read-only offer scenario sheet', '#fl-open': 'disclosure (opens the full analysis)', '#flip-save-btn': 'saves the deal',
+      "clearNewDeal('flip')": 'Clear & New Deal (unchanged)', '#guc-entry-link': 'navigation (external link)' },
+    ltr: { 'analyzeLtr()': 'ordinary analysis', '#lv-whatif': 'opens the read-only offer scenario sheet', '#ltr-save-btn': 'saves the deal',
+      "clearNewDeal('ltr')": 'Clear & New Deal (unchanged)' },
+    brrr: { 'analyzeBrrr()': 'ordinary analysis', '#brrr-save-btn': 'saves the deal', "clearNewDeal('brrr')": 'Clear & New Deal (unchanged)' },
+  };
+  { const miss = [];
+    for (const [t, fid] of Object.entries(FORMS)) {
+      const seen = new Set();
+      for (const m of sect(fid).matchAll(/<(button|a|div|span|label|input)\b([^>]*)>/g)) {
+        const a = m[2];
+        if (!(m[1] === 'button' || m[1] === 'a' || /role="button"/.test(a) || /\bonclick=/.test(a) || (m[1] === 'input' && !/\bid="/.test(a)))) continue;
+        const id = (a.match(/\bid="([^"]+)"/) || [])[1]; const oc = (a.match(/\bon(?:click|change)="([^"]+)"/) || [])[1];
+        const key = id ? '#' + id : oc || '(unlabeled ' + m[1] + ')'; seen.add(key);
+        if (!(key in AUDIT[t])) miss.push(t + ' ' + key + ' (not in the audit)');
+      }
+      for (const k of Object.keys(AUDIT[t])) if (!seen.has(k)) miss.push(t + ' ' + k + ' (in the audit, not in the form)');
+      const fieldActs = Object.entries(AUDIT[t]).filter(([, v]) => v.startsWith('FIELD ')).map(([k, v]) => [k.slice(1), v.slice(6)]);
+      if (JSON.stringify(Object.entries(RFA[t] || {}).sort()) !== JSON.stringify(fieldActs.sort())) miss.push(t + ': RF_FIELD_ACTIONS ≠ the audited field-writing actions');
+      for (const [, f] of fieldActs) if (!roots[t].some((e) => e.id === f)) miss.push(t + ' ' + f + ' is not a control of the form');
+    }
+    ok(miss.length === 0, 'M19 action-to-field audit: every clickable control in all three analyzers is classified, and exactly the field-writing ones (Fix & Flip “Use DealFit midpoint” → Min Profit Target, “Use midpoint estimate” → Repair Costs) are protected (' + miss.join('; ') + ')'); }
+
+  const { useRepairEstimate } = await import('../docs/src/js/repair.js');
+  const flipRoot = els['page-flip'];
+  // The two actions, each wired as the app wires it: flip.js already registered the real adoptDealFitTarget on
+  // #fg-adopt at import (it only writes after an analysis produced guidance, so the stand-in below performs its
+  // exact write: t.value = midpoint, no event); #use-est-btn runs the REAL repair.js useRepairEstimate.
+  const ACTS = [
+    { id: 'fg-adopt', field: 'f-target', name: '“Use DealFit midpoint”', run: () => { els['f-target'].value = '52,500'; } },
+    { id: 'use-est-btn', field: 'f-rep', name: '“Use midpoint estimate”', run: useRepairEstimate, prep: () => { els['sqft'].value = '1400'; } },
+  ];
+  for (const a of ACTS) { const b = getEl(a.id); Object.assign(b, { tagName: 'BUTTON', type: 'button', _root: flipRoot }); b.addEventListener('click', a.run); }
+  // A touch tap, a mouse click and Enter / Space on a <button> all reach the page as one trusted 'click'.
+  const tap = (el, trusted = true) => el.dispatchEvent({ type: 'click', isTrusted: trusted });
+  setup.flip(); startFresh(); const freshFlip = state('flip');
+  const FLIP_START = [['hand', () => { startFresh(); clearNewDeal('flip'); }], ['transfer', startFresh]];
+  for (const a of ACTS) for (const [mode, start] of FLIP_START) {
+    start(); if (a.prep) a.prep();
+    const was = els[a.field].value;
+    tap(getEl(a.id));
+    const adopted = els[a.field].value;
+    modal = []; const n = clears;
+    const r = V.rfOpenFullAnalyzer();
+    ok(adopted !== was && r.status === 'confirm' && clears === n && modal[0] === 'open:modal-rf-replace',
+       'M20 ' + a.name + ' (' + mode + '): the investor’s tap writes ' + a.field + ' (' + was + ' → ' + adopted + ') and a transfer then asks before replacing it');
+    V.rfCancelReplace();
+    ok(els[a.field].value === adopted && els[a.field].dataset.rfInvestor === '1' && clears === n,
+       'M21 ' + a.name + ' (' + mode + '): Cancel keeps the adopted value (' + adopted + '), still recorded as the investor’s');
+    V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+    ok(JSON.stringify(state('flip')) === JSON.stringify(freshFlip) && !els[a.field].dataset.rfInvestor,
+       'M22 ' + a.name + ' (' + mode + '): confirming starts exactly the fresh draft (' + a.field + ' ' + els[a.field].value + ')');
+    modal = []; const again = V.rfOpenFullAnalyzer();
+    ok(again.status === 'opened' && modal.length === 0, 'M22b ' + a.name + ' (' + mode + '): the untouched repeat transfer after it opens straight away');
+  }
+  { // A tap on the text inside the button is the same action (the listener is delegated, from the form).
+    startFresh(); const lbl = new ME('', { tagName: 'SPAN', _root: flipRoot, parentNode: getEl('fg-adopt') });
+    tap(lbl); const st = V.rfOpenFullAnalyzer().status; if (st === 'confirm') V.rfCancelReplace();
+    ok(st === 'confirm' && els['f-target'].dataset.rfInvestor === '1', 'M23 a tap that lands on the label inside “Use DealFit midpoint” counts too'); }
+  { // Not the investor: a click dispatched in code (untrusted) never counts, like any untrusted event.
+    startFresh(); tap(getEl('fg-adopt'), false); const st = V.rfOpenFullAnalyzer().status; if (st === 'confirm') V.rfCancelReplace();
+    ok(st === 'opened' && !els['f-target'].dataset.rfInvestor, 'M24 an untrusted (code-dispatched) click is not the investor’s action'); }
+  { // Every other clickable kind in each analyzer (navigation, disclosure, Analyze, Save, scenario sheet, scope cards,
+    // guide toggle, funding hand-off, market slot): a real tap marks nothing and the untouched transfer stays frictionless.
+    const bad = [];
+    for (const [t, ids] of [['flip', ['fl-open', 'fv-whatif', 'flip-save-btn', 'guc-entry-link', 'x-analyze', 'x-tier-card', 'x-guide-toggle', 'x-rf-entry', 'x-funding', 'x-slot']],
+                            ['ltr', ['lv-whatif', 'ltr-save-btn', 'x-analyze-l', 'x-funding-l', 'l-manual-review-btn', 'x-slot-l']],
+                            ['brrr', ['brrr-save-btn', 'x-analyze-b', 'x-funding-b', 'b-manual-review-btn', 'x-slot-b']]]) {
+      setup[t](); startFresh();
+      for (const id of ids) { const el = getEl(id); el._root = els[FORMS[t]]; tap(el); }
+      modal = []; const st = V.rfOpenFullAnalyzer().status; if (st === 'confirm') { V.rfCancelReplace(); bad.push(t); }
+      if (roots[t].some((e) => e.dataset.rfInvestor)) bad.push(t + ' marked');
+    }
+    ok(bad.length === 0, 'M25 navigation, disclosure, analysis, Save and other non-edit taps never count as an edit, in all three analyzers (' + bad.join(', ') + ')'); }
+  { // Automatic defaults stay frictionless: a market preset rewriting the target, and the estimator's own auto-fill of Repair Costs.
+    setup.flip(); startFresh();
+    els['f-target'].value = '45,000';                                                     // a preset, written in code
+    els['f-rep'].value = '78,000'; els['f-rep'].dataset.autoFilled = '1';                // calcRepair's auto-fill (not the investor's)
+    modal = []; const st = V.rfOpenFullAnalyzer().status; if (st === 'confirm') V.rfCancelReplace();
+    ok(st === 'opened' && modal.length === 0, 'M26 automatic defaults (a preset target, the estimator’s auto-filled repair figure) never ask'); }
+  ok(JSON.stringify(RFA) === JSON.stringify({ flip: { 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep' }, ltr: {}, brrr: {} }) && Object.isFrozen(RFA)
+     && /root\.addEventListener\('click', \(e\) => markAction\(type, root, e\), true\);/.test(viewSrc) && /if \(!e \|\| !e\.isTrusted\) return;/.test(viewSrc)
+     && /t\.value = _lastGuide\.mid\.toLocaleString\(\);/.test(rd('docs/src/js/flip.js')) && /repField\.value = mid\.toLocaleString\(\);/.test(rd('docs/src/js/repair.js')),
+     'M27 the mechanism is pinned: one trusted delegated click listener per analyzer form marks exactly the audited fields; flip.js and repair.js still write them in code');
   delete globalThis.document; }
 
 console.log(`\nrapidfire: ${pass} passed, ${fail} failed`);

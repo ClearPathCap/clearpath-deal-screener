@@ -84,18 +84,40 @@ export function initRapidFire(deps = {}) {
   // the field. One listener per analyzer form sees each real keystroke, paste, cleared value, select choice
   // or checkbox tap (a trusted 'input' / 'change'). Market presets, the address parser's auto-fill, Clear &
   // New Deal and Rapid Fire's own transfer write in code (no event, or an untrusted one), so they never count.
-  for (const id of Object.values(FORM)) {
+  for (const [type, id] of Object.entries(FORM)) {
     const root = $(id);
     if (!root || !root.addEventListener || (root.dataset && root.dataset.rfInvestorWired)) continue;
     if (root.dataset) root.dataset.rfInvestorWired = '1';
     root.addEventListener('input', markInvestor, true);
     root.addEventListener('change', markInvestor, true);
+    root.addEventListener('click', (e) => markAction(type, root, e), true);
   }
 }
 function markInvestor(e) {
   const t = e && e.target;
   if (!e.isTrusted || !t || !t.id || !t.dataset || !/^(INPUT|SELECT|TEXTAREA)$/.test(String(t.tagName || '').toUpperCase())) return;
   t.dataset.rfInvestor = '1';
+}
+// §4A investor-action protection (Dan, 2026-11-30): an analyzer button the investor taps to adopt a DealFit
+// suggestion writes its field in code (no input event), so the field is recorded here as the investor's own
+// value, exactly as if typed. The same delegated listener sees every real activation: a touch tap, a mouse
+// click, or Enter / Space on the button (each a trusted 'click'). Navigation, disclosure, Analyze, Save, the
+// funding hand-offs, market presets and the repair scope cards are not edits and are not listed
+// (action-to-field audit: tests/rapidfire.test.mjs §M, M19–M25).
+export const RF_FIELD_ACTIONS = Object.freeze({
+  flip: Object.freeze({ 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep' }),   // "Use DealFit midpoint", "Use midpoint estimate"
+  ltr: Object.freeze({}),
+  brrr: Object.freeze({}),
+});
+function markAction(type, root, e) {
+  if (!e || !e.isTrusted) return;
+  const acts = RF_FIELD_ACTIONS[type] || {};
+  for (let n = e.target; n && n !== root; n = n.parentNode) {
+    if (!n.id || !(n.id in acts)) continue;
+    const field = $(acts[n.id]);
+    if (field && field.dataset && !n.disabled) field.dataset.rfInvestor = '1';
+    return;
+  }
 }
 function formControls(type) {
   const root = $(FORM[type]);

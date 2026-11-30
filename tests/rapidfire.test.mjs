@@ -477,43 +477,51 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
     r = V.rfOpenFullAnalyzer();
     ok(r.status === 'opened' && modal.length === 0 && JSON.stringify(state(t)) === JSON.stringify(fresh), 'M2 ' + t + ': an untouched repeat transfer opens straight away and lands on the same fresh draft');
     ok(roots[t].length >= (t === 'brrr' ? 33 : t === 'ltr' ? 24 : 20), 'M3 ' + t + ': every deal control of the form is in play (' + roots[t].length + ')');
-    // Every control, one at a time, after a previous Rapid Fire transfer: it asks; Cancel keeps the whole draft; confirming lands on the fresh draft.
-    const bad = { ask: [], keep: [], fresh: [] };
-    for (const e of roots[t]) {
-      V.rfOpenFullAnalyzer();                          // start from Rapid Fire's own untouched transfer
-      act(e, otherValue(e));
-      const before = state(t);
-      modal = []; n = clears;
-      r = V.rfOpenFullAnalyzer();
-      if (!(r.status === 'confirm' && clears === n && modal[0] === 'open:modal-rf-replace')) bad.ask.push(e.id);
-      V.rfCancelReplace();
-      if (JSON.stringify(state(t)) !== JSON.stringify(before)) bad.keep.push(e.id);
-      V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
-      if (JSON.stringify(state(t)) !== JSON.stringify(fresh)) bad.fresh.push(e.id + ':' + Object.keys(fresh).filter((k) => state(t)[k] !== fresh[k]).join('/'));
-    }
-    ok(bad.ask.length === 0, 'M4 ' + t + ': EVERY control the investor changes (text, number, select, checkbox, name, notes) asks before a transfer replaces it (' + bad.ask.join(', ') + ')');
-    ok(bad.keep.length === 0, 'M5 ' + t + ': Cancel keeps the complete draft after each edit (' + bad.keep.join(', ') + ')');
-    ok(bad.fresh.length === 0, 'M6 ' + t + ': confirming lands on exactly the fresh draft — no control carries the previous deal (' + bad.fresh.join(', ') + ')');
-    // Dan's named fields, each its own result.
-    for (const id of DAN[t]) {
-      const e = els[id]; V.rfOpenFullAnalyzer(); act(e, otherValue(e)); const kept = val(e);
-      r = V.rfOpenFullAnalyzer(); const asked = r.status === 'confirm'; V.rfCancelReplace(); const keptOk = val(e) === kept;
-      V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
-      ok(asked && keptOk && val(e) === fresh[id], 'M7 ' + t + ' ' + id + ': an isolated edit asks, Cancel keeps it (' + kept + '), confirming restores ' + fresh[id]);
+    // Every control, one at a time, from BOTH starting points: a form the investor began with Clear & New Deal
+    // (no Rapid Fire carry), and the analyzer as a previous Rapid Fire transfer left it. Each edit asks; Cancel
+    // keeps the whole draft; confirming lands on exactly the fresh draft.
+    const START = { hand: () => clearNewDeal(t), transfer: () => { if (V.rfOpenFullAnalyzer().status === 'confirm') V.rfConfirmReplace(); } };
+    for (const [mode, start] of Object.entries(START)) {
+      const bad = { ask: [], keep: [], fresh: [] };
+      for (const e of roots[t]) {
+        start();
+        act(e, otherValue(e));
+        const before = state(t);
+        modal = []; n = clears;
+        r = V.rfOpenFullAnalyzer();
+        if (!(r.status === 'confirm' && clears === n && modal[0] === 'open:modal-rf-replace')) bad.ask.push(e.id);
+        V.rfCancelReplace();
+        if (JSON.stringify(state(t)) !== JSON.stringify(before)) bad.keep.push(e.id);
+        V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+        if (JSON.stringify(state(t)) !== JSON.stringify(fresh)) bad.fresh.push(e.id + ':' + Object.keys(fresh).filter((k) => state(t)[k] !== fresh[k]).join('/'));
+      }
+      ok(bad.ask.length === 0, 'M4 ' + t + ' (' + mode + '): EVERY control the investor changes (text, number, select, checkbox, name, notes) asks before a transfer replaces it (' + bad.ask.join(', ') + ')');
+      ok(bad.keep.length === 0, 'M5 ' + t + ' (' + mode + '): Cancel keeps the complete draft after each edit (' + bad.keep.join(', ') + ')');
+      ok(bad.fresh.length === 0, 'M6 ' + t + ' (' + mode + '): confirming lands on exactly the fresh draft — no control carries the previous deal (' + bad.fresh.join(', ') + ')');
+      // Dan's named fields, each its own result.
+      for (const id of DAN[t]) {
+        const e = els[id]; start(); act(e, otherValue(e)); const kept = val(e);
+        r = V.rfOpenFullAnalyzer(); const asked = r.status === 'confirm'; V.rfCancelReplace(); const keptOk = val(e) === kept;
+        V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+        ok(asked && keptOk && val(e) === fresh[id], 'M7 ' + t + ' ' + id + ' (' + mode + '): an isolated edit asks, Cancel keeps it (' + kept + '), confirming restores ' + fresh[id]);
+      }
     }
   }
-  // Edge cases, Long-Term Rental.
-  setup.ltr(); V.rfOpenFullAnalyzer();
+  // Edge cases, Long-Term Rental, from both starting points.
+  setup.ltr();
   const startFresh = () => { if (V.rfOpenFullAnalyzer().status === 'confirm') V.rfConfirmReplace(); };   // a fresh draft, whatever the form held
-  const edge = (label, fn) => { startFresh(); fn(); const r = V.rfOpenFullAnalyzer(); const st = r.status; if (st === 'confirm') V.rfCancelReplace(); return st; };
-  ok(edge('zero', () => act(els['l-util'], '0')) === 'confirm', 'M8 an explicit zero typed over the default 0 is the investor’s and asks');
-  ok(edge('blank', () => act(els['l-rate'], '')) === 'confirm' && els['l-rate'].value === '', 'M9 an intentional blank (rate cleared) asks, and Cancel keeps it blank');
-  ok(edge('preset', () => act(els['l-tax'], '4,200')) === 'confirm' && els['l-tax'].value === '4,200', 'M10 a preset-driven field (tax) the investor edits asks — never excluded for being preset-driven');
-  ok(edge('preset-only', () => { els['l-vac'].value = '9'; }) === 'opened', 'M11 a value written in code (a market preset) with no investor action is not the investor’s: no question');
-  ok(edge('synthetic', () => { els['l-rent'].value = '2,500'; els['l-rent'].dispatchEvent({ type: 'input', isTrusted: false }); }) === 'opened', 'M12 an untrusted (code-dispatched) input event never counts as the investor’s');
-  ok(edge('autofill', () => { els['l-city'].value = 'Charlotte'; els['l-city'].dataset.autoFilled = '1'; els['l-state'].value = 'NC'; els['l-state'].dataset.autoFilled = '1'; }) === 'opened',
-     'M13 the address parser’s City / State auto-fill alone does not ask');
-  ok(edge('toggle back', () => { act(els['l-self-manage-toggle']); act(els['l-self-manage-toggle']); }) === 'confirm', 'M14 a checkbox tapped on and off again still counts as the investor’s action (asks; never a silent wipe)');
+  for (const [mode, start] of [['hand', () => { startFresh(); clearNewDeal('ltr'); }], ['transfer', startFresh]]) {
+    const edge = (fn) => { start(); fn(); const r = V.rfOpenFullAnalyzer(); const st = r.status; if (st === 'confirm') V.rfCancelReplace(); return st; };
+    const m = ' (' + mode + ')';
+    ok(edge(() => act(els['l-util'], '0')) === 'confirm', 'M8 an explicit zero typed over the default 0 is the investor’s and asks' + m);
+    ok(edge(() => act(els['l-rate'], '')) === 'confirm' && els['l-rate'].value === '', 'M9 an intentional blank (rate cleared) asks, and Cancel keeps it blank' + m);
+    ok(edge(() => act(els['l-tax'], '4,200')) === 'confirm' && els['l-tax'].value === '4,200', 'M10 a preset-driven field (tax) the investor edits asks — never excluded for being preset-driven' + m);
+    ok(edge(() => { els['l-vac'].value = '9'; }) === 'opened', 'M11 a value written in code (a market preset) with no investor action is not the investor’s: no question' + m);
+    ok(edge(() => { els['l-rent'].value = '2,500'; els['l-rent'].dispatchEvent({ type: 'input', isTrusted: false }); }) === 'opened', 'M12 an untrusted (code-dispatched) input event never counts as the investor’s' + m);
+    ok(edge(() => { els['l-city'].value = 'Charlotte'; els['l-city'].dataset.autoFilled = '1'; els['l-state'].value = 'NC'; els['l-state'].dataset.autoFilled = '1'; }) === 'opened',
+       'M13 the address parser’s City / State auto-fill alone does not ask' + m);
+    ok(edge(() => { act(els['l-self-manage-toggle']); act(els['l-self-manage-toggle']); }) === 'confirm', 'M14 a checkbox tapped on and off again still counts as the investor’s action (asks; never a silent wipe)' + m);
+  }
   // F2: property type, both rental analyzers, through the real reset.
   for (const [t, id] of [['ltr', 'l-ptype'], ['brrr', 'b-ptype']]) {
     setup[t](); startFresh(); const def = els[id].value;

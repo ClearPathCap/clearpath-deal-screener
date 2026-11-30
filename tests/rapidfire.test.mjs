@@ -58,7 +58,7 @@ console.log('— §C Hold —');
   const a = Object.fromEntries(m.assumptions.map((x) => [x.key, x]));
   // Re-pinned 2026-11-29 (Dan's corrective pass): the tax note now opens with its rate label; no market = the flat fallback.
   // Re-pinned 2026-11-29: the flat tax fallback is now 1.25% (Dan with GPT, under Aaron's direction).
-  ok(a.tax.value === 2500 && a.ins.value === 2000 && a.tax.note === 'Tax rate: 1.25% flat estimate — select your market for a more localized estimate. · 1.25% of purchase price · Preliminary estimate — enter actual to firm up'
+  ok(a.tax.value === 2500 && a.ins.value === 2000 && a.tax.note === 'Tax rate: flat estimate — select your market for a more localized estimate · 1.25% of purchase price · Preliminary estimate — enter actual to firm up'
      && a.ins.note === 'Preliminary estimate — enter actual to firm up', 'C6 no market: taxes 1.25% (flat fallback, labeled) / insurance 1.0% of purchase, labeled preliminary');
   const m2 = R.rapidFireModel(R.rfSetField(s, 'rent', null));
   ok(!m2.ready && m2.prompts.includes('Enter the monthly rent to see Hold results.') && m2.results.every((r) => r.value === null), 'C7 missing rent: a prompt, no numbers');
@@ -199,7 +199,9 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   ok(bt.value === Math.round(320000 * 0.0083) && /of the higher of purchase price and ARV/.test(bt.note), 'K4 BRRRR market tax uses the higher of price and ARV');
   ok(tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).note.startsWith('Tax rate: flat estimate (no tax data for Augusta, GA) · 1.25% of purchase price') && tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).value === 2500,
      'K5 a market without tax data: the flat fallback, labeled with why');
-  ok(tax(R.rfSetMarket(h, null)).note.startsWith('Tax rate: 1.25% flat estimate — select your market for a more localized estimate.'), 'K6 no market selected: the flat fallback, with the approved label');
+  // Re-pinned 2026-11-29 (Dan, copy-only tidy): the label no longer repeats the percentage; the suffix carries it once.
+  ok(tax(R.rfSetMarket(h, null)).note === 'Tax rate: flat estimate — select your market for a more localized estimate · 1.25% of purchase price · Preliminary estimate — enter actual to firm up' && (tax(R.rfSetMarket(h, null)).note.match(/1\.25%/g) || []).length === 1,
+     'K6 no market selected: the approved label, with the percentage shown once in the existing suffix');
   ok([0, -0.01, 0.5, 'x', NaN].every((r) => tax(R.rfSetMarket(h, { id: 'm', label: 'M', taxRate: r })).value === 2500), 'K7 an unusable market rate (0, negative, 50%, text) falls back to the flat rate');
   const te = tax(R.rfSetOverride(R.rfSetMarket(h, CLT), 'hold', 'tax', 4100));
   ok(te.value === 4100 && te.tag === 'entered', 'K8 an entered tax wins over the market estimate');

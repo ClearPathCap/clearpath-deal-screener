@@ -162,7 +162,7 @@ export function rfTaxRate(state) {
   if (mk && mk.taxPct != null) return { pct: mk.taxPct, source: 'market', label: 'Tax rate: ' + mk.label + ' data' };
   return { pct: RF_TAX_FALLBACK_PCT, source: 'fallback',
            label: mk ? 'Tax rate: flat estimate (no tax data for ' + mk.label + ')'
-                     : 'Tax rate: ' + RF_TAX_FALLBACK_PCT + '% flat estimate — select your market for a more localized estimate.' };
+                     : 'Tax rate: flat estimate — select your market for a more localized estimate' };
 }
 
 // The assumptions in force for a path: each with its value and whether the investor entered it.

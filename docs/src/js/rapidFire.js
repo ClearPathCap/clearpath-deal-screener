@@ -50,10 +50,10 @@ export const RF_LABELS = {
   taxIns:     'Preliminary estimate — enter actual to firm up',
   noCarry:    'Pre-rental carrying costs (holding costs while you rehab) are not included.',
 };
-// Property-tax fallback (Dan, 2026-11-29): the ONE place the flat rate lives, as a whole-number percent.
-// Used only when no market is selected or the selected market has no tax data. Aaron is choosing between
-// 1.5 and 1.25; changing it is this one line.
-export const RF_TAX_FALLBACK_PCT = 1.5;
+// Property-tax fallback: the ONE place the flat rate lives, as a whole-number percent. Used only when no
+// market is selected or the selected market has no tax data. Set to 1.25 by Dan with GPT under Aaron's
+// direction (2026-11-29); changing it is this one line.
+export const RF_TAX_FALLBACK_PCT = 1.25;
 export const RF_DSCR_TARGET = 1.25;       // shown as a screening target only
 export const RF_FLIP_TARGET = 40000;      // the analyzer's default Min profit target; sets the stress check's "strong" bar
 
@@ -161,7 +161,8 @@ export function rfTaxRate(state) {
   const mk = state.market;
   if (mk && mk.taxPct != null) return { pct: mk.taxPct, source: 'market', label: 'Tax rate: ' + mk.label + ' data' };
   return { pct: RF_TAX_FALLBACK_PCT, source: 'fallback',
-           label: 'Tax rate: flat estimate (' + (mk ? 'no tax data for ' + mk.label : 'no market selected') + ')' };
+           label: mk ? 'Tax rate: flat estimate (no tax data for ' + mk.label + ')'
+                     : 'Tax rate: ' + RF_TAX_FALLBACK_PCT + '% flat estimate — select your market for a more localized estimate.' };
 }
 
 // The assumptions in force for a path: each with its value and whether the investor entered it.

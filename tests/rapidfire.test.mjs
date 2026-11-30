@@ -48,7 +48,7 @@ console.log('— §B Fix & Flip —');
 
 console.log('— §C Hold —');
 { const s = R.rfSetStrategy(deal(), 'hold'); const m = R.rapidFireModel(s);
-  const L = F.computeLtr({ price: 200000, rentMo: 2000, down: 20, rate: 7.25, points: 1, amort: 30, cc: 2, vac: 5, pm: 8, maint: 5, capex: 5, tax: 3000, ins: 2000 });
+  const L = F.computeLtr({ price: 200000, rentMo: 2000, down: 20, rate: 7.25, points: 1, amort: 30, cc: 2, vac: 5, pm: 8, maint: 5, capex: 5, tax: 2500, ins: 2000 });   // Re-pinned 2026-11-29: the flat tax fallback is now 1.25% (Dan with GPT, under Aaron's direction).
   const v = (k) => m.results.find((r) => r.key === k).value;
   ok(R.rfPath(s) === 'hold' && m.results.map((r) => r.key).join() === 'cashflow,cash,dscr', 'C1 Hold shows cash flow, initial cash, DSCR');
   ok(near(v('cashflow').low, L.cashFlowMo) && !v('cashflow').isRange, 'C2 monthly cash flow is ONE value (repairs do not move it): computeLtr cashFlowMo');
@@ -57,8 +57,9 @@ console.log('— §C Hold —');
   ok(m.flags.includes(R.RF_LABELS.noCarry), 'C5 the plain flag: pre-rental carrying costs are not included');
   const a = Object.fromEntries(m.assumptions.map((x) => [x.key, x]));
   // Re-pinned 2026-11-29 (Dan's corrective pass): the tax note now opens with its rate label; no market = the flat fallback.
-  ok(a.tax.value === 3000 && a.ins.value === 2000 && a.tax.note === 'Tax rate: flat estimate (no market selected) · 1.5% of purchase price · Preliminary estimate — enter actual to firm up'
-     && a.ins.note === 'Preliminary estimate — enter actual to firm up', 'C6 no market: taxes 1.5% (flat fallback, labeled) / insurance 1.0% of purchase, labeled preliminary');
+  // Re-pinned 2026-11-29: the flat tax fallback is now 1.25% (Dan with GPT, under Aaron's direction).
+  ok(a.tax.value === 2500 && a.ins.value === 2000 && a.tax.note === 'Tax rate: 1.25% flat estimate — select your market for a more localized estimate. · 1.25% of purchase price · Preliminary estimate — enter actual to firm up'
+     && a.ins.note === 'Preliminary estimate — enter actual to firm up', 'C6 no market: taxes 1.25% (flat fallback, labeled) / insurance 1.0% of purchase, labeled preliminary');
   const m2 = R.rapidFireModel(R.rfSetField(s, 'rent', null));
   ok(!m2.ready && m2.prompts.includes('Enter the monthly rent to see Hold results.') && m2.results.every((r) => r.value === null), 'C7 missing rent: a prompt, no numbers');
   ok(R.rfSetField(s, 'rent', null).rent === null, 'C8 rent is never invented');
@@ -68,7 +69,7 @@ console.log('— §C Hold —');
 console.log('— §D Hold + BRRRR —');
 { const s = R.rfSetBrrrr(R.rfSetStrategy(deal(), 'hold'), true); const m = R.rapidFireModel(s);
   const eng = (rep) => F.computeBrrr({ price: 200000, rehab: rep, arv: 320000, rent: 2000, acqLoan: 150000, acqRate: 10, acqPoints: 2, cc: 2, hold: 6, carry: 600, contingency: 15,
-                                        refiLtv: 75, refiRate: 7, refiAmort: 30, reficost: 3, vac: 5, pm: 8, maint: 5, capex: 5, tax: 4800, ins: 3200 });
+                                        refiLtv: 75, refiRate: 7, refiAmort: 30, reficost: 3, vac: 5, pm: 8, maint: 5, capex: 5, tax: 4000, ins: 3200 });   // Re-pinned 2026-11-29: the flat tax fallback is now 1.25% (Dan with GPT, under Aaron's direction).
   const lo = eng(30000), hi = eng(50000);
   const v = (k) => m.results.find((r) => r.key === k).value;
   ok(R.rfPath(s) === 'brrrr' && m.results.map((r) => r.key).join() === 'left,before,cashflow', 'D1 BRRRR shows capital left, capital before refinance, post-refi cash flow');
@@ -76,7 +77,7 @@ console.log('— §D Hold + BRRRR —');
   ok(near(v('before').low, lo.cashInvested) && near(v('before').high, hi.cashInvested) && v('before').isRange, 'D3 capital required before refinance is a range');
   ok(near(v('cashflow').low, lo.cashFlowMo) && near(lo.cashFlowMo, hi.cashFlowMo) && !v('cashflow').isRange, 'D4 post-refinance cash flow is one value');
   const a = Object.fromEntries(m.assumptions.map((x) => [x.key, x]));
-  ok(a.tax.value === 4800 && a.ins.value === 3200, 'D5 BRRRR taxes / insurance use the HIGHER of purchase or ARV (1.5% / 1.0%)');
+  ok(a.tax.value === 4000 && a.ins.value === 3200, 'D5 BRRRR taxes / insurance use the HIGHER of purchase or ARV (1.25% / 1.0%)');
   ok(!R.rapidFireModel(R.rfSetField(s, 'arv', null)).ready && !R.rapidFireModel(R.rfSetField(s, 'rent', null)).ready, 'D6 BRRRR needs both ARV and rent (prompts, never invented)'); }
 
 console.log('— §E toggle state preservation —');
@@ -122,7 +123,7 @@ console.log('— §G defaults, labels, tags —');
   ok(a.tax.tag === 'entered' && a.tax.value === 4100 && a.ins.tag === 'defaulted', 'G6 each assumption is tagged "entered" or "defaulted"');
   const m = R.rapidFireModel(s);
   ok(near(m.results[0].value.low, F.computeLtr({ price: 200000, rentMo: 2000, tax: 4100, ins: 2000 }).cashFlowMo), 'G7 an entered assumption reaches the engine');
-  ok(near(R.rapidFireModel(R.rfSetOverride(s, 'hold', 'tax', null)).results[0].value.low, F.computeLtr({ price: 200000, rentMo: 2000, tax: 3000, ins: 2000 }).cashFlowMo), 'G8 clearing it returns to the default'); }
+  ok(near(R.rapidFireModel(R.rfSetOverride(s, 'hold', 'tax', null)).results[0].value.low, F.computeLtr({ price: 200000, rentMo: 2000, tax: 2500, ins: 2000 }).cashFlowMo), 'G8 clearing it returns to the default'); }
 
 console.log('— §H compliance copy and the screen —');
 { const copy = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n') + '\n' + page.replace(/<!--[\s\S]*?-->/g, '');
@@ -188,17 +189,18 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   const CLT = { id: 'charlotte-nc', label: 'Charlotte, NC', taxRate: 0.0083 };
   const tax = (s) => R.rfAssumptions(s).find((x) => x.key === 'tax');
   const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-  ok(R.RF_TAX_FALLBACK_PCT === 1.5 && (code.match(/\b1\.5\b/g) || []).length === 1 && /export const RF_TAX_FALLBACK_PCT = 1\.5;/.test(code) && /basis: \{ tax: true, of: 'price' \}/.test(code) && /basis: \{ tax: true, of: 'max' \}/.test(code),
-     'K1 the flat tax fallback is ONE named constant (1.5%), used by both rental paths');
+  // Re-pinned 2026-11-29: the flat tax fallback is now 1.25% (Dan with GPT, under Aaron's direction).
+  ok(R.RF_TAX_FALLBACK_PCT === 1.25 && (code.match(/\b1\.5\b/g) || []).length === 0 && (code.match(/\b1\.25\b/g) || []).length === 2 && /export const RF_TAX_FALLBACK_PCT = 1\.25;/.test(code) && /export const RF_DSCR_TARGET = 1\.25;/.test(code) && /basis: \{ tax: true, of: 'price' \}/.test(code) && /basis: \{ tax: true, of: 'max' \}/.test(code),
+     'K1 the flat tax fallback is ONE named constant (1.25%), used by both rental paths; no other flat rate in the code');
   const hm = R.rfSetMarket(h, CLT), t = tax(hm);
   ok(t.value === 1660 && t.tag === 'defaulted' && t.note.startsWith('Tax rate: Charlotte, NC data · 0.83% of purchase price · Preliminary estimate'), 'K2 a selected market: Hold tax = price × the market rate, labeled "Tax rate: Charlotte, NC data"');
   ok(near(R.rapidFireModel(hm).results[0].value.low, F.computeLtr({ price: 200000, rentMo: 2000, tax: 1660, ins: 2000 }).cashFlowMo), 'K3 the market tax reaches the engine');
   const bt = tax(R.rfSetMarket(b, CLT));
   ok(bt.value === Math.round(320000 * 0.0083) && /of the higher of purchase price and ARV/.test(bt.note), 'K4 BRRRR market tax uses the higher of price and ARV');
-  ok(tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).note.startsWith('Tax rate: flat estimate (no tax data for Augusta, GA) · 1.5% of purchase price') && tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).value === 3000,
+  ok(tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).note.startsWith('Tax rate: flat estimate (no tax data for Augusta, GA) · 1.25% of purchase price') && tax(R.rfSetMarket(h, { id: 'augusta-ga', label: 'Augusta, GA' })).value === 2500,
      'K5 a market without tax data: the flat fallback, labeled with why');
-  ok(tax(R.rfSetMarket(h, null)).note.startsWith('Tax rate: flat estimate (no market selected)'), 'K6 no market selected: the flat fallback, labeled');
-  ok([0, -0.01, 0.5, 'x', NaN].every((r) => tax(R.rfSetMarket(h, { id: 'm', label: 'M', taxRate: r })).value === 3000), 'K7 an unusable market rate (0, negative, 50%, text) falls back to the flat rate');
+  ok(tax(R.rfSetMarket(h, null)).note.startsWith('Tax rate: 1.25% flat estimate — select your market for a more localized estimate.'), 'K6 no market selected: the flat fallback, with the approved label');
+  ok([0, -0.01, 0.5, 'x', NaN].every((r) => tax(R.rfSetMarket(h, { id: 'm', label: 'M', taxRate: r })).value === 2500), 'K7 an unusable market rate (0, negative, 50%, text) falls back to the flat rate');
   const te = tax(R.rfSetOverride(R.rfSetMarket(h, CLT), 'hold', 'tax', 4100));
   ok(te.value === 4100 && te.tag === 'entered', 'K8 an entered tax wins over the market estimate');
   const mainSrc = rd('docs/src/js/main.js');

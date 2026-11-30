@@ -238,9 +238,33 @@ function formSnapshot(type) {
     .map((el) => el.id + '=' + (el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '1' : '0') : el.value)
       + (el.dataset.userEdited ? '*' : '') + (el.dataset.reviewPrefill ? '#' : '')).join('|');
 }
+// Property details the investor typed (F-1, Dan 2026-11-29): these fields carry no "user-edited" mark when
+// typed, so they are judged by value. An address counts when it is not empty; a City / State counts unless
+// the address parser auto-filled it; a property type, unit count or (Fix & Flip) square footage counts when
+// it differs from the form's own HTML default. Automatic defaults never ask.
+const DETAILS = {
+  flip: ['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft'],
+  ltr:  ['l-addr', 'l-city', 'l-state', 'l-ptype', 'l-units'],
+  brrr: ['b-addr', 'b-city', 'b-state', 'b-ptype', 'b-units'],
+};
+function htmlDefault(el) {
+  if (el.tagName === 'SELECT') {
+    const opts = [...(el.options || [])];
+    const o = opts.find((x) => x.defaultSelected) || opts[0];
+    return o ? String(o.value) : '';
+  }
+  return el.defaultValue == null ? '' : String(el.defaultValue);
+}
+function detailEntered(el) {
+  const v = String(el.value ?? '').trim();
+  if (v === '') return false;
+  if (/-(city|state)$/.test(el.id)) return !(el.dataset && el.dataset.autoFilled);
+  return v !== htmlDefault(el).trim();
+}
 function hasUserContent(type) {
   const root = $(FORM[type]);
   if (!root) return false;
+  if ((DETAILS[type] || []).some((id) => { const el = $(id); return !!el && detailEntered(el); })) return true;
   return [...root.querySelectorAll('input, select, textarea')].some((el) =>
     (el.dataset && (el.dataset.userEdited || el.dataset.reviewPrefill || el.dataset.explicitBlank))
     || (/-(deal-name|notes)$/.test(el.id) && String(el.value || '').trim() !== ''));
@@ -256,7 +280,7 @@ export function rfOpenFullAnalyzer(opts = {}) {
     const txt = $('rf-replace-text');
     if (txt) txt.textContent = (reviewing
       ? 'This ends your review of \u201c' + reviewing + '\u201d in ' + ANALYZER_NAME[c.type] + ' without changing the saved deal. '
-      : 'The ' + ANALYZER_NAME[c.type] + ' analyzer holds numbers you entered. ')
+      : 'The ' + ANALYZER_NAME[c.type] + ' analyzer holds details you entered. ')
       + 'Starting a new analysis there replaces them; anything you haven\u2019t saved will be lost. Saved deals are never changed.';
     _pendingTransfer = true;
     if (_deps.openModal) _deps.openModal('modal-rf-replace');

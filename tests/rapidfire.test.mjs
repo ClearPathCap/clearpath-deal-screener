@@ -258,24 +258,33 @@ console.log('— §I the screen module loads without a page —');
 console.log('— §L the transfer rule, driven through the real view code on a small simulated page —');
 { // A minimal DOM: just enough elements for rapidFireView's transfer (no layout, no rendering).
   class FE {
-    constructor(id, o = {}) { Object.assign(this, { id, type: 'text', value: '', checked: false, hidden: false, textContent: '', dataset: {}, _h: {}, ...o }); }
+    constructor(id, o = {}) { Object.assign(this, { id, tagName: 'INPUT', type: 'text', value: '', defaultValue: '', checked: false, hidden: false, textContent: '', dataset: {}, _h: {}, ...o }); }
     addEventListener(t, f) { (this._h[t] || (this._h[t] = [])).push(f); }
     dispatchEvent(e) { (this._h[e.type] || []).forEach((f) => f(e)); return true; }
     setAttribute() {} removeAttribute() {}
   }
   const els = {}, forms = {};
   const mk = (form, ids) => { forms[form] = ids.map((id) => (els[id] = new FE(id))); };
-  mk('rental-view-ltr', ['l-addr', 'l-city', 'l-state', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes']);
-  mk('page-flip', ['f-addr', 'f-ask', 'f-arv', 'f-rep', 'f-loan', 'flip-deal-name', 'flip-notes']);
-  for (const id of ['rf-price', 'rf-rep-low', 'rf-rep-high', 'rf-arv', 'rf-rent', 'rf-carried-ltr', 'rf-carried-flip', 'rf-replace-text']) els[id] = new FE(id);
+  mk('rental-view-ltr', ['l-addr', 'l-city', 'l-state', 'l-ptype', 'l-units', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes']);
+  mk('page-flip', ['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft', 'f-ask', 'f-arv', 'f-rep', 'f-loan', 'flip-deal-name', 'flip-notes']);
+  mk('rental-view-brrr', ['b-addr', 'b-city', 'b-state', 'b-ptype', 'b-units', 'b-price', 'b-rehab', 'b-arv', 'b-rent', 'b-acqloan', 'b-tax', 'b-ins', 'brrr-deal-name', 'brrr-notes']);
+  // The forms' own HTML defaults (index.html): units 1 on the rental analyzers, blank on Fix & Flip; property type SFR / Not specified.
+  const SEL = (dflt, ...rest) => ({ tagName: 'SELECT', value: dflt, options: [{ value: dflt, defaultSelected: true }, ...rest.map((v) => ({ value: v }))] });
+  Object.assign(els['l-units'], { value: '1', defaultValue: '1' }); Object.assign(els['b-units'], { value: '1', defaultValue: '1' });
+  Object.assign(els['l-ptype'], SEL('SFR', '2–4 Unit')); Object.assign(els['b-ptype'], SEL('SFR', '2–4 Unit')); Object.assign(els['f-ptype'], SEL('', 'SFR'));
+  for (const id of ['rf-price', 'rf-rep-low', 'rf-rep-high', 'rf-arv', 'rf-rent', 'rf-carried-ltr', 'rf-carried-flip', 'rf-carried-brrr', 'rf-replace-text']) els[id] = new FE(id);
   for (const f of Object.keys(forms)) els[f] = { querySelectorAll: () => forms[f] };
   globalThis.document = { getElementById: (id) => els[id] || null, activeElement: null };
   const V = await import('../docs/src/js/rapidFireView.js');
   const log = { clear: 0, modal: [], pages: [] };
   let reviewing = null;
-  const CLEAR = { ltr: ['l-addr', 'l-city', 'l-state', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'ltr-deal-name', 'ltr-notes'], flip: ['f-addr', 'f-ask', 'f-arv', 'f-rep', 'flip-deal-name', 'flip-notes'] };
+  const CLEAR = { ltr: ['l-addr', 'l-city', 'l-state', 'l-ptype', 'l-units', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes'],
+                  flip: ['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft', 'f-ask', 'f-arv', 'f-rep', 'flip-deal-name', 'flip-notes'],
+                  brrr: ['b-addr', 'b-city', 'b-state', 'b-ptype', 'b-units', 'b-price', 'b-rehab', 'b-arv', 'b-rent', 'b-acqloan', 'b-tax', 'b-ins', 'brrr-deal-name', 'brrr-notes'] };
+  const dflt = (el) => el.tagName === 'SELECT' ? (el.options.find((o) => o.defaultSelected) || el.options[0]).value : el.defaultValue;
+  const reset = (t) => { for (const id of CLEAR[t]) { els[id].value = dflt(els[id]); els[id].dataset = {}; } };
   V.initRapidFire({ showPage: (p) => log.pages.push(p), switchRentalView: () => {}, refreshMask: () => {},
-    clearDeal: (t) => { log.clear++; reviewing = null; V.rfForgetCarry(t); for (const id of CLEAR[t]) { els[id].value = ''; els[id].dataset = {}; } },   // like main.js clearNewDeal: ends the review, saves nothing
+    clearDeal: (t) => { log.clear++; reviewing = null; V.rfForgetCarry(t); reset(t); },   // like main.js clearNewDeal: ends the review, resets every field to its default, saves nothing
     reviewing: () => reviewing, openModal: (id) => log.modal.push('open:' + id), closeModal: (id) => log.modal.push('close:' + id), getMarket: () => null });
   const type = (id, v) => { els[id].value = v; els[id].dispatchEvent(new Event('input')); };                   // a Rapid Fire field
   const user = (id, v) => { els[id].value = v; els[id].dataset.userEdited = '1'; };                             // the investor typing in the analyzer
@@ -294,7 +303,7 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   user('l-tax', '4,000'); user('l-addr', '12 Oak St');
   r = V.rfOpenFullAnalyzer();
   ok(r.status === 'confirm' && log.clear === 3 && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.modal.at(-1) === 'open:modal-rf-replace'
-     && /The Long-Term Rental analyzer holds numbers you entered\. Starting a new analysis there replaces them; anything you haven’t saved will be lost\. Saved deals are never changed\./.test(els['rf-replace-text'].textContent),
+     && /The Long-Term Rental analyzer holds details you entered\. Starting a new analysis there replaces them; anything you haven’t saved will be lost\. Saved deals are never changed\./.test(els['rf-replace-text'].textContent),
      'L4 the SAME Rapid Fire numbers after the investor typed in the analyzer: it asks first and changes nothing yet (identical inputs never mean the same property)');
   r = V.rfCancelReplace();
   ok(r.status === 'cancelled' && els['l-tax'].value === '4,000' && els['l-addr'].value === '12 Oak St' && log.clear === 3 && log.modal.at(-1) === 'close:modal-rf-replace', 'L5 Cancel keeps everything');
@@ -304,7 +313,7 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   ok(r.status === 'confirm', 'L7 a single-input change after the investor edited the analyzer asks first (never a silent keep or wipe)');
   V.rfCancelReplace();
   // A deal typed by hand (not from Rapid Fire) with IDENTICAL price and rent — a different property.
-  V.rfForgetCarry('ltr'); for (const id of CLEAR.ltr) { els[id].value = ''; els[id].dataset = {}; }
+  V.rfForgetCarry('ltr'); reset('ltr');
   user('l-price', '190,000'); user('l-rent', '2,100'); user('l-addr', '77 Elm St');
   r = V.rfOpenFullAnalyzer();
   ok(r.status === 'confirm' && els['l-addr'].value === '77 Elm St', 'L8 identical financial inputs, different property: never treated as the same deal — it asks before replacing');
@@ -320,9 +329,61 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   // Flip: an address typed before opening Rapid Fire is user content — asked, not silently cleared.
   V.rfUiSetStrategy('flip'); type('rf-arv', '320,000'); user('f-addr', '9 New Ave');
   r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'confirm' && /The Fix & Flip analyzer holds numbers you entered/.test(els['rf-replace-text'].textContent) && els['f-addr'].value === '9 New Ave', 'L12 Flip asks before replacing what the investor typed there');
+  ok(r.status === 'confirm' && /The Fix & Flip analyzer holds details you entered/.test(els['rf-replace-text'].textContent) && els['f-addr'].value === '9 New Ave', 'L12 Flip asks before replacing what the investor typed there');
   V.rfConfirmReplace();
   ok(els['f-ask'].value === '190,000' && els['f-loan'].value === '142,500' && els['f-loan'].dataset.rfDefault === '1' && !els['f-loan'].dataset.userEdited, 'L13 Flip carries the default loan marked as a DealFit default');
+  // ── F-1 (Dan, final F-1 correction): property details typed in an analyzer are protected even though the app
+  // gives them no "user-edited" mark. Typed exactly as the browser leaves them: no flag on the address, the
+  // parser's auto-fill mark on City / State.
+  const auto = (id, v) => { els[id].value = v; els[id].dataset = { autoFilled: '1' }; };
+  const plain = (id, v) => { els[id].value = v; els[id].dataset = {}; };
+  V.rfForgetCarry('flip'); reset('flip');                                   // a Fix & Flip form the investor started by hand
+  plain('f-addr', '9 New Ave, Charlotte NC'); auto('f-city', 'Charlotte'); auto('f-state', 'NC');
+  let n = log.clear; r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'confirm' && log.clear === n && /^The Fix & Flip analyzer holds details you entered\. /.test(els['rf-replace-text'].textContent),
+     'L14 F-1: an address typed alone (no flag; City / State auto-filled) asks before a transfer replaces it');
+  V.rfCancelReplace();
+  ok(els['f-addr'].value === '9 New Ave, Charlotte NC' && els['f-city'].value === 'Charlotte' && els['f-state'].value === 'NC' && els['f-city'].dataset.autoFilled === '1' && log.clear === n,
+     'L15 Cancel preserves the address and its City / State exactly');
+  V.rfOpenFullAnalyzer(); r = V.rfConfirmReplace();
+  ok(r.status === 'opened' && log.clear === n + 1 && els['f-addr'].value === '' && els['f-city'].value === '' && els['f-state'].value === '' && els['f-ask'].value === '190,000',
+     'L16 Start new analysis clears the previous analysis, address included');
+  V.rfForgetCarry('flip'); reset('flip'); plain('sqft', '1400');
+  ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L17 Fix & Flip square footage typed by hand is protected too'); V.rfCancelReplace();
+  V.rfForgetCarry('flip'); reset('flip'); plain('f-units', '2');
+  ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L17b Fix & Flip units typed by hand are protected'); V.rfCancelReplace();
+  V.rfForgetCarry('flip'); reset('flip'); els['f-ptype'].value = 'SFR';
+  ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L17c a Fix & Flip property type chosen by hand is protected'); V.rfCancelReplace();
+  // BRRRR: untouched defaults never ask; each detail the investor set does.
+  V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(true); type('rf-arv', '320,000');
+  V.rfForgetCarry('brrr'); reset('brrr');
+  n = log.clear; r = V.rfOpenFullAnalyzer();
+  ok(r.status === 'opened' && log.clear === n + 1 && els['b-price'].value === '190,000' && log.modal.at(-1) !== 'open:modal-rf-replace',
+     'L18 untouched defaults (units 1, type SFR, blank address) never ask: the first BRRRR transfer opens straight away');
+  V.rfForgetCarry('brrr'); reset('brrr'); auto('b-city', 'Indianapolis'); auto('b-state', 'IN');
+  ok(V.rfOpenFullAnalyzer().status === 'opened', 'L18b an auto-filled City / State alone is not the investor\'s detail: no question');
+  const ask = (setup, label) => { V.rfForgetCarry('brrr'); reset('brrr'); setup(); const st = V.rfOpenFullAnalyzer().status; V.rfCancelReplace(); return ok(st === 'confirm', label); };
+  ask(() => plain('b-addr', '77 Birch St'), 'L19 BRRRR: an address typed alone asks');
+  ask(() => { els['b-city'].value = 'Carmel'; els['b-city'].dataset = { userEdited: '1' }; }, 'L19b BRRRR: a City typed by hand asks');
+  ask(() => plain('b-state', 'IN'), 'L19c BRRRR: a State that is not the parser\'s auto-fill asks');
+  ask(() => plain('b-units', '3'), 'L19d BRRRR: units changed from the default 1 ask');
+  ask(() => { els['b-ptype'].value = '2–4 Unit'; }, 'L19e BRRRR: a property type changed from the default SFR asks');
+  V.rfForgetCarry('brrr'); reset('brrr'); plain('b-units', '3'); plain('b-addr', '77 Birch St');
+  V.rfOpenFullAnalyzer(); V.rfCancelReplace();
+  ok(els['b-units'].value === '3' && els['b-addr'].value === '77 Birch St', 'L19f Cancel keeps the BRRRR details');
+  V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+  ok(els['b-units'].value === '1' && els['b-addr'].value === '' && els['b-ptype'].value === 'SFR' && els['b-price'].value === '190,000', 'L19g confirming starts BRRRR fresh: details back to their defaults');
+  // Long-Term Rental: the same rule.
+  V.rfUiSetBrrrr(false); V.rfForgetCarry('ltr'); reset('ltr');
+  ok(V.rfOpenFullAnalyzer().status === 'opened', 'L20 Long-Term Rental with untouched defaults: no question');
+  V.rfForgetCarry('ltr'); reset('ltr'); plain('l-addr', '5 Pine St');
+  ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L20b Long-Term Rental: an address typed alone asks'); V.rfCancelReplace();
+  ok(els['l-addr'].value === '5 Pine St', 'L20c Cancel keeps it');
+  V.rfForgetCarry('ltr'); reset('ltr'); plain('l-units', '2');
+  ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L20d Long-Term Rental: units changed from 1 ask'); V.rfCancelReplace();
+  ok(/const DETAILS = \{\n  flip: \['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft'\],\n  ltr:  \['l-addr', 'l-city', 'l-state', 'l-ptype', 'l-units'\],\n  brrr: \['b-addr', 'b-city', 'b-state', 'b-ptype', 'b-units'\],/.test(viewSrc)
+     && /if \(\/-\(city\|state\)\$\/\.test\(el\.id\)\) return !\(el\.dataset && el\.dataset\.autoFilled\);/.test(viewSrc),
+     'L21 the property details judged by value are pinned for all three analyzers; an auto-filled City / State never counts');
   delete globalThis.document; }
 
 console.log(`\nrapidfire: ${pass} passed, ${fail} failed`);

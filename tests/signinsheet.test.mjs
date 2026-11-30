@@ -125,15 +125,27 @@ let have = false; try { execFileSync('git', ['-C', root, 'cat-file', '-e', BASE 
 if (have) {
   const show = (p) => execFileSync('git', ['-C', root, 'show', BASE + ':' + p], { encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n');
   const changed = execFileSync('git', ['-C', root, 'diff', '--name-only', BASE, '--', 'docs', 'supabase', 'native'], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  // RE-PINNED 2026-11-29 (Rapid Fire v1, same-commit law): an allowlist of changed files broke on every later wave
-  // (new modules are legitimate). This suite owns the sign-in / session / payment code, so F1 now names exactly
-  // those files and requires them byte-identical to 66bfeec; the engines are guarded by their own suites.
-  const PROTECTED = ['docs/src/js/auth.js', 'docs/src/js/signinCode.js', 'docs/src/js/supabaseClient.js', 'docs/src/js/sessionStore.js',
-    'docs/src/js/resumeIntent.js', 'docs/src/js/payments.js', 'docs/src/js/tiers.js', 'docs/src/js/storage.js',
-    // Rapid Fire review L7: the CPC hand-off, funding, platform and shared-view modules stay guarded too.
-    'docs/src/js/clearpath.js', 'docs/src/js/funding.js', 'docs/src/js/platform.js', 'docs/src/js/sharedView.js'];
-  const touched = changed.filter(f => PROTECTED.includes(f) || /^supabase\//.test(f));
-  ok(touched.length === 0, 'F1 auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage and Supabase are byte-identical to 66bfeec (' + touched.join(', ') + ')');
+  // RE-PINNED 2026-11-30 (Rapid Fire §4A corrective F3, Dan): the ORIGINAL scope is restored — every file under
+  // docs/, supabase/ and native/ other than the sheet's own four must be byte-identical to 66bfeec (pipeline.js,
+  // the engines, storage, auth, payments, tiers, Supabase and the native shell included). The only additions are
+  // the exact, previously authorized Rapid Fire differences: its two new modules, and flip.js's display-only
+  // Quick-look loan label (the same three swaps designsystem E1 / native E7 allow; pinned by rapidfire K20).
+  const ALLOWED = ['docs/index.html', 'docs/src/css/styles.css', 'docs/src/js/main.js', 'docs/src/js/sheetfocus.js'];
+  const RF_NEW = ['docs/src/js/rapidFire.js', 'docs/src/js/rapidFireView.js'];
+  const RF_LOAN_SWAPS = [
+    ["\n    // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.\n    assumedLoan: flag('f-loan', 'rfDefault'),", ''],
+    ['adoptedTarget = null, assumedLoan = false, repSource', 'adoptedTarget = null, repSource'],
+    ["prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');", "prefilled['f-loan'] ? 'saved' : 'entry');"],
+  ];
+  const absentAtBase = (f) => { try { execFileSync('git', ['-C', root, 'cat-file', '-e', BASE + ':' + f], { stdio: 'ignore' }); return false; } catch { return true; } };
+  const rfLoanOnly = (f) => {
+    if (f !== 'docs/src/js/flip.js') return false;
+    let cur = readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n');
+    for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
+    return cur === show(f);
+  };
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f);
+  ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',
     'takeAuthLinkFromUrl', 'showPendingAuthLink', 'finishLinkSignIn', 'doSignOut', 'updateAccountUI', 'setSigninFocus', 'codeStepOpen', 'closeCodeStep', 'showCodeStep',

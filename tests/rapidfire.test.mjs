@@ -278,11 +278,14 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   const V = await import('../docs/src/js/rapidFireView.js');
   const log = { clear: 0, modal: [], pages: [] };
   let reviewing = null;
-  const CLEAR = { ltr: ['l-addr', 'l-city', 'l-state', 'l-ptype', 'l-units', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes'],
+  // Exactly what main.js clearNewDeal resets (§4A F2: it leaves the LTR / BRRRR property type alone, so this
+  // simulation does too; Rapid Fire's own fresh-draft step must reset it). §M runs the real clearNewDeal.
+  const CLEAR = { ltr: ['l-addr', 'l-city', 'l-state', 'l-units', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes'],
                   flip: ['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft', 'f-ask', 'f-arv', 'f-rep', 'flip-deal-name', 'flip-notes'],
-                  brrr: ['b-addr', 'b-city', 'b-state', 'b-ptype', 'b-units', 'b-price', 'b-rehab', 'b-arv', 'b-rent', 'b-acqloan', 'b-tax', 'b-ins', 'brrr-deal-name', 'brrr-notes'] };
+                  brrr: ['b-addr', 'b-city', 'b-state', 'b-units', 'b-price', 'b-rehab', 'b-arv', 'b-rent', 'b-acqloan', 'b-tax', 'b-ins', 'brrr-deal-name', 'brrr-notes'] };
   const dflt = (el) => el.tagName === 'SELECT' ? (el.options.find((o) => o.defaultSelected) || el.options[0]).value : el.defaultValue;
   const reset = (t) => { for (const id of CLEAR[t]) { els[id].value = dflt(els[id]); els[id].dataset = {}; } };
+  const resetAll = (t) => { reset(t); const s = els[t[0] === 'l' ? 'l-ptype' : t[0] === 'b' ? 'b-ptype' : 'f-ptype']; s.value = dflt(s); s.dataset = {}; };   // a hand-started form
   V.initRapidFire({ showPage: (p) => log.pages.push(p), switchRentalView: () => {}, refreshMask: () => {},
     clearDeal: (t) => { log.clear++; reviewing = null; V.rfForgetCarry(t); reset(t); },   // like main.js clearNewDeal: ends the review, resets every field to its default, saves nothing
     reviewing: () => reviewing, openModal: (id) => log.modal.push('open:' + id), closeModal: (id) => log.modal.push('close:' + id), getMarket: () => null });
@@ -313,7 +316,7 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   ok(r.status === 'confirm', 'L7 a single-input change after the investor edited the analyzer asks first (never a silent keep or wipe)');
   V.rfCancelReplace();
   // A deal typed by hand (not from Rapid Fire) with IDENTICAL price and rent — a different property.
-  V.rfForgetCarry('ltr'); reset('ltr');
+  V.rfForgetCarry('ltr'); resetAll('ltr');
   user('l-price', '190,000'); user('l-rent', '2,100'); user('l-addr', '77 Elm St');
   r = V.rfOpenFullAnalyzer();
   ok(r.status === 'confirm' && els['l-addr'].value === '77 Elm St', 'L8 identical financial inputs, different property: never treated as the same deal — it asks before replacing');
@@ -356,34 +359,177 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L17c a Fix & Flip property type chosen by hand is protected'); V.rfCancelReplace();
   // BRRRR: untouched defaults never ask; each detail the investor set does.
   V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(true); type('rf-arv', '320,000');
-  V.rfForgetCarry('brrr'); reset('brrr');
+  V.rfForgetCarry('brrr'); resetAll('brrr');
   n = log.clear; r = V.rfOpenFullAnalyzer();
   ok(r.status === 'opened' && log.clear === n + 1 && els['b-price'].value === '190,000' && log.modal.at(-1) !== 'open:modal-rf-replace',
      'L18 untouched defaults (units 1, type SFR, blank address) never ask: the first BRRRR transfer opens straight away');
-  V.rfForgetCarry('brrr'); reset('brrr'); auto('b-city', 'Indianapolis'); auto('b-state', 'IN');
+  V.rfForgetCarry('brrr'); resetAll('brrr'); auto('b-city', 'Indianapolis'); auto('b-state', 'IN');
   ok(V.rfOpenFullAnalyzer().status === 'opened', 'L18b an auto-filled City / State alone is not the investor\'s detail: no question');
-  const ask = (setup, label) => { V.rfForgetCarry('brrr'); reset('brrr'); setup(); const st = V.rfOpenFullAnalyzer().status; V.rfCancelReplace(); return ok(st === 'confirm', label); };
+  const ask = (setup, label) => { V.rfForgetCarry('brrr'); resetAll('brrr'); setup(); const st = V.rfOpenFullAnalyzer().status; V.rfCancelReplace(); return ok(st === 'confirm', label); };
   ask(() => plain('b-addr', '77 Birch St'), 'L19 BRRRR: an address typed alone asks');
   ask(() => { els['b-city'].value = 'Carmel'; els['b-city'].dataset = { userEdited: '1' }; }, 'L19b BRRRR: a City typed by hand asks');
   ask(() => plain('b-state', 'IN'), 'L19c BRRRR: a State that is not the parser\'s auto-fill asks');
   ask(() => plain('b-units', '3'), 'L19d BRRRR: units changed from the default 1 ask');
   ask(() => { els['b-ptype'].value = '2–4 Unit'; }, 'L19e BRRRR: a property type changed from the default SFR asks');
-  V.rfForgetCarry('brrr'); reset('brrr'); plain('b-units', '3'); plain('b-addr', '77 Birch St');
+  V.rfForgetCarry('brrr'); resetAll('brrr'); plain('b-units', '3'); plain('b-addr', '77 Birch St'); els['b-ptype'].value = '2–4 Unit';
   V.rfOpenFullAnalyzer(); V.rfCancelReplace();
-  ok(els['b-units'].value === '3' && els['b-addr'].value === '77 Birch St', 'L19f Cancel keeps the BRRRR details');
+  ok(els['b-units'].value === '3' && els['b-addr'].value === '77 Birch St' && els['b-ptype'].value === '2–4 Unit', 'L19f Cancel keeps the BRRRR details, property type included');
   V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
-  ok(els['b-units'].value === '1' && els['b-addr'].value === '' && els['b-ptype'].value === 'SFR' && els['b-price'].value === '190,000', 'L19g confirming starts BRRRR fresh: details back to their defaults');
+  ok(els['b-units'].value === '1' && els['b-addr'].value === '' && els['b-ptype'].value === 'SFR' && els['b-price'].value === '190,000', 'L19g confirming starts BRRRR fresh: details back to their defaults — the property type by Rapid Fire’s own reset (§4A F2; the simulated Clear & New Deal leaves it, as main.js does)');
   // Long-Term Rental: the same rule.
-  V.rfUiSetBrrrr(false); V.rfForgetCarry('ltr'); reset('ltr');
+  V.rfUiSetBrrrr(false); V.rfForgetCarry('ltr'); resetAll('ltr');
   ok(V.rfOpenFullAnalyzer().status === 'opened', 'L20 Long-Term Rental with untouched defaults: no question');
-  V.rfForgetCarry('ltr'); reset('ltr'); plain('l-addr', '5 Pine St');
+  V.rfForgetCarry('ltr'); resetAll('ltr'); plain('l-addr', '5 Pine St');
   ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L20b Long-Term Rental: an address typed alone asks'); V.rfCancelReplace();
   ok(els['l-addr'].value === '5 Pine St', 'L20c Cancel keeps it');
-  V.rfForgetCarry('ltr'); reset('ltr'); plain('l-units', '2');
+  V.rfForgetCarry('ltr'); resetAll('ltr'); plain('l-units', '2');
   ok(V.rfOpenFullAnalyzer().status === 'confirm', 'L20d Long-Term Rental: units changed from 1 ask'); V.rfCancelReplace();
   ok(/const DETAILS = \{\n  flip: \['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft'\],\n  ltr:  \['l-addr', 'l-city', 'l-state', 'l-ptype', 'l-units'\],\n  brrr: \['b-addr', 'b-city', 'b-state', 'b-ptype', 'b-units'\],/.test(viewSrc)
      && /if \(\/-\(city\|state\)\$\/\.test\(el\.id\)\) return !\(el\.dataset && el\.dataset\.autoFilled\);/.test(viewSrc),
      'L21 the property details judged by value are pinned for all three analyzers; an auto-filled City / State never counts');
+  delete globalThis.document; }
+
+console.log('— §M §4A corrective (F1 / F2): every deal control, through the REAL main.js Clear & New Deal —');
+{ // The three analyzer forms built from index.html (every input / select / textarea with its HTML default),
+  // events that reach the form like a browser's (capture on the form, then the field), and the REAL
+  // clearNewDeal + resetAnalyzerProtection + REVIEW_FIELDS / SELF_ID from main.js and the real resetFlip /
+  // resetLtr / resetBrrr. Nothing here assumes the reset's outcome: the fresh-draft values are measured.
+  const html = rd('docs/index.html');
+  const mainJs = rd('docs/src/js/main.js');
+  const block = (src, start) => { const a = src.indexOf(start); if (a < 0) throw new Error('missing ' + start); let d = 0;
+    for (let i = src.indexOf('{', a); i < src.length; i++) { if (src[i] === '{') d++; else if (src[i] === '}' && --d === 0) return src.slice(a, i + 1); } };
+  const sect = (id) => { const a = html.indexOf('id="' + id + '"'); const s = html.lastIndexOf('<', a); const re = /<(\/?)div\b[^>]*>/g; re.lastIndex = s; let m, d = 0;
+    while ((m = re.exec(html))) { if (m[1]) d--; else d++; if (d === 0) return html.slice(s, re.lastIndex); } };
+  const els = {}, roots = {};
+  class ME {
+    constructor(id, o = {}) { Object.assign(this, { id, tagName: 'DIV', type: '', value: '', defaultValue: '', checked: false, defaultChecked: false, hidden: false,
+      textContent: '', innerHTML: '', style: {}, dataset: {}, classList: { add() {}, remove() {}, contains() { return false; } }, _h: {}, _root: null, ...o }); }
+    addEventListener(t, f) { (this._h[t] || (this._h[t] = [])).push(f); }
+    dispatchEvent(e) { const ev = { type: e.type, isTrusted: !!e.isTrusted, target: this };
+      if (this._root) (this._root._h[ev.type] || []).forEach((f) => f(ev)); (this._h[ev.type] || []).forEach((f) => f(ev)); return true; }
+    setAttribute() {} removeAttribute() {} querySelectorAll() { return []; } querySelector() { return null; }
+  }
+  const FORMS = { flip: 'page-flip', ltr: 'rental-view-ltr', brrr: 'rental-view-brrr' };
+  for (const [type, fid] of Object.entries(FORMS)) {
+    const root = (els[fid] = new ME(fid)); const ctls = [];
+    root.querySelectorAll = () => ctls;
+    const t = sect(fid);
+    for (const m of t.matchAll(/<(input|textarea)\b([^>]*)>|<(select)\b([^>]*)>([\s\S]*?)<\/select>/g)) {
+      const a = m[2] ?? m[4]; const id = (a.match(/\bid="([^"]+)"/) || [])[1]; if (!id) continue;
+      const tag = (m[1] || m[3]).toUpperCase(); m[3] = m[5]; const typ = tag === 'INPUT' ? ((a.match(/\btype="([^"]+)"/) || [])[1] || 'text') : tag.toLowerCase();
+      const e = new ME(id, { tagName: tag, type: typ, _root: root });
+      if (tag === 'SELECT') {
+        e.options = [...(m[3] || '').matchAll(/<option\b([^>]*)>([^<]*)<\/option>/g)].map((o) => ({ value: (o[1].match(/\bvalue="([^"]*)"/) || [])[1] ?? o[2], defaultSelected: /\bselected\b/.test(o[1]) }));
+        e.value = (e.options.find((o) => o.defaultSelected) || e.options[0] || { value: '' }).value;
+      } else if (typ === 'checkbox') { e.defaultChecked = e.checked = /\bchecked\b/.test(a); }
+      else { e.defaultValue = e.value = (a.match(/\bvalue="([^"]*)"/) || [])[1] ?? ''; }
+      els[id] = e; ctls.push(e); roots[type] = ctls;
+    }
+  }
+  const getEl = (id) => els[id] || (els[id] = new ME(id));          // everything else (results, buttons, notes) is a plain stand-in
+  globalThis.document = { getElementById: getEl, activeElement: null, querySelectorAll: () => [] };
+  const V = await import('../docs/src/js/rapidFireView.js');
+  const { resetFlip } = await import('../docs/src/js/flip.js');
+  const { resetLtr } = await import('../docs/src/js/ltr.js');
+  const { resetBrrr } = await import('../docs/src/js/brrr.js');
+  const { propertyBand } = await import('../docs/src/js/finance.js');
+  const { parseNumOpt } = await import('../docs/src/js/format.js');
+  // A market preset, as renderMarketSlots applies one: written in code (no event), only where the investor has not typed.
+  const PRESET = { ltr: { 'l-tax': '1,660', 'l-vac': '6' }, brrr: { 'b-tax': '2,100', 'b-arv': '427,000' }, flip: { 'f-target': '35,000' } };
+  const slotType = { 'flip-slots': 'flip', 'ltr-slots': 'ltr', 'brrr-slots': 'brrr' };
+  const renderMarketSlots = (slot) => { for (const [id, v] of Object.entries(PRESET[slotType[slot]] || {})) if (!els[id].dataset.userEdited) els[id].value = v; };
+  const noop = () => {};
+  const realSrc = block(mainJs, 'const REVIEW_FIELDS = {') + ';\n' + mainJs.match(/const SELF_ID\s+=[^\n]+/)[0] + '\n'
+    + block(mainJs, 'function resetAnalyzerProtection(type) {') + '\n' + block(mainJs, 'function clearNewDeal(type) {') + '\nreturn clearNewDeal;';
+  const deps = { rfForgetCarry: V.rfForgetCarry, analyzerOwner: {}, releaseReviewProtection: noop, clearStaleWatch: noop, getReviewingDealId: () => null, getDeals: () => [],
+    cancelDealReview: noop, resetFlip, resetLtr, resetBrrr, resetRental: noop, renderMarketSlots, calcRepair: noop, updateCarryTotal: noop, refreshFlipSummaries: noop,
+    updateSelfManage: noop, clearBlockingMarks: noop, refreshMask: noop, propertyBand, parseNumOpt, document: globalThis.document };
+  const clearNewDeal = new Function(...Object.keys(deps), realSrc)(...Object.values(deps));
+  let clears = 0, modal = [];
+  V.initRapidFire({ showPage: noop, switchRentalView: noop, refreshMask: noop, clearDeal: (t) => { clears++; clearNewDeal(t); }, reviewing: () => null,
+    openModal: (id) => modal.push('open:' + id), closeModal: (id) => modal.push('close:' + id), getMarket: () => null });
+  ok(typeof clearNewDeal === 'function' && /function clearNewDeal\(type\) \{\n  rfForgetCarry\(type\);/.test(realSrc), 'M0 the transfer here runs main.js’s own clearNewDeal (source executed, not re-typed)');
+  const rf = (id, v) => { getEl(id).value = v; getEl(id).dispatchEvent(new Event('input')); };
+  const val = (e) => (e.type === 'checkbox' ? (e.checked ? 'on' : 'off') : e.value);
+  const state = (t) => Object.fromEntries(roots[t].map((e) => [e.id, val(e)]));
+  // The investor's own action on one control: a real (trusted) input, then change, as a browser fires them.
+  const act = (e, v) => { if (e.type === 'checkbox') e.checked = !e.checked; else e.value = v; e.dispatchEvent({ type: 'input', isTrusted: true }); e.dispatchEvent({ type: 'change', isTrusted: true }); };
+  const otherValue = (e) => {
+    if (e.tagName === 'SELECT') return e.options.map((o) => o.value).find((x) => x !== e.value);
+    if (/-(addr)$/.test(e.id)) return '19 Test Ln';
+    if (/-(city)$/.test(e.id)) return 'Testville';
+    if (/-(state)$/.test(e.id)) return 'TX';
+    if (/-(deal-name|notes)$/.test(e.id)) return 'my note';
+    return e.value === '7' ? '8' : '7';
+  };
+  const setup = { flip: () => { V.rfUiSetStrategy('flip'); }, ltr: () => { V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(false); }, brrr: () => { V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(true); } };
+  rf('rf-price', '200,000'); rf('rf-rep-low', '30,000'); rf('rf-rep-high', '50,000'); rf('rf-arv', '320,000'); rf('rf-rent', '2,000');
+  const DAN = { ltr: ['l-rate', 'l-amort', 'l-points', 'l-cc', 'l-target', 'l-self-manage-toggle'],
+    brrr: ['b-contingency', 'b-cc', 'b-hold', 'b-acqrate', 'b-acqpoints', 'b-refiltv', 'b-refirate', 'b-refiamort', 'b-reficost', 'b-season', 'b-targetdscr', 'b-self-manage-toggle'],
+    flip: ['self-reno'] };
+  for (const t of ['ltr', 'brrr', 'flip']) {
+    setup[t]();
+    // A hand-started form at its HTML defaults: untouched defaults are frictionless.
+    let n = clears; modal = [];
+    let r = V.rfOpenFullAnalyzer();
+    ok(r.status === 'opened' && clears === n + 1 && modal.length === 0, 'M1 ' + t + ': untouched HTML defaults open straight away (no question)');
+    const fresh = state(t);
+    r = V.rfOpenFullAnalyzer();
+    ok(r.status === 'opened' && modal.length === 0 && JSON.stringify(state(t)) === JSON.stringify(fresh), 'M2 ' + t + ': an untouched repeat transfer opens straight away and lands on the same fresh draft');
+    ok(roots[t].length >= (t === 'brrr' ? 33 : t === 'ltr' ? 24 : 20), 'M3 ' + t + ': every deal control of the form is in play (' + roots[t].length + ')');
+    // Every control, one at a time, after a previous Rapid Fire transfer: it asks; Cancel keeps the whole draft; confirming lands on the fresh draft.
+    const bad = { ask: [], keep: [], fresh: [] };
+    for (const e of roots[t]) {
+      V.rfOpenFullAnalyzer();                          // start from Rapid Fire's own untouched transfer
+      act(e, otherValue(e));
+      const before = state(t);
+      modal = []; n = clears;
+      r = V.rfOpenFullAnalyzer();
+      if (!(r.status === 'confirm' && clears === n && modal[0] === 'open:modal-rf-replace')) bad.ask.push(e.id);
+      V.rfCancelReplace();
+      if (JSON.stringify(state(t)) !== JSON.stringify(before)) bad.keep.push(e.id);
+      V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+      if (JSON.stringify(state(t)) !== JSON.stringify(fresh)) bad.fresh.push(e.id + ':' + Object.keys(fresh).filter((k) => state(t)[k] !== fresh[k]).join('/'));
+    }
+    ok(bad.ask.length === 0, 'M4 ' + t + ': EVERY control the investor changes (text, number, select, checkbox, name, notes) asks before a transfer replaces it (' + bad.ask.join(', ') + ')');
+    ok(bad.keep.length === 0, 'M5 ' + t + ': Cancel keeps the complete draft after each edit (' + bad.keep.join(', ') + ')');
+    ok(bad.fresh.length === 0, 'M6 ' + t + ': confirming lands on exactly the fresh draft — no control carries the previous deal (' + bad.fresh.join(', ') + ')');
+    // Dan's named fields, each its own result.
+    for (const id of DAN[t]) {
+      const e = els[id]; V.rfOpenFullAnalyzer(); act(e, otherValue(e)); const kept = val(e);
+      r = V.rfOpenFullAnalyzer(); const asked = r.status === 'confirm'; V.rfCancelReplace(); const keptOk = val(e) === kept;
+      V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+      ok(asked && keptOk && val(e) === fresh[id], 'M7 ' + t + ' ' + id + ': an isolated edit asks, Cancel keeps it (' + kept + '), confirming restores ' + fresh[id]);
+    }
+  }
+  // Edge cases, Long-Term Rental.
+  setup.ltr(); V.rfOpenFullAnalyzer();
+  const startFresh = () => { if (V.rfOpenFullAnalyzer().status === 'confirm') V.rfConfirmReplace(); };   // a fresh draft, whatever the form held
+  const edge = (label, fn) => { startFresh(); fn(); const r = V.rfOpenFullAnalyzer(); const st = r.status; if (st === 'confirm') V.rfCancelReplace(); return st; };
+  ok(edge('zero', () => act(els['l-util'], '0')) === 'confirm', 'M8 an explicit zero typed over the default 0 is the investor’s and asks');
+  ok(edge('blank', () => act(els['l-rate'], '')) === 'confirm' && els['l-rate'].value === '', 'M9 an intentional blank (rate cleared) asks, and Cancel keeps it blank');
+  ok(edge('preset', () => act(els['l-tax'], '4,200')) === 'confirm' && els['l-tax'].value === '4,200', 'M10 a preset-driven field (tax) the investor edits asks — never excluded for being preset-driven');
+  ok(edge('preset-only', () => { els['l-vac'].value = '9'; }) === 'opened', 'M11 a value written in code (a market preset) with no investor action is not the investor’s: no question');
+  ok(edge('synthetic', () => { els['l-rent'].value = '2,500'; els['l-rent'].dispatchEvent({ type: 'input', isTrusted: false }); }) === 'opened', 'M12 an untrusted (code-dispatched) input event never counts as the investor’s');
+  ok(edge('autofill', () => { els['l-city'].value = 'Charlotte'; els['l-city'].dataset.autoFilled = '1'; els['l-state'].value = 'NC'; els['l-state'].dataset.autoFilled = '1'; }) === 'opened',
+     'M13 the address parser’s City / State auto-fill alone does not ask');
+  ok(edge('toggle back', () => { act(els['l-self-manage-toggle']); act(els['l-self-manage-toggle']); }) === 'confirm', 'M14 a checkbox tapped on and off again still counts as the investor’s action (asks; never a silent wipe)');
+  // F2: property type, both rental analyzers, through the real reset.
+  for (const [t, id] of [['ltr', 'l-ptype'], ['brrr', 'b-ptype']]) {
+    setup[t](); startFresh(); const def = els[id].value;
+    act(els[id], 'Townhome');
+    let r = V.rfOpenFullAnalyzer(); V.rfCancelReplace();
+    ok(r.status === 'confirm' && els[id].value === 'Townhome', 'M15 ' + id + ': choosing Townhome asks, and Cancel keeps Townhome');
+    V.rfOpenFullAnalyzer(); V.rfConfirmReplace();
+    ok(els[id].value === def && def === 'SFR', 'M16 ' + id + ': a confirmed transfer returns it to its HTML default SFR (real clearNewDeal leaves it; Rapid Fire’s fresh draft resets it)');
+  }
+  // Ordinary Clear & New Deal is unchanged: it still leaves the rental property type alone (baseline behavior).
+  act(els['l-ptype'], 'Condo'); clearNewDeal('ltr');
+  ok(els['l-ptype'].value === 'Condo' && !/l-ptype/.test(block(mainJs, 'function clearNewDeal(type) {')), 'M17 Clear & New Deal itself is not changed (the reset lives only in Rapid Fire’s transfer)');
+  ok(/root\.addEventListener\('input', markInvestor, true\);\n    root\.addEventListener\('change', markInvestor, true\);/.test(viewSrc.replace(/\r\n/g, '\n'))
+     && /if \(!e\.isTrusted \|\| !t \|\| !t\.id/.test(viewSrc) && /freshSelects\(c\.type\);/.test(viewSrc)
+     && /el\.dataset\.rfInvestor \|\| \(el\.dataset\.userEdited && !el\.dataset\.rfCarried\)/.test(viewSrc),
+     'M18 the mechanism is pinned: trusted input / change on each analyzer form marks the control; the transfer resets selects after Clear & New Deal');
   delete globalThis.document; }
 
 console.log(`\nrapidfire: ${pass} passed, ${fail} failed`);

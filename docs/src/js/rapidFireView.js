@@ -80,6 +80,26 @@ export function initRapidFire(deps = {}) {
     el.dataset.rfCarryWired = '1';
     el.addEventListener('input', (e) => { if (!e || e.isTrusted) hideNote(type); });
   }
+  // §4A F1 (Dan, 2026-11-30): every deal control the investor changes in an analyzer is recorded, whatever
+  // the field. One listener per analyzer form sees each real keystroke, paste, cleared value, select choice
+  // or checkbox tap (a trusted 'input' / 'change'). Market presets, the address parser's auto-fill, Clear &
+  // New Deal and Rapid Fire's own transfer write in code (no event, or an untrusted one), so they never count.
+  for (const id of Object.values(FORM)) {
+    const root = $(id);
+    if (!root || !root.addEventListener || (root.dataset && root.dataset.rfInvestorWired)) continue;
+    if (root.dataset) root.dataset.rfInvestorWired = '1';
+    root.addEventListener('input', markInvestor, true);
+    root.addEventListener('change', markInvestor, true);
+  }
+}
+function markInvestor(e) {
+  const t = e && e.target;
+  if (!e.isTrusted || !t || !t.id || !t.dataset || !/^(INPUT|SELECT|TEXTAREA)$/.test(String(t.tagName || '').toUpperCase())) return;
+  t.dataset.rfInvestor = '1';
+}
+function formControls(type) {
+  const root = $(FORM[type]);
+  return root ? [...root.querySelectorAll('input, select, textarea')].filter((el) => el.id) : [];
 }
 function hideNote(type) { const n = $('rf-carried-' + type); if (n) { n.hidden = true; n.textContent = ''; } }
 
@@ -90,6 +110,7 @@ export function rfForgetCarry(type) {
   if (type in _lastCarry) _lastCarry[type] = null;
   const loan = LOAN_FIELD[type] && $(LOAN_FIELD[type]);
   if (loan) delete loan.dataset.rfDefault;
+  if (type in FORM) for (const el of formControls(type)) if (el.dataset) { delete el.dataset.rfInvestor; delete el.dataset.rfCarried; }   // the investor's edits (and Rapid Fire's marks) went with the form
 }
 
 // The app's selected market, read fresh on every render (sign-in can hydrate markets at any time).
@@ -224,7 +245,7 @@ function renderAssumptions(rebuild, settle = false) {
 // No "same deal" guess of any kind; property identity is never inferred from financial inputs:
 //  1. EVERY transfer starts a fresh analysis: that analyzer's own Clear & New Deal runs first, so nothing
 //     from a previous deal (tax, insurance, address, loan or result) carries over.
-//  2. Before that wipes unsaved analyzer content (anything the investor typed or a saved deal filled), or
+//  2. Before that wipes unsaved analyzer content (any control the investor changed, any detail typed, or what a saved deal filled), or
 //     ends an active saved-deal review, the investor confirms. Cancel changes nothing. The analyzer exactly
 //     as Rapid Fire's last transfer left it holds nothing of the investor's, so it is replaced without asking.
 //  3. A saved deal is never modified or deleted: ending a review only stops it (the record is untouched);
@@ -232,11 +253,10 @@ function renderAssumptions(rebuild, settle = false) {
 // Order (review M1): values are written FIRST, then the page and sub-view switch, then each written field
 // announces the change, so the market presets and stale watch see the new numbers.
 function formSnapshot(type) {
-  const root = $(FORM[type]);
-  if (!root) return '';
-  return [...root.querySelectorAll('input, select, textarea')].filter((el) => el.id)
+  if (!$(FORM[type])) return '';
+  return formControls(type)
     .map((el) => el.id + '=' + (el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '1' : '0') : el.value)
-      + (el.dataset.userEdited ? '*' : '') + (el.dataset.reviewPrefill ? '#' : '')).join('|');
+      + (el.dataset.userEdited ? '*' : '') + (el.dataset.reviewPrefill ? '#' : '') + (el.dataset.rfInvestor ? '!' : '')).join('|');
 }
 // Property details the investor typed (F-1, Dan 2026-11-29): these fields carry no "user-edited" mark when
 // typed, so they are judged by value. An address counts when it is not empty; a City / State counts unless
@@ -266,8 +286,17 @@ function hasUserContent(type) {
   if (!root) return false;
   if ((DETAILS[type] || []).some((id) => { const el = $(id); return !!el && detailEntered(el); })) return true;
   return [...root.querySelectorAll('input, select, textarea')].some((el) =>
-    (el.dataset && (el.dataset.userEdited || el.dataset.reviewPrefill || el.dataset.explicitBlank))
+    (el.dataset && (el.dataset.rfInvestor || (el.dataset.userEdited && !el.dataset.rfCarried) || el.dataset.reviewPrefill || el.dataset.explicitBlank))   // F1: rfInvestor = any control the investor changed; a number Rapid Fire carried is not theirs until they change it
     || (/-(deal-name|notes)$/.test(el.id) && String(el.value || '').trim() !== ''));
+}
+// §4A F2 (Dan, 2026-11-30): the new draft also returns every select to its HTML default (the LTR / BRRRR
+// property type; Clear & New Deal itself is unchanged), so no previous deal's choice survives a transfer.
+function freshSelects(type) {
+  for (const el of formControls(type)) {
+    if (String(el.tagName || '').toUpperCase() !== 'SELECT') continue;
+    el.value = htmlDefault(el);
+    if (el.dataset) { delete el.dataset.userEdited; delete el.dataset.reviewPrefill; delete el.dataset.rfInvestor; }
+  }
 }
 export function rfOpenFullAnalyzer(opts = {}) {
   const m = rapidFireModel(_state);
@@ -287,10 +316,11 @@ export function rfOpenFullAnalyzer(opts = {}) {
     return { status: 'confirm', reviewing: !!reviewing };
   }
   if (_deps.clearDeal) _deps.clearDeal(c.type);                  // rule 1: a new draft (ends a review; saves nothing)
+  freshSelects(c.type);                                            // F2: the property type starts at its default too
   const written = [];
   const put = (el, v, own) => {
     el.value = v === '' ? '' : Math.round(v).toLocaleString('en-US');
-    if (own && v !== '') el.dataset.userEdited = '1'; else delete el.dataset.userEdited;
+    if (own && v !== '') { el.dataset.userEdited = '1'; el.dataset.rfCarried = '1'; } else { delete el.dataset.userEdited; delete el.dataset.rfCarried; }   // rfCarried: Rapid Fire's own mark, not the investor's
     delete el.dataset.autoFilled; delete el.dataset.reviewPrefill;
     if (_deps.refreshMask) _deps.refreshMask(el);
   };

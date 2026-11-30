@@ -56,7 +56,7 @@ import { initPlatform, openPaymentPage, paymentsInApp, NATIVE_PAYMENT_MESSAGE } 
 import { canStepBack, topSheet } from './viewstack.js';   // native-readiness: Android Back reads the view stack's model (kept below the engine imports)
 import { AUTH_LINK_PARAMS } from './signinCode.js';   // native-readiness: an app deep link carries the same sign-in link parameters a browser visit would
 import { fetchMarketIntel } from './marketIntel.js';
-import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer, rfBack, rfForgetCarry, rfConfirmReplace, rfCancelReplace } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
+import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer, rfBack, rfReturn, rfForgetCarry, rfConfirmReplace, rfCancelReplace } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
 import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
          pipelineLoadState, PIPELINE_ALLOWANCE } from './storage.js';
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
@@ -2618,6 +2618,7 @@ Object.assign(window, {
   rfSetBrrrr: rfUiSetBrrrr,
   rfOpenFullAnalyzer,
   rfBack,
+  rfReturn,                 // navigation hotfix (2026-11-30): the rental analyzer's "‹ Back to Rapid Fire"
   rfConfirmReplace,
   rfCancelReplace,
   togglePaidPlans,          // DF-SIGNIN-SHEET: the signed-out "Compare paid plans" control

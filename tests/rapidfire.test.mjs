@@ -136,7 +136,7 @@ console.log('— §H compliance copy and the screen —');
   ok(p('rf-price') < p('rf-rep-low') && p('rf-rep-low') < p('rf-rep-high') && p('rf-rep-high') < p('rf-arv') && p('rf-arv') < p('rf-rent'), 'H5 price, repair low, repair high sit above the one swapping slot (ARV / rent)');
   ok(/<details class="rf-assumptions">/.test(page) && !/<details class="rf-assumptions" open/.test(page) && /id="rf-financed"/.test(viewSrc), 'H6 financed / all-cash lives in the collapsed Assumptions');
   ok(!/<canvas|chart|compare|Rate Finder|preset/i.test(page), 'H7 no charts, comparisons, presets or Rate Finder on the screen');
-  ok(/onclick="openRapidFire\(\)"/.test(html) && (html.match(/class="nav-btn/g) || []).length === 4, 'H8 one entry from Fix & Flip; the tab bar still holds four tabs');
+  ok(/onclick="openRapidFire\(\)"/.test(html) && (html.match(/class="nav-btn/g) || []).length === 4, 'H8 the entry card on Fix & Flip (the same card on Rentals: §N); the tab bar still holds four tabs');
   const c = R.rfCarryOver(R.rfSetBrrrr(R.rfSetStrategy(deal(), 'hold'), true));
   ok(c.page === 'rental' && c.view === 'brrr' && c.fields['b-rehab'] === 50000 && Object.keys(c.fields).every((id) => html.includes('id="' + id + '"')), 'H9 the full-analyzer path carries the inputs (repairs = high estimate) into fields that exist');
   ok(R.rfCarryOver(deal()).fields['f-rep'] === 50000 && R.rfCarryOver(R.rfSetStrategy(deal(), 'hold')).fields['l-rent'] === 2000, 'H10 Flip → f-ask/f-arv/f-rep; Hold → l-price/l-rent');
@@ -639,14 +639,25 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
      'M27 the mechanism is pinned: one trusted delegated click listener per analyzer form marks exactly the audited fields; flip.js and repair.js still write them in code');
   delete globalThis.document; }
 
-console.log('— §N navigation hotfix: a way back from the full analyzer (Aaron, live iPhone, 2026-11-30) —');
-{ // The installed iPhone app has no browser Back or edge swipe. Before this fix the rental analyzer reached by
-  // "Open the full analyzer" had no control back to Rapid Fire (only the bottom tab, then the card).
-  const html = rd('docs/index.html'), css = rd('docs/src/css/styles.css'), mainSrc = rd('docs/src/js/main.js');
-  ok(/<div class="page" id="page-rental">\r?\n  <!--[^\n]*-->\r?\n  <button type="button" class="rf-back" id="rf-return-rental" onclick="rfReturn\(\)" hidden>‹ Back to Rapid Fire<\/button>\r?\n  <div class="header">/.test(html)
-     && /\n  rfReturn,/.test(mainSrc) && /import \{[^}]*\brfReturn\b[^}]*\} from '\.\/rapidFireView\.js'/.test(mainSrc) && /\.rf-back\[hidden\]\{display:none\}/.test(css)
-     && (html.match(/onclick="rfReturn\(\)"/g) || []).length === 1 && !/id="rf-return-(flip|ltr|brrr)"/.test(html),
-     'N1 the Rentals page carries ONE hidden "‹ Back to Rapid Fire" control above its header (styled like Rapid Fire\'s Back, exposed by main.js); no new tab');
+console.log('— §N Rapid Fire on Rentals: the permanent card, its return and its ordinary entry (Aaron 2026-11-30; Dan 2026-11-30 / 2026-12-01) —');
+{ // The installed iPhone app has no browser Back or edge swipe. At 0ee767a the rental analyzer reached by "Open the
+  // full analyzer" had no control back to Rapid Fire; 49eca86 added a conditional "‹ Back to Rapid Fire" link. Dan,
+  // 2026-12-01: one permanent Rapid Fire card at the top of Rentals instead, the same as Fix & Flip's, on every
+  // sub-view and tier. While a rental analyzer holds a Rapid Fire transfer the card is the reviewed way back;
+  // otherwise it is an ordinary entry whose Back returns to Rentals as it was left.
+  const html = rd('docs/index.html'), mainSrc = rd('docs/src/js/main.js');
+  const flipCard = '<button type="button" class="rf-entry" onclick="openRapidFire()"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">Screen a flip or a hold in seconds</span></button>';
+  const rentCard = flipCard.replace('openRapidFire()', "openRapidFire('rental')");
+  const rental = html.slice(html.indexOf('<div class="page" id="page-rental">'), html.indexOf('id="rental-view-str"'));
+  ok(html.split(flipCard).length === 2 && html.split(rentCard).length === 2 && rental.includes(rentCard)
+     && rental.indexOf('<div class="header">') < rental.indexOf(rentCard) && rental.indexOf(rentCard) < rental.indexOf('<div class="sub-tabs">'),
+     'N1 Rentals carries ONE Rapid Fire card, byte-for-byte Fix & Flip\'s card (same class and copy), after the Rentals header and above the sub-tabs, outside every sub-view');
+  ok(!/rf-return-rental|rfReturn\(\)|Back to Rapid Fire/.test(html) && !/\brfReturn\b/.test(mainSrc) && (html.match(/class="nav-btn/g) || []).length === 4
+     && (html.match(/onclick="openRapidFire\(/g) || []).length === 2 && /\n  openRapidFire,/.test(mainSrc.replace(/\r\n/g, '\n')),
+     'N1b the card is the single entry / return control: no separate "Back to Rapid Fire" link, nothing new exposed, no new tab (four tabs)');
+  const between = rental.slice(rental.indexOf('</div>\n  </div>'.replace(/\n/g, html.includes('\r\n') ? '\r\n' : '\n')), rental.indexOf(rentCard));
+  ok(!/\bhidden\b|data-tier|tier-|locked|style=/.test(rentCard) && !/rf-entry/.test(viewSrc + mainSrc) && !/<div/.test(between),
+     'N1c the card is permanent: never hidden, no tier gate or lock around it, and no code shows or hides it');
   class FE {
     constructor(id, o = {}) { Object.assign(this, { id, tagName: 'INPUT', type: 'text', value: '', defaultValue: '', checked: false, hidden: false, textContent: '', innerHTML: '', dataset: {}, _h: {}, ...o }); }
     addEventListener(t, f) { (this._h[t] || (this._h[t] = [])).push(f); }
@@ -659,75 +670,88 @@ console.log('— §N navigation hotfix: a way back from the full analyzer (Aaron
   mk('page-flip', ['f-addr', 'f-ask', 'f-arv', 'f-rep', 'f-loan']);
   mk('rental-view-brrr', ['b-addr', 'b-price', 'b-rehab', 'b-arv', 'b-rent', 'b-acqloan', 'b-tax', 'b-ins']);
   for (const id of ['rf-price', 'rf-rep-low', 'rf-rep-high', 'rf-arv', 'rf-rent', 'rf-carried-ltr', 'rf-carried-flip', 'rf-carried-brrr', 'rf-replace-text', 'page-rapid']) els[id] = new FE(id);
-  els['rf-return-rental'] = new FE('rf-return-rental', { tagName: 'BUTTON', hidden: true });   // index.html: hidden until a transfer
   for (const f of Object.keys(forms)) els[f] = { querySelectorAll: () => forms[f] };
   globalThis.document = { getElementById: (id) => els[id] || null, activeElement: null };
   const win = { scrollY: 0, scrolls: [], scrollTo(x, y) { this.scrolls.push(y); this.scrollY = y; } };
   const hadWindow = 'window' in globalThis, oldWindow = globalThis.window;
   globalThis.window = win;
   const V = await import('../docs/src/js/rapidFireView.js');
-  const ret = () => (typeof V.rfReturn === 'function' ? (V.rfReturn(), true) : false);       // absent at 0ee767a: counts as a failure, never a crash
-  const log = { pages: [], back: 0, clear: 0, modal: [] };
+  const log = { pages: [], back: 0, clear: 0, modal: [], views: [] };
   let historyBelow = true;                                                                     // the view stack has an entry to step back to
-  V.initRapidFire({ showPage: (p) => log.pages.push(p), switchRentalView: () => {}, refreshMask: () => {},
+  V.initRapidFire({ showPage: (p) => log.pages.push(p), switchRentalView: (v) => log.views.push(v), refreshMask: () => {},
     back: () => { if (!historyBelow) return false; log.back++; return true; },
     clearDeal: (t) => { log.clear++; V.rfForgetCarry(t); for (const el of forms[t === 'flip' ? 'page-flip' : 'rental-view-' + t]) { el.value = ''; el.dataset = {}; } },
     reviewing: () => null, openModal: (id) => log.modal.push('open:' + id), closeModal: (id) => log.modal.push('close:' + id), getMarket: () => null });
   for (const t of ['flip', 'ltr', 'brrr']) V.rfForgetCarry(t);                                 // a clean start (earlier sections share this module)
   const type = (id, v) => { els[id].value = v; els[id].dispatchEvent(new Event('input')); };
   const snap = () => JSON.stringify(V.rapidFireState());
-  const visible = () => els['rf-return-rental'].hidden === false;
-  // The investor opens Rapid Fire from the Fix & Flip card and screens a Hold.
-  V.openRapidFire(); log.pages = [];
+  // The Rentals card, tapped the way index.html wires it. Reports what it did: shown = Rapid Fire on screen;
+  // restored = the scroll position Rapid Fire put back (null when it left the scroll to the page switch).
+  const rentalsCard = () => { win.scrolls = []; log.pages = []; win.scrollY = 0; V.openRapidFire('rental'); return { shown: log.pages.at(-1) === 'rapid', restored: win.scrolls.length ? win.scrolls.at(-1) : null }; };
+  // Rapid Fire's Back, reported as where it went: 'history' = the view stack's own step back, else the page shown.
+  const backTo = () => { const b0 = log.back; log.pages = []; V.rfBack(); return log.back > b0 ? 'history' : (log.pages.at(-1) || 'nowhere'); };
+  // Ordinary entry from Rentals before any transfer.
+  log.views = [];
+  let c = rentalsCard();
+  ok(c.shown && c.restored === null && log.modal.length === 0 && log.clear === 0, 'N2 before any transfer the Rentals card is an ordinary entry: Rapid Fire opens; nothing asks or clears');
+  ok(backTo() === 'history', 'N2b its Back steps the view stack back to Rentals, at the sub-view and scroll it was left at');
+  historyBelow = false; rentalsCard(); const noHist = backTo(); historyBelow = true;
+  ok(noHist === 'rental' && log.views.length === 0, 'N2c with nothing to step back to, Back shows Rentals (not Fix & Flip); Rapid Fire never switches the rental sub-view');
+  // The investor screens a Hold from that entry and transfers.
+  rentalsCard();
   V.rfUiSetStrategy('hold'); V.rfUiSetBrrrr(false);
   type('rf-price', '350,000'); type('rf-rep-low', '15,000'); type('rf-rep-high', '25,000'); type('rf-arv', '485,000'); type('rf-rent', '3,000');
-  ok(!visible(), 'N2 the control stays hidden until Rapid Fire has transferred into a rental analyzer');
   win.scrollY = 1840;                                                                          // the investor scrolled down to the transfer button
   let r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'opened' && log.pages.at(-1) === 'rental' && visible(), 'N3 Hold → "Open the full analyzer": Long-Term opens and shows "‹ Back to Rapid Fire"');
+  ok(r.status === 'opened' && log.pages.at(-1) === 'rental' && r.view === 'ltr', 'N3 Hold → "Open the full analyzer": Long-Term opens');
   const before = snap(), clearsBefore = log.clear, ltrPrice = els['l-price'].value;
-  win.scrolls = [];
-  const had = ret();
-  ok(had && log.pages.at(-1) === 'rapid' && snap() === before && log.clear === clearsBefore && log.modal.length === 0 && els['l-price'].value === ltrPrice && els['rf-price'].value === '350,000' && els['rf-rent'].value === '3,000',
-     'N4 "Back to Rapid Fire" returns to Rapid Fire with every input, the strategy and the assumptions unchanged; it clears nothing, saves nothing and asks nothing');
-  ok(had && win.scrolls.at(-1) === 1840, 'N5 it returns to where the investor left Rapid Fire (scroll position restored)');
-  log.pages = []; const backsBefore = log.back;
-  V.rfBack();
-  ok(had && log.pages.at(-1) === 'flip' && log.back === backsBefore, 'N6 Rapid Fire\'s Back after that goes to Fix & Flip (where Rapid Fire lives), not back into the analyzer — no trapped loop');
-  // Card entry keeps the view stack's own step back (the 0ee767a behavior, unchanged).
-  V.openRapidFire(); log.pages = []; const b2 = log.back;
-  V.rfBack();
-  ok(log.back === b2 + 1 && !log.pages.includes('flip'), 'N7 opened from the Fix & Flip card, Back still steps the view stack back (unchanged)');
-  historyBelow = false; V.openRapidFire(); log.pages = []; V.rfBack(); historyBelow = true;
-  ok(log.pages.at(-1) === 'flip', 'N7b with nothing to step back to, Back shows Fix & Flip (unchanged)');
+  c = rentalsCard();
+  ok(c.shown && snap() === before && log.clear === clearsBefore && log.modal.length === 0 && els['l-price'].value === ltrPrice && els['rf-price'].value === '350,000' && els['rf-rent'].value === '3,000',
+     'N4 the Rentals card returns to Rapid Fire with every input, the strategy and the assumptions unchanged; it clears nothing, saves nothing and asks nothing');
+  ok(c.restored === 1840, 'N5 the return puts Rapid Fire back where the investor left it (scroll position restored)');
+  ok(backTo() === 'flip', 'N6 Rapid Fire\'s Back after a return goes to Fix & Flip (where Rapid Fire lives), not back into the analyzer — no trapped loop');
+  // The Fix & Flip card keeps the view stack's own step back (unchanged), and no origin goes stale between cards.
+  V.openRapidFire();
+  ok(backTo() === 'history', 'N7 opened from the Fix & Flip card, Back still steps the view stack back (unchanged)');
+  historyBelow = false; V.openRapidFire(); const n7b = backTo(); historyBelow = true;
+  ok(n7b === 'flip', 'N7b with nothing to step back to, Back from a Fix & Flip entry shows Fix & Flip (unchanged; no stale Rentals origin)');
   // Hold + BRRRR, repeated entry, untouched repeat transfer.
   V.openRapidFire(); V.rfUiSetBrrrr(true); log.modal = [];
   r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'opened' && r.view === 'brrr' && visible() && log.modal.length === 0, 'N8 Hold + BRRRR → the BRRRR analyzer opens and shows the way back');
-  const b3 = snap(); ret();
-  ok(snap() === b3 && V.rapidFireState().strategy === 'hold' && V.rapidFireState().brrrr === true && log.pages.at(-1) === 'rapid', 'N9 back in Rapid Fire on Hold with BRRRR still ticked and every number kept');
+  ok(r.status === 'opened' && r.view === 'brrr' && log.modal.length === 0, 'N8 Hold + BRRRR → the BRRRR analyzer opens');
+  const b3 = snap(); c = rentalsCard();
+  ok(c.shown && c.restored === 1840 && snap() === b3 && V.rapidFireState().strategy === 'hold' && V.rapidFireState().brrrr === true, 'N9 the card returns to Rapid Fire on Hold with BRRRR still ticked and every number kept');
   r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'opened' && log.modal.length === 0 && visible(), 'N10 the untouched repeat transfer after returning starts a fresh analysis with no question, and the way back is still there');
-  for (let i = 0; i < 3; i++) { ret(); V.rfOpenFullAnalyzer(); }
-  ok(log.modal.length === 0 && visible() && log.pages.at(-1) === 'rental', 'N11 repeated return / transfer cycles never ask and never lose the way back');
+  ok(r.status === 'opened' && log.modal.length === 0 && rentalsCard().restored === 1840, 'N10 the untouched repeat transfer after returning starts a fresh analysis with no question, and the card still returns');
+  let cyc = true;
+  for (let i = 0; i < 3; i++) { if (V.rfOpenFullAnalyzer().status !== 'opened') cyc = false; const k = rentalsCard(); if (!k.shown || k.restored !== 1840) cyc = false; }
+  ok(cyc && log.modal.length === 0, 'N11 repeated transfer / return cycles never ask and the card returns every time');
   // Confirmation cancelled: the investor's analyzer edit survives, and so does the way back.
-  ret(); els['b-tax'].value = '4,000'; els['b-tax'].dataset.rfInvestor = '1';
+  els['b-tax'].value = '4,000'; els['b-tax'].dataset.rfInvestor = '1';
   r = V.rfOpenFullAnalyzer();
   ok(r.status === 'confirm', 'N12 an analyzer the investor edited still asks first (unsaved-input protection unchanged)');
   V.rfCancelReplace();
-  ok(els['b-tax'].value === '4,000' && visible() && log.pages.at(-1) === 'rapid', 'N13 Keep what\'s there: the edit stays, Rapid Fire stays on screen, the analyzer keeps its way back');
-  // Strategy changes on return: Fix & Flip's own way back is the card at the top of that page.
+  ok(els['b-tax'].value === '4,000' && log.pages.at(-1) === 'rapid' && rentalsCard().restored === 1840, 'N13 Keep what\'s there: the edit stays, Rapid Fire stays on screen, and the card still returns');
+  // Strategy changes on return: Fix & Flip's own way back is its card.
   V.rfUiSetStrategy('flip');
   r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'opened' && r.page === 'flip' && /<button type="button" class="rf-entry" onclick="openRapidFire\(\)">/.test(html), 'N14 Fix & Flip opens with the Rapid Fire card at its top (its existing way back)');
-  // A new deal in the analyzer ends Rapid Fire's hold on it, and with both rental analyzers released the control goes.
+  ok(r.status === 'opened' && r.page === 'flip' && html.includes(flipCard), 'N14 Fix & Flip opens with the Rapid Fire card at its top (its existing way back)');
+  // Clear & New Deal (or a saved-deal review) ends Rapid Fire's hold on that analyzer; the card stays, as an ordinary entry.
   V.rfForgetCarry('brrr');
-  ok(visible(), 'N15 still shown while the other rental analyzer holds a Rapid Fire transfer');
+  ok(rentalsCard().restored !== null && backTo() === 'flip', 'N15 while the other rental analyzer still holds a Rapid Fire transfer, the card still returns');
   V.rfForgetCarry('ltr');
-  ok(!visible(), 'N16 Clear & New Deal (or a saved-deal review) in both rental analyzers hides it — no stale way back');
+  const kept = snap(); c = rentalsCard();
+  ok(c.shown && c.restored === null && snap() === kept, 'N16 with both rental analyzers released the card is an ordinary entry again (no stale return): Rapid Fire opens with every input kept');
+  ok(backTo() === 'history', 'N16b and its Back steps back to Rentals, not to Fix & Flip');
+  historyBelow = false; rentalsCard(); const n16c = backTo(); historyBelow = true;
+  ok(n16c === 'rental', 'N16c with nothing to step back to, that Back shows Rentals');
+  V.rfUiSetStrategy('hold'); r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();   // the released BRRRR form still holds values: it asks, and the investor confirms
+  ok(r.status === 'opened' && rentalsCard().restored !== null, 'N16d a new transfer makes the card the way back again');
   ok(/export function rfReturn\(\) \{\n  _openedFrom = 'return';\n  if \(_deps\.showPage\) _deps\.showPage\('rapid'\);\n  render\(\);/.test(viewSrc.replace(/\r\n/g, '\n'))
-     && !/rfReturn[\s\S]{0,400}(clearDeal|openModal|rfSetField|rfSetStrategy)/.test(viewSrc.slice(viewSrc.indexOf('export function rfReturn'), viewSrc.indexOf('function syncReturn'))),
-     'N17 the mechanism is pinned: rfReturn only shows Rapid Fire and repaints it (no clear, no sheet, no state change)');
+     && !/(clearDeal|openModal|rfSetField|rfSetStrategy)/.test(viewSrc.slice(viewSrc.indexOf('export function openRapidFire'), viewSrc.indexOf('export function rfUiSetStrategy'))),
+     'N17 the mechanism is pinned: the cards, Back and the return only show pages and repaint (no clear, no sheet, no state change)');
+  ok(/if \(from === 'rental' && \(_lastCarry\.ltr \|\| _lastCarry\.brrr\)\) \{ rfReturn\(\); return; \}/.test(viewSrc),
+     'N18 the card returns exactly while a rental analyzer holds Rapid Fire\'s last transfer (released by Clear & New Deal and a saved-deal review via rfForgetCarry)');
   delete globalThis.document;
   if (hadWindow) globalThis.window = oldWindow; else delete globalThis.window; }
 

@@ -103,7 +103,7 @@
     </div>
   </div>
 
-  <!-- Rapid Fire any-exit v1: the one entry point (no fifth tab — the bar holds four). -->
+  <!-- Rapid Fire any-exit v1: the entry card (no fifth tab — the bar holds four). The same card sits at the top of Rentals. -->
   <button type="button" class="rf-entry" onclick="openRapidFire()"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">Screen a flip or a hold in seconds</span></button>
 
   <!-- item 6: MARKET REGIONS label + 6-slot container -->
@@ -395,8 +395,6 @@
      RENTALS PAGE
 ════════════════════════════════════════ -->
 <div class="page" id="page-rental">
-  <!-- Rapid Fire navigation hotfix: shown only while this page holds a Rapid Fire transfer (rapidFireView.js syncReturn). -->
-  <button type="button" class="rf-back" id="rf-return-rental" onclick="rfReturn()" hidden>‹ Back to Rapid Fire</button>
   <div class="header">
     <div class="header-left">
       <div class="header-meta">
@@ -414,6 +412,10 @@
       </div>
     </div>
   </div>
+
+  <!-- Rapid Fire on Rentals (Dan, 2026-12-01): the same card as Fix & Flip's, above the sub-views, for every tier. While a
+       rental analyzer holds a Rapid Fire transfer it is also the way back to Rapid Fire (rapidFireView.js openRapidFire). -->
+  <button type="button" class="rf-entry" onclick="openRapidFire('rental')"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">Screen a flip or a hold in seconds</span></button>
 
   <!-- Rentals sub-toggle: Short-Term | Long-Term | BRRR (SPEC_LTR D6 / SPEC_BRRR B1) -->
   <div class="sub-tabs">
@@ -984,7 +986,7 @@
 <!-- ═══════════════════════════════════════
      RAPID FIRE (any-exit v1, 2026-11-29): one phone screen over the existing
      engines (rapidFire.js adapter → finance.js computeFlip / computeLtr /
-     computeBrrr). Not a tab: opened from the top of Fix & Flip; Back returns.
+     computeBrrr). Not a tab: opened from the top of Fix & Flip or Rentals; Back returns.
 ════════════════════════════════════════ -->
 <div class="page" id="page-rapid">
   <button type="button" class="rf-back" onclick="rfBack()">‹ Back</button>

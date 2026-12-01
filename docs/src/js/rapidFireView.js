@@ -21,8 +21,8 @@ const LOAN_FIELD = { flip: 'f-loan', brrr: 'b-acqloan' };
 const PRICE_FIELD = { flip: 'f-ask', ltr: 'l-price', brrr: 'b-price' };
 let _assumptionPath = null;           // which path (and market) the assumption list on screen was built for
 let _statusTimer = 0;
-let _openedFrom = 'card';             // navigation hotfix: 'card' (Fix & Flip's Rapid Fire card) or 'return' (an analyzer's way back)
-let _returnY = 0;                     // Rapid Fire's scroll position at the last transfer, restored by "Back to Rapid Fire"
+let _openedFrom = 'card';             // 'card' (Fix & Flip's card), 'rental' (the Rentals card, ordinary entry) or 'return' (back from a transfer)
+let _returnY = 0;                     // Rapid Fire's scroll position at the last transfer, restored by the Rentals card's return
 
 const $ = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const MAIN_FIELDS = { 'rf-price': 'price', 'rf-rep-low': 'repLow', 'rf-rep-high': 'repHigh', 'rf-arv': 'arv', 'rf-rent': 'rent' };
@@ -135,7 +135,6 @@ export function rfForgetCarry(type) {
   const loan = LOAN_FIELD[type] && $(LOAN_FIELD[type]);
   if (loan) delete loan.dataset.rfDefault;
   if (type in FORM) for (const el of formControls(type)) if (el.dataset) { delete el.dataset.rfInvestor; delete el.dataset.rfCarried; }   // the investor's edits (and Rapid Fire's marks) went with the form
-  syncReturn();
 }
 
 // The app's selected market, read fresh on every render (sign-in can hydrate markets at any time).
@@ -145,35 +144,37 @@ function syncMarket() {
   _state = rfSetMarket(_state, mk);
 }
 
-export function openRapidFire() {
-  _openedFrom = 'card';
+// The Rapid Fire card at the top of Fix & Flip (openRapidFire()) and of Rentals (openRapidFire('rental')).
+// Rentals access (Dan, 2026-12-01; Aaron's 2026-11-30 direction): the Rentals card is always there, on every
+// sub-view and for every account. While a rental analyzer holds a Rapid Fire transfer it is that analyzer's way back (the
+// reviewed return, rfReturn); otherwise it is an ordinary entry, and Back returns to Rentals as it was left.
+export function openRapidFire(from) {
+  if (from === 'rental' && (_lastCarry.ltr || _lastCarry.brrr)) { rfReturn(); return; }
+  _openedFrom = from === 'rental' ? 'rental' : 'card';
   if (_deps.showPage) _deps.showPage('rapid');
   render();
 }
 // The on-screen Back (iOS standalone has no Back gesture): the view stack's own step back when there is
-// one, otherwise Fix & Flip. Navigation hotfix (Dan, 2026-11-30): when Rapid Fire was reached from the
-// analyzer's "Back to Rapid Fire", the entry below it is that analyzer, so Back goes straight to Fix & Flip
-// (where Rapid Fire lives) instead of bouncing into the analyzer again.
+// one, otherwise the page whose card opened Rapid Fire (Fix & Flip or Rentals). Navigation hotfix (Dan,
+// 2026-11-30): when Rapid Fire was reached as the way back from a transfer, the entry below it is that
+// analyzer, so Back goes straight to Fix & Flip (where Rapid Fire lives) instead of bouncing into it again.
 export function rfBack() {
   if (_openedFrom !== 'return' && _deps.back && _deps.back()) return;
+  const home = _openedFrom === 'rental' ? 'rental' : 'flip';
   _openedFrom = 'card';
-  if (_deps.showPage) _deps.showPage('flip');
+  if (_deps.showPage) _deps.showPage(home);
 }
 // Navigation hotfix (Dan, 2026-11-30; Aaron's live iPhone test of 0ee767a): after "Open the full analyzer"
 // the rental analyzer had no way back to Rapid Fire — the installed iPhone app has no browser Back or edge
-// swipe, so only the bottom Fix & Flip tab and the card got out. The Rentals page now shows "‹ Back to Rapid
-// Fire" while it holds a Rapid Fire transfer. Navigation only: Rapid Fire's inputs, strategy and assumptions
-// stay as they are, the analyzer keeps its numbers, nothing is cleared or saved, and nothing asks. (Fix & Flip
-// already has its way back: the Rapid Fire card at the top of that page.)
+// swipe, so only the bottom Fix & Flip tab and the card got out. The Rentals card now returns while Rentals
+// holds a Rapid Fire transfer. Navigation only: Rapid Fire's inputs, strategy and assumptions stay as they
+// are, the analyzer keeps its numbers, nothing is cleared or saved, and nothing asks. (Fix & Flip's own way
+// back is the Rapid Fire card at the top of that page.)
 export function rfReturn() {
   _openedFrom = 'return';
   if (_deps.showPage) _deps.showPage('rapid');
   render();
   if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, _returnY || 0);   // where the investor left Rapid Fire
-}
-function syncReturn() {
-  const b = $('rf-return-rental');
-  if (b) b.hidden = !(_lastCarry.ltr || _lastCarry.brrr);
 }
 
 export function rfUiSetStrategy(strategy) { _state = rfSetStrategy(_state, strategy); render(); }
@@ -384,7 +385,6 @@ export function rfOpenFullAnalyzer(opts = {}) {
   const note = $('rf-carried-' + c.type);
   if (note) { note.textContent = c.pageNote || ''; note.hidden = !c.pageNote; }
   _lastCarry[c.type] = { snap: formSnapshot(c.type) };
-  syncReturn();
   return { status: 'opened', page: c.page, view: c.view, fields: written.map((e) => e.id) };
 }
 function navigate(c) {

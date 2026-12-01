@@ -35,6 +35,10 @@ function flipCarry(m) {
   const high = r50(Math.max(1500, m.medianArv * (m.holdPctHigh || 0.009)));
   return Math.round((low + high) / 2 / 50) * 50;
 }
+// RF-P2 (Dan, 2026-12-01): the holding cost this analyzer starts from for a market (the resolver above,
+// regional fallback included, and this formula), exported once so Rapid Fire shows the same figure. It is
+// never a second copy of the formula; setFlipPreset is unchanged.
+export function flipCarryForMarket(slug) { return flipCarry(getFlipMarket(slug)); }
 
 let lastFlipResult = null;
 // DF-P1 quick read provenance. `_presetText` is the exact text the last market

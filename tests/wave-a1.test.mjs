@@ -39,11 +39,11 @@ const STUBS = {
     export const redeemServerCode = async () => ({ ok: false, msg: '' });
     export const syncEntitlement = async () => 'starter';`,
   'flip.js': `export const getLastFlipResult = () => globalThis.__lastResults.flip;
-    export const analyzeFlip=()=>{},setFlipPreset=()=>{},resetFlip=()=>{},getFlipMarket=()=>({}),clearLastFlipResult=()=>{},refreshFlipSummaries=()=>{},openFlipDetails=()=>{};`,
+    export const analyzeFlip=()=>{},setFlipPreset=()=>{},resetFlip=()=>{},getFlipMarket=()=>({}),clearLastFlipResult=()=>{},refreshFlipSummaries=()=>{},openFlipDetails=()=>{},flipCarryForMarket=()=>900;`,
   'rental.js': `export const getLastRentalResult = () => globalThis.__lastResults.rental;
     export const analyzeRental=()=>{},setRentalPreset=()=>{},resetRental=()=>{},clearLastRentalResult=()=>{};`,
   'ltr.js': `export const getLastLtrResult = () => globalThis.__lastResults.ltr;
-    export const analyzeLtr=()=>{},setLtrPreset=()=>{},resetLtr=()=>{},getLtrMarket=()=>({}),clearLastLtrResult=()=>{};`,
+    export const analyzeLtr=()=>{},setLtrPreset=()=>{},resetLtr=()=>{},getLtrMarket=()=>({}),clearLastLtrResult=()=>{},ltrVacancyPct=()=>5;`,
   'brrr.js': `export const getLastBrrrResult = () => globalThis.__lastResults.brrr;
     export const analyzeBrrr=()=>{},setBrrrPreset=()=>{},resetBrrr=()=>{},clearLastBrrrResult=()=>{};`,
   'clearpath.js': `export const getPipelineFundingButtonHTML = () => '';

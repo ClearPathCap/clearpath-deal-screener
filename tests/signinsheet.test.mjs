@@ -137,14 +137,27 @@ if (have) {
     ['adoptedTarget = null, assumedLoan = false, repSource', 'adoptedTarget = null, repSource'],
     ["prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');", "prefilled['f-loan'] ? 'saved' : 'entry');"],
   ];
+  // RE-PINNED 2026-12-01 (RF-P2, Dan's implementation authorization): flip.js and ltr.js may ALSO differ by exactly the
+  // RF-P2 helpers, each with its comment: flipCarryForMarket (one line wrapping the existing flipCarry / getFlipMarket)
+  // and ltrVacancyPct (the existing vacancy rounding rule, which setLtrPreset now calls). Undo exactly those edits; the
+  // rest must still equal the base byte for byte. Analyzer output is unchanged for every market (rapidfire P4).
+  const RFP2_UNDO = (f, t) => {
+    const swaps = /\/flip\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}\n/g, '']]
+      : /\/ltr\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function ltrVacancyPct\(slug\) \{\n  const m = getLtrMarket\(slug\);\n  return m && m\.vacancyRate != null \? Math\.round\(m\.vacancyRate \* 100\) : null;\n\}\n/g, ''],
+          ['  const vacPct = ltrVacancyPct(slug);\n  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;', '  if (vacEl && m.vacancyRate != null && !vacEl.dataset.userEdited) vacEl.value = Math.round(m.vacancyRate * 100);']] : [];
+    for (const [now, was] of swaps) { const k = typeof now === 'string' ? t.split(now).length - 1 : (t.match(now) || []).length; if (k > 1) return null; if (k === 1) t = t.replace(now, was); }
+    return t;
+  };
   const absentAtBase = (f) => { try { execFileSync('git', ['-C', root, 'cat-file', '-e', BASE + ':' + f], { stdio: 'ignore' }); return false; } catch { return true; } };
   const rfLoanOnly = (f) => {
     if (f !== 'docs/src/js/flip.js') return false;
-    let cur = readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n');
+    let cur = RFP2_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'));
+    if (cur == null) return false;
     for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
     return cur === show(f);
   };
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f);
+  const rfp2Only = (f) => f === 'docs/src/js/ltr.js' && RFP2_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')) === show(f);
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f);
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

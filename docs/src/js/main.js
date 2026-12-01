@@ -1,9 +1,9 @@
 // ─── App entry — page nav, toast, modal, init ─────────────────────────────────
 
 import { analyzeFlip, setFlipPreset, resetFlip, getLastFlipResult, clearLastFlipResult,
-         refreshFlipSummaries, openFlipDetails } from './flip.js';
+         refreshFlipSummaries, openFlipDetails, flipCarryForMarket } from './flip.js';
 import { analyzeRental, setRentalPreset, resetRental, clearLastRentalResult, getLastRentalResult } from './rental.js';
-import { analyzeLtr, setLtrPreset, resetLtr, getLastLtrResult, clearLastLtrResult } from './ltr.js';
+import { analyzeLtr, setLtrPreset, resetLtr, getLastLtrResult, clearLastLtrResult, ltrVacancyPct } from './ltr.js';
 import { analyzeBrrr, setBrrrPreset, resetBrrr, clearLastBrrrResult, getLastBrrrResult } from './brrr.js';
 import { setRepairTier, calcRepair, useRepairEstimate,
          onSelfRenoToggle, updateRepairRangesForMarket,
@@ -2720,8 +2720,10 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
   // Tax default: the market the analyzers use (renderMarketSlots' guard: an unlocked, populated active slot, else slot 0 — review L1),
   // its LTR tax data, else the flat fallback. Each transfer starts a new draft with the analyzer's own Clear & New Deal;
   // `reviewing` names a pending saved-deal review in that analyzer (the transfer asks first, and never saves).
+  // RF-P2 (Dan, 2026-12-01): the same market also supplies the Flip holding cost and the LTR vacancy the full
+  // analyzers start from, through their own helpers (regional fallback included); the tax rate is unchanged.
   getMarket: () => { const slot = _activeSlot < getUnlockedSlotCount() && getMarketForSlot(_activeSlot) ? _activeSlot : 0; const id = getMarketForSlot(slot);
-                     return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate } : null; },
+                     return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate, flipCarry: flipCarryForMarket(id), vacPct: ltrVacancyPct(id) } : null; },
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();

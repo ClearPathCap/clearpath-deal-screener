@@ -6,7 +6,7 @@ import { escapeHtml } from './format.js';
 import {
   rfInitialState, rfPath, rfSetStrategy, rfSetBrrrr, rfSetField, rfSetFinanced, rfSetOverride,
   rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, rfClearBad, RF_LABELS,
-  rfSetMarket, rfExpenseCarry,
+  rfSetMarket, rfExpenseCarry, rfAssumptionCarry,
 } from './rapidFire.js';
 
 let _state = rfInitialState();
@@ -364,8 +364,8 @@ export function rfOpenFullAnalyzer(opts = {}) {
   if (_deps.clearDeal) _deps.clearDeal(c.type);                  // rule 1: a new draft (ends a review; saves nothing)
   freshSelects(c.type);                                            // F2: the property type starts at its default too
   const written = [];
-  const put = (el, v, own) => {
-    el.value = v === '' ? '' : Math.round(v).toLocaleString('en-US');
+  const put = (el, v, own, exact = false) => {
+    el.value = v === '' ? '' : exact ? String(v) : Math.round(v).toLocaleString('en-US');   // RF-P2: `exact` keeps an entered percent such as 5.5 as typed
     if (own && v !== '') { el.dataset.userEdited = '1'; el.dataset.rfCarried = '1'; } else { delete el.dataset.userEdited; delete el.dataset.rfCarried; }   // rfCarried: Rapid Fire's own mark, not the investor's
     delete el.dataset.autoFilled; delete el.dataset.reviewPrefill;
     if (_deps.refreshMask) _deps.refreshMask(el);
@@ -379,6 +379,7 @@ export function rfOpenFullAnalyzer(opts = {}) {
     written.push(el);
   }
   for (const [id, v] of Object.entries(rfExpenseCarry(_state))) { const el = $(id); if (el) { put(el, v, true); written.push(el); } }
+  for (const [id, a] of Object.entries(rfAssumptionCarry(_state))) { const el = $(id); if (el) { put(el, a.value, true, a.exact); written.push(el); } }   // RF-P2: an entered holding cost / vacancy only
   _returnY = (typeof window !== 'undefined' && window.scrollY) || 0;   // read before the page changes (showPage scrolls to the top)
   navigate(c);
   for (const el of written) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }

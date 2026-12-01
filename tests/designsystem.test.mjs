@@ -440,11 +440,23 @@ if (base) {
   // 9+-unit "Submit for Review" button. Remove exactly that one appended string; the rest must equal production byte for byte
   // (no calculation, band, URL parameter or handler change).
   const REFERRAL_LINE = "'\n    + '<div style=\"font-size:11px;color:#9aa4b2;margin-top:6px;line-height:1.45\">Estimate only — not a loan offer, approval, or guarantee of terms. Business-purpose, non-owner-occupied investment property only. Clear Path Capital is a broker; final terms come from the lender.</div>';";
+  // RE-PINNED 2026-12-01 (RF-P2, Dan's implementation authorization): flip.js and ltr.js may ALSO differ by exactly the
+  // RF-P2 helpers, each with its comment: flipCarryForMarket (one line wrapping the existing flipCarry / getFlipMarket)
+  // and ltrVacancyPct (the existing vacancy rounding rule, which setLtrPreset now calls). Undo exactly those edits; the
+  // rest must still equal the base byte for byte. Analyzer output is unchanged for every market (rapidfire P4).
+  const RFP2_UNDO = (f, t) => {
+    const swaps = /\/flip\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}\n/g, '']]
+      : /\/ltr\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function ltrVacancyPct\(slug\) \{\n  const m = getLtrMarket\(slug\);\n  return m && m\.vacancyRate != null \? Math\.round\(m\.vacancyRate \* 100\) : null;\n\}\n/g, ''],
+          ['  const vacPct = ltrVacancyPct(slug);\n  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;', '  if (vacEl && m.vacancyRate != null && !vacEl.dataset.userEdited) vacEl.value = Math.round(m.vacancyRate * 100);']] : [];
+    for (const [now, was] of swaps) { const k = typeof now === 'string' ? t.split(now).length - 1 : (t.match(now) || []).length; if (k > 1) return null; if (k === 1) t = t.replace(now, was); }
+    return t;
+  };
   const referralOnly = (f) => {
     if (!/\/(ltr|brrr)\.js$/.test(f)) return false;
     const norm = (t) => t.replace(/\r\n/g, '\n');
     const prod = norm(execFileSync('git', ['-C', root, 'show', base + ':' + f], { encoding: 'utf8' }));
-    const cur = norm(readFileSync(join(root, f), 'utf8'));
+    const cur = RFP2_UNDO(f, norm(readFileSync(join(root, f), 'utf8')));
+    if (cur == null) return false;
     if (cur.split(REFERRAL_LINE).length !== 2) return false;   // exactly one insertion per engine file
     return cur.split(REFERRAL_LINE).join("';") === prod;
   };
@@ -460,7 +472,8 @@ if (base) {
   const rfLoanOnly = (f, ref) => {
     if (!/\/flip\.js$/.test(f)) return false;
     const n = (t) => t.replace(/\r\n/g, '\n');
-    let cur = n(readFileSync(join(root, f), 'utf8'));
+    let cur = RFP2_UNDO(f, n(readFileSync(join(root, f), 'utf8')));
+    if (cur == null) return false;
     for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
     return cur === n(execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8' }));
   };

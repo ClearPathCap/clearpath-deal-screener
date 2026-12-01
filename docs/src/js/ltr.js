@@ -28,6 +28,13 @@ export function getLtrMarket(slug) {
   const region = entry?.region || 'Southeast';
   return LTR_REGIONAL_DEFAULTS[region] || LTR_NATIONAL_DEFAULT;
 }
+// RF-P2 (Dan, 2026-12-01): the vacancy this analyzer starts from for a market, as the whole-number percent
+// setLtrPreset has always written (regional fallback included). One rule, used by setLtrPreset and by Rapid
+// Fire. null = no vacancy data.
+export function ltrVacancyPct(slug) {
+  const m = getLtrMarket(slug);
+  return m && m.vacancyRate != null ? Math.round(m.vacancyRate * 100) : null;
+}
 
 let lastLtrResult = null;
 export function getLastLtrResult() { return lastLtrResult; }
@@ -48,7 +55,8 @@ export function setLtrPreset(slug, el) {
   const taxEl  = elv('l-tax');
   // Prefill only when the field is empty or the user hasn't edited it this session.
   if (rentEl && m.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.rent2br).toLocaleString();
-  if (vacEl && m.vacancyRate != null && !vacEl.dataset.userEdited) vacEl.value = Math.round(m.vacancyRate * 100);
+  const vacPct = ltrVacancyPct(slug);
+  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;
   const price = moneyOpt('l-price');
   if (taxEl && !taxEl.dataset.userEdited && price && m.taxRate != null) {
     taxEl.value = Math.round(price * m.taxRate).toLocaleString();

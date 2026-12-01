@@ -49,7 +49,13 @@ export const RF_LABELS = {
   notQuote:   'not a lender quote',
   taxIns:     'Preliminary estimate — enter actual to firm up',
   noCarry:    'Pre-rental carrying costs (holding costs while you rehab) are not included.',
+  // RF-P2 (Dan, 2026-12-01; approved wording): where the Flip holding cost and the Hold vacancy come from.
+  marketEstimate: 'same starting figure as the full analyzer',   // shown as "Market estimate: <market> · " + this
+  dealfitDefault: 'DealFit default — select your market for a localized estimate',
 };
+// RF-P2: the two assumptions whose default is the full analyzer's own market starting figure (main.js
+// resolves both through flip.js / ltr.js, regional fallback included). Every other default is unchanged.
+const RF_MARKET_DEFAULTS = { flip: { carry: 'flipCarry' }, hold: { vac: 'vacPct' } };
 // Property-tax fallback: the ONE place the flat rate lives, as a whole-number percent. Used only when no
 // market is selected or the selected market has no tax data. Set to 1.25 by Dan with GPT under Aaron's
 // direction (2026-11-29); changing it is this one line.
@@ -110,7 +116,7 @@ export function rfInitialState() {
     price: null, repLow: null, repHigh: null, arv: null, rent: null,
     financed: { flip: true, hold: true, brrrr: true },
     overrides: { flip: {}, hold: {}, brrrr: {} },
-    market: null,                                      // the selected market's tax data (rfSetMarket); null = none selected
+    market: null,                                      // the selected market's tax data, holding cost and vacancy (rfSetMarket); null = none selected
     invalid: {},                                       // main fields holding a malformed entry
     badOverrides: { flip: {}, hold: {}, brrrr: {} },   // assumption entries that are malformed or out of range (not applied)
   };
@@ -149,11 +155,25 @@ export function rfSetOverride(state, path, key, value, invalid = false) {
 
 // The selected market (the app's active market; Rapid Fire adds no picker of its own). `taxRate` is the
 // market row's annual rate as a fraction (markets.js LTR_MARKETS); anything else means "no tax data".
+// RF-P2: `flipCarry` ($ per month) and `vacPct` (percent) are the full analyzers' own starting figures for
+// that market; each is kept only when it is a finite number inside the assumption's bounds, else dropped
+// (the DealFit default then applies, labeled as one).
 export function rfSetMarket(state, market) {
   if (!market || !market.id) return { ...state, market: null };
   const r = +market.taxRate;
   const taxPct = market.taxRate != null && Number.isFinite(r) && r > 0 && r < 0.1 ? Math.round(r * 10000) / 100 : null;
-  return { ...state, market: { id: String(market.id), label: String(market.label || market.id), taxPct } };
+  const usable = (v, key, unit) => { const [lo, hi] = rfBounds(key, unit); return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null; };
+  return { ...state, market: { id: String(market.id), label: String(market.label || market.id), taxPct,
+                               flipCarry: usable(market.flipCarry, 'carry', '$'), vacPct: usable(market.vacPct, 'vac', '%') } };
+}
+// RF-P2: the market default for the Flip holding cost or the Hold vacancy, with the row note saying where it
+// came from. null = an assumption this does not apply to (its fixed default and note stand).
+export function rfMarketDefault(state, path, key) {
+  const field = (RF_MARKET_DEFAULTS[path] || {})[key];
+  if (!field) return null;
+  const mk = state.market;
+  if (mk && mk[field] != null) return { value: mk[field], source: 'market', note: 'Market estimate: ' + mk.label + ' · ' + RF_LABELS.marketEstimate };
+  return { value: null, source: 'default', note: RF_LABELS.dealfitDefault };
 }
 // The rate behind the property-tax default, with its label: the selected market's data, or the flat
 // fallback, saying which and why.
@@ -177,6 +197,8 @@ export function rfAssumptions(state, path = rfPath(state)) {
       def = Math.round((pct / 100) * (a.basis.of === 'max' ? Math.max(price, arv) : price));
       if (a.basis.tax) note = tr.label + ' · ' + pct + '% of ' + (a.basis.of === 'max' ? 'the higher of purchase price and ARV' : 'purchase price') + ' · ' + a.note;
     }
+    const md = rfMarketDefault(state, path, a.key);
+    if (md) { if (md.value != null) def = md.value; note = md.note; }
     const entered = Object.prototype.hasOwnProperty.call(o, a.key);
     const bad = !!(((state.badOverrides || {})[path] || {})[a.key]);
     const [lo, hi] = rfBounds(a.key, a.unit);
@@ -321,7 +343,7 @@ export function rfCarryOver(state) {
     return { type: 'flip', page: 'flip', view: null,
              note: 'Carries your price, ARV, high repair estimate and the illustrative loan.' + NEW,
              fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep, 'f-loan': r.loan > 0 ? r.loan : '' },
-             assumed: { 'f-loan': r.loan > 0 && !has('loanPct') }, expenses: {}, pageNote: '' };
+             assumed: { 'f-loan': r.loan > 0 && !has('loanPct') }, expenses: {}, assumptionFields: { 'f-carry': 'carry' }, pageNote: '' };
   }
   if (path === 'hold') {
     const repTxt = rep > 0 ? (lo !== rep ? usd(lo) + '\u2013' + usd(rep) : usd(rep)) : '';
@@ -329,7 +351,7 @@ export function rfCarryOver(state) {
              note: 'Carries your price and rent.' + (repTxt ? ' The rental analyzer has no repair field, so its cash to close leaves out your repairs (' + repTxt + ').' : '')
                + ' Taxes and insurance carry only if you entered them here.' + NEW,
              fields: { 'l-price': state.price, 'l-rent': state.rent }, assumed: {},
-             expenses: { 'l-tax': 'tax', 'l-ins': 'ins' },
+             expenses: { 'l-tax': 'tax', 'l-ins': 'ins' }, assumptionFields: { 'l-vac': 'vac' },
              pageNote: repTxt ? 'From Rapid Fire: your repairs (' + repTxt + ') are not in this analyzer\u2019s cash to close. It has no repair field, so add them to your own cash plan.' : '' };
   }
   const r = rfRunBrrrr(state, rep || 0);
@@ -340,7 +362,7 @@ export function rfCarryOver(state) {
              + ' Taxes and insurance carry only if you entered them here.' + NEW,
            fields: { 'b-price': state.price, 'b-rehab': rep, 'b-arv': state.arv, 'b-rent': state.rent, 'b-acqloan': r.inp.acqLoan > 0 ? r.inp.acqLoan : '' },
            assumed: { 'b-acqloan': r.inp.acqLoan > 0 && !has('acqPct') },
-           expenses: { 'b-tax': 'tax', 'b-ins': 'ins' },
+           expenses: { 'b-tax': 'tax', 'b-ins': 'ins' }, assumptionFields: {},
            pageNote: zero ? 'From Rapid Fire: your repairs are $0. This analyzer needs a rehab amount above $0 to run, so enter the rehab you expect.' : '' };
 }
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -352,6 +374,19 @@ const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
 export function rfExpenseCarry(state, path = rfPath(state)) {
   const c = rfCarryOver(state), o = state.overrides[path] || {}, out = {};
   for (const [id, key] of Object.entries(c.expenses)) if (Object.prototype.hasOwnProperty.call(o, key)) out[id] = o[key];
+  return out;
+}
+// RF-P2 (Dan, 2026-12-01; D1 narrow): an ENTERED Flip holding cost goes to f-carry and an ENTERED Hold vacancy
+// to l-vac, as the investor's own figure. Nothing else carries, and a default is never written: the analyzer's
+// own market preset produces the same starting figure. `exact` = write the number as entered (a percent such
+// as 5.5 is never rounded); a dollar figure is written the way every other carried amount is.
+export function rfAssumptionCarry(state, path = rfPath(state)) {
+  const c = rfCarryOver(state), o = state.overrides[path] || {}, out = {};
+  for (const [id, key] of Object.entries(c.assumptionFields || {})) {
+    if (!Object.prototype.hasOwnProperty.call(o, key)) continue;
+    const a = (RF_ASSUMPTIONS[path] || []).find((x) => x.key === key);
+    out[id] = { value: o[key], exact: !!a && a.unit === '%' };
+  }
   return out;
 }
 // Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"

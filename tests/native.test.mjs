@@ -485,7 +485,18 @@ if (haveBase) {
   const INTEGRATION_BASE = 'a885b7a';
   const BASE_CHANGED = ['docs/src/js/clearpath.js', 'docs/src/js/funding.js', 'docs/src/js/ltr.js', 'docs/src/js/brrr.js'];
   let haveInt = false; try { execFileSync('git', ['-C', root, 'cat-file', '-e', INTEGRATION_BASE + '^{commit}'], { stdio: 'ignore' }); haveInt = true; } catch {}
-  const fromBase = (p) => { if (!haveInt) return false; try { const n = (x) => x.replace(/\r\n/g, '\n'); return n(execFileSync('git', ['-C', root, 'show', INTEGRATION_BASE + ':' + p], { encoding: 'utf8' })) === n(readFileSync(join(root, p), 'utf8')); } catch { return false; } };
+  // RE-PINNED 2026-12-01 (RF-P2, Dan's implementation authorization): flip.js and ltr.js may ALSO differ by exactly the
+  // RF-P2 helpers, each with its comment: flipCarryForMarket (one line wrapping the existing flipCarry / getFlipMarket)
+  // and ltrVacancyPct (the existing vacancy rounding rule, which setLtrPreset now calls). Undo exactly those edits; the
+  // rest must still equal the base byte for byte. Analyzer output is unchanged for every market (rapidfire P4).
+  const RFP2_UNDO = (f, t) => {
+    const swaps = /\/flip\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}\n/g, '']]
+      : /\/ltr\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function ltrVacancyPct\(slug\) \{\n  const m = getLtrMarket\(slug\);\n  return m && m\.vacancyRate != null \? Math\.round\(m\.vacancyRate \* 100\) : null;\n\}\n/g, ''],
+          ['  const vacPct = ltrVacancyPct(slug);\n  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;', '  if (vacEl && m.vacancyRate != null && !vacEl.dataset.userEdited) vacEl.value = Math.round(m.vacancyRate * 100);']] : [];
+    for (const [now, was] of swaps) { const k = typeof now === 'string' ? t.split(now).length - 1 : (t.match(now) || []).length; if (k > 1) return null; if (k === 1) t = t.replace(now, was); }
+    return t;
+  };
+  const fromBase = (p) => { if (!haveInt) return false; try { const n = (x) => x.replace(/\r\n/g, '\n'); return n(execFileSync('git', ['-C', root, 'show', INTEGRATION_BASE + ':' + p], { encoding: 'utf8' })) === RFP2_UNDO(p, n(readFileSync(join(root, p), 'utf8'))); } catch { return false; } };
   // RE-PINNED 2026-11-29 (Rapid Fire corrective pass, Dan; flag for owner confirmation at release): flip.js may differ
   // from its base ONLY by the Quick look's loan SOURCE label — a loan Rapid Fire carried from its default percent reads
   // "DealFit default", never "Your entry". Display only: no calculation, verdict, record or handler changes. Swap exactly
@@ -498,7 +509,8 @@ if (haveBase) {
   const rfLoanOnly = (f, ref) => {
     if (!/\/flip\.js$/.test(f)) return false;
     const n = (t) => t.replace(/\r\n/g, '\n');
-    let cur = n(readFileSync(join(root, f), 'utf8'));
+    let cur = RFP2_UNDO(f, n(readFileSync(join(root, f), 'utf8')));
+    if (cur == null) return false;
     for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
     return cur === n(execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8' }));
   };

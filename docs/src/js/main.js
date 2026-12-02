@@ -644,7 +644,7 @@ function resetAnalyzerProtection(type) {
     delete el.dataset.autoFilled;
     delete el.dataset.explicitBlank;   // A1: a cleared City / State from a reviewed record is released with the rest
     delete el.dataset.reviewPrefill;
-    delete el.dataset.legacyZero;      // RF-P1 legacy-zero correction: a fresh form carries no saved deal's provenance
+    delete el.dataset.zeroEntered;     // RF-P1 legacy-zero correction / 7j: a fresh form carries no entry provenance
     if (el.type === 'checkbox' || el.tagName === 'SELECT' || el.options) continue;   // per-type clear owns these
     if (/addr$/.test(id)) continue;                                                  // per-type clear blanks the address
     el.value = el.defaultValue != null ? String(el.defaultValue) : '';
@@ -2717,7 +2717,7 @@ initCurrencyInputs();
 });
 // RF-P1 legacy-zero correction: a real keystroke in one of the five zero-valid Flip fields makes its value the investor's
 // own entry, so a zero typed over a legacy saved zero is honored. Programmatic writes fire no trusted input.
-FLIP_ZERO_OK.forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', (e) => { if (!e || e.isTrusted) delete el.dataset.legacyZero; }); });
+FLIP_ZERO_OK.forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', (e) => { if (e && e.isTrusted) el.dataset.zeroEntered = '1'; }); });
 initTierBadge();
 handleCheckoutReturn();   // Wave 5: checkout return is a sync TRIGGER, never entitlement
 applyTierToUI();

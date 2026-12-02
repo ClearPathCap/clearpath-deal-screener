@@ -408,7 +408,7 @@ export function rfOpenFullAnalyzer(opts = {}) {
     written.push(el);
   }
   for (const [id, v] of Object.entries(rfExpenseCarry(_state))) { const el = $(id); if (el) { put(el, v, true); written.push(el); } }
-  for (const [id, a] of Object.entries(rfAssumptionCarry(_state))) { const el = $(id); if (el) { put(el, a.value, true, a.exact); written.push(el); } }   // RF-P2: an entered holding cost / vacancy only
+  for (const [id, a] of Object.entries(rfAssumptionCarry(_state))) { const el = $(id); if (el) { put(el, a.value, true, a.exact); el.dataset.zeroEntered = '1'; written.push(el); } }   // RF-P2: an entered holding cost / vacancy only (7j: the investor's own entry)
   _returnY = (typeof window !== 'undefined' && window.scrollY) || 0;   // read before the page changes (showPage scrolls to the top)
   navigate(c);
   for (const el of written) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }

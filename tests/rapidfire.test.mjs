@@ -1020,6 +1020,14 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();
   ok(r.status === 'opened' && els['f-carry'].value === '0' && els['f-carry'].dataset.userEdited === '1' && els['f-carry'].dataset.rfCarried === '1' && FL.isExplicitZero(els['f-carry'].value) && r.fields.includes('f-carry'),
      'P13i (RF-P1 D2) an entered $0 holding cost reaches f-carry as "0" — a valid explicit zero, marked the investor\'s own — so the analyzer computes with $0 (dfp1 §Z)');
+  // RF-P1 7j (GPT-approved positive provenance): the transfer marks the investor's entered holding cost as an entry
+  // (zeroEntered), so the analyzer honors an entered $0; a transfer without an entered holding cost leaves f-carry unmarked.
+  const markedZero = els['f-carry'].dataset.zeroEntered === '1' && FL.flipZeroEntered('f-carry');
+  assume('carry', '$', ''); r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();
+  const unmarkedNoEntry = r.status === 'opened' && !els['f-carry'].dataset.zeroEntered && !FL.flipZeroEntered('f-carry');
+  assume('carry', '$', '0'); r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();
+  ok(markedZero && unmarkedNoEntry && r.status === 'opened' && els['f-carry'].value === '0' && els['f-carry'].dataset.zeroEntered === '1',
+     'P13l (RF-P1 7j) Rapid Fire\'s entered $0 holding cost reaches f-carry with positive entry provenance (zeroEntered), so the analyzer honors it (dfp1 Z7 / Y11: $59,938); with no entered holding cost the field carries no mark');
   const fullNote = () => auto('rf-full-note').textContent;
   ok(fullNote() === 'Carries your price, ARV, high repair estimate and the illustrative loan. Each transfer starts a new analysis there; saved deals are never changed. ' + R.RF_FULL_NOTE_END.flip,
      'P13j (RF-P1 F2) the Flip transfer note ends: "' + R.RF_FULL_NOTE_END.flip + '"');
@@ -1031,8 +1039,8 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   if (hadDoc) globalThis.document = oldDoc; else delete globalThis.document;
   if (hadWin) globalThis.window = oldWin; else delete globalThis.window;
   ok(/const put = \(el, v, own, exact = false\) => \{\n    el\.value = v === '' \? '' : exact \? String\(v\) : Math\.round\(v\)\.toLocaleString\('en-US'\);/.test(viewSrc)
-     && /for \(const \[id, a\] of Object\.entries\(rfAssumptionCarry\(_state\)\)\) \{ const el = \$\(id\); if \(el\) \{ put\(el, a\.value, true, a\.exact\); written\.push\(el\); \} \}/.test(viewSrc),
-     'P14 the transfer writes a carried percent exactly and every other carried amount as before'); }
+     && /for \(const \[id, a\] of Object\.entries\(rfAssumptionCarry\(_state\)\)\) \{ const el = \$\(id\); if \(el\) \{ put\(el, a\.value, true, a\.exact\); el\.dataset\.zeroEntered = '1'; written\.push\(el\); \} \}/.test(viewSrc),
+     'P14 the transfer writes a carried percent exactly and every other carried amount as before (7j: an entered holding cost / vacancy also carries the positive entry mark)'); }
 
 console.log('— §Q RF-P1: explicit zero, the transfer note and row notes, stale confirmations (Dan / GPT D1–D7, 2026-12-02) —');
 { const MK = await import('../docs/src/js/markets.js');

@@ -228,11 +228,22 @@ console.log('— §C collapsed-section summaries mirror the analyzer\'s own fall
 // ── §D analyzer ↔ canonical engine parity, by execution ──────────────────────
 console.log('— §D the real analyzer still equals computeFlip / computeFlipStress / flipVerdict (no new engine) ─');
 const set = (id, v) => { el(id).value = v; };
-function runFlip(f) {
+// RE-PINNED 2026-12-02 (RF-P1 7j, GPT-approved positive provenance): a zero in holding cost, buying %, selling %, rate or
+// points counts as entered only after a TRUSTED keystroke in that field (or a reviewed record's zeroEntered list, or Rapid
+// Fire's transfer of an entered holding cost). The real main.js keystroke listener is wired here, executed from source, and
+// `ev(true)` — the existing §Y helper, moved up — stands for a keystroke. runFlip types each zero-valid value its fixture
+// names (the investor's own entry); a default the fixture does not name is written with no event, and `typed: false` (Rapid
+// Fire's transfer, which carries its own mark) types nothing.
+const ev = (trusted) => ({ type: 'input', isTrusted: trusted });
+const ZERO_FIELD = { carry: 'f-carry', cc1: 'f-cc1', cc2: 'f-cc2', rate: 'f-rate', points: 'f-points' };
+{ const M0 = src('docs/src/js/main.js').replace(/\r\n/g, '\n'); const a = M0.indexOf('FLIP_ZERO_OK.forEach(id =>');
+  new Function('document', 'FLIP_ZERO_OK', M0.slice(a, M0.indexOf('\n', a)))(globalThis.document, flip.FLIP_ZERO_OK); }
+function runFlip(f, { typed = true } = {}) {
   set('f-addr', f.addr || ''); set('f-city', ''); set('f-state', '');
   set('f-ask', f.ask); set('f-arv', f.arv); set('f-rep', f.rep); set('f-hold', f.hold ?? '5'); set('f-cc1', f.cc1 ?? '2'); set('f-cc2', f.cc2 ?? '5');
   set('f-carry', f.carry ?? '900'); set('f-target', f.target ?? '40,000'); set('sqft', ''); set('f-loan', f.loan ?? ''); set('f-rate', f.rate ?? '10'); set('f-points', f.points ?? '3');
   el('self-reno').checked = !!f.self; set('f-ptype', ''); set('f-units', '');
+  if (typed) for (const [k, id] of Object.entries(ZERO_FIELD)) if (f[k] !== undefined) el(id).dispatchEvent(ev(true));   // 7j: the fixture's own entry, typed
   el('flip-results').style.display = 'none'; el('flip-firstlook').style.display = 'none';
   flip.analyzeFlip();
   return flip.getLastFlipResult();
@@ -394,7 +405,7 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   const KEYZ = ['profit', 'roi', 'maxOffer', 'buyCost', 'sellCost', 'holdCost', 'cashIn', 'totalIn', 'stressedProfit', 'marginOfSafety', 'cls', 'verdict', 'loanFees', 'loanInt'];
   const same = (r, e) => !!r && KEYZ.every(k => r[k] === e[k]);
   const BASE = { ask: '185,000', arv: '340,000', rep: '60,000', loan: '150,000' };   // financed, so rate and points count
-  const clean = () => ['f-carry', 'f-cc1', 'f-cc2', 'f-rate', 'f-points', 'f-hold', 'f-target', 'f-loan'].forEach(id => { delete el(id).dataset.userEdited; delete el(id).dataset.reviewPrefill; delete el(id).dataset.rfCarried; });
+  const clean = () => ['f-carry', 'f-cc1', 'f-cc2', 'f-rate', 'f-points', 'f-hold', 'f-target', 'f-loan'].forEach(id => { delete el(id).dataset.userEdited; delete el(id).dataset.reviewPrefill; delete el(id).dataset.rfCarried; delete el(id).dataset.zeroEntered; });
   // Z1 each zero-valid field alone, then all five together.
   const FIELDS = { carry: 'Monthly hold cost', cc1: 'Buying costs', cc2: 'Selling costs', rate: 'Loan rate', points: 'Points' };
   for (const k of Object.keys(FIELDS)) {
@@ -433,8 +444,8 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   ok(zs.costs === '5 mo hold · $0/mo · buy 0% · sell 0%' && zs.fin === '$100,000 loan · 0% · 0 pts (est.)',
      'Z6 the collapsed-section summaries show the zeros the analyzer uses (hold 0 still summarises as its 5-month fallback)');
   // Z7 Aaron's example, transferred from Rapid Fire with an entered $0 holding cost (userEdited + rfCarried).
-  clean(); el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1';
-  const aar = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' });
+  clean(); el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1'; el('f-carry').dataset.zeroEntered = '1';   // 7j: the marks rapidFireView's transfer writes (rapidfire P13i / P13l)
+  const aar = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { typed: false });
   ok(Math.round(aar.profit) === 59938 && Math.round(engine({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { old: true }).profit) === 55438,
      'Z7 Aaron\'s example with a transferred $0 holding cost and $25,000 repairs: the analyzer computes $59,938 (Rapid Fire\'s figure), not $55,438');
   // Z8 main.js updateCarryTotal, executed from source: $0 shows as $0, blank stays hidden as before.
@@ -442,8 +453,9 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   const a = mainSrc.indexOf('function updateCarryTotal() {'); let d = 0, b = a;
   for (let i = mainSrc.indexOf('{', a); i < mainSrc.length; i++) { if (mainSrc[i] === '{') d++; else if (mainSrc[i] === '}' && --d === 0) { b = i + 1; break; } }
   // RE-PINNED 2026-12-02 (RF-P1 legacy-zero correction): the carry total now asks flipZeroEntered (an explicit zero not marked legacy).
+  // RE-PINNED 2026-12-02 (7j): flipZeroEntered needs the positive mark, so each holding cost here is typed (a trusted keystroke).
   const uct = new Function('document', 'parseComma', 'flipZeroEntered', mainSrc.slice(a, b) + '\nreturn updateCarryTotal;')(globalThis.document, FMT.parseComma, flip.flipZeroEntered);
-  const carryTotal = (c, h) => { set('f-carry', c); set('f-hold', h); uct(); return el('carry-total-row').style.display === 'block' ? el('carry-total-text').innerHTML.replace(/<[^>]+>/g, '') : 'hidden'; };
+  const carryTotal = (c, h) => { set('f-carry', c); el('f-carry').dispatchEvent(ev(true)); set('f-hold', h); uct(); return el('carry-total-row').style.display === 'block' ? el('carry-total-text').innerHTML.replace(/<[^>]+>/g, '') : 'hidden'; };
   ok(carryTotal('0', '5') === '$0 ($0/mo × 5 mo)' && carryTotal('', '5') === 'hidden' && carryTotal('900', '5') === '$4,500 ($900/mo × 5 mo)' && carryTotal('abc', '5') === 'hidden',
      'Z8 the carrying-cost line shows "$0 ($0/mo × 5 mo)" for an explicit $0; blank and malformed stay hidden and $900 reads as before');
   set('f-hold', '5'); set('f-carry', '900'); clean();
@@ -503,7 +515,10 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
   const ALL0 = { carry: 0, cc1: 0, cc2: 0, rate: 0, points: 0 };
   const OLD_STORE = { carry: 900, cc1: 0, cc2: 0, rate: 0.10, points: 0.03 };   // what 6dc029e's analyzer stores after re-analysing a legacy 0
   const BASE6 = { ask: '185,000', arv: '340,000', rep: '60,000', loan: '150,000' };
-  const marks = () => FIVE.filter(k => el(ZID[k]).dataset.legacyZero === '1');
+  // RE-PINNED 2026-12-02 (7j): there is no legacy mark any more. `marks()` lists the zeros that keep 6dc029e's fallback — an
+  // explicit zero WITHOUT the positive entry mark — and `entered()` the fields that carry the mark.
+  const marks = () => FIVE.filter(k => flip.isExplicitZero(el(ZID[k]).value) && el(ZID[k]).dataset.zeroEntered !== '1');
+  const entered = () => FIVE.filter(k => el(ZID[k]).dataset.zeroEntered === '1');
   // Y1 each legacy zero alone, reviewed and re-analyzed unchanged: exactly 6dc029e.
   for (const k of FIVE) {
     fresh(); review({ ...REC, [k]: 0 }); const f = fOf(); const r = analyze();
@@ -558,7 +573,6 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
      'Y7 entered zeros survive save → reload → re-analysis → save → reload unchanged (profit ' + (r0 && r0.profit) + ')');
   // Y8 only a real keystroke in that field makes a legacy zero the investor's.
   fresh(); review({ ...REC, ...ALL0 });
-  const ev = (trusted) => ({ type: 'input', isTrusted: trusted });
   el('f-carry').dispatchEvent(ev(false));   // a programmatic re-format / preset event
   el('f-ask').dispatchEvent(ev(true));      // a keystroke in an unrelated field
   const kept = marks().length === 5; const rU = analyze();
@@ -583,18 +597,36 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
   // Y11 Rapid Fire's transfer after a legacy review: Aaron's $0 holding cost is still honored.
   fresh(); review({ ...REC, carry: 0 }); const hadMark = marks().join() === 'carry';
   MAIN.resetAnalyzerProtection('flip');   // the transfer clears the form first (deps.clearDeal → clearNewDeal → resetAnalyzerProtection)
-  el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1';
-  const rRF = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' });
+  el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1'; el('f-carry').dataset.zeroEntered = '1';   // 7j: the transfer's own marks
+  const rRF = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { typed: false });
   ok(hadMark && rRF && Math.round(rRF.profit) === 59938 && JSON.stringify(rRF.zeroEntered) === '["carry"]',
      'Y11 after a legacy review, Aaron\'s transferred $0 holding cost still analyzes at $59,938 and is recorded as entered');
-  delete el('f-carry').dataset.userEdited; delete el('f-carry').dataset.rfCarried;
+  delete el('f-carry').dataset.userEdited; delete el('f-carry').dataset.rfCarried; delete el('f-carry').dataset.zeroEntered;
   // Y12 the main.js wiring is pinned.
   const rd = fnSlice('function reviewDeal(');
   const iLoop = rd.indexOf('else reviewResetField(fid, kind);'), iMark = rd.indexOf("if (type === 'flip') markFlipLegacyZeros(data);"), iShow = rd.indexOf("if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }");
   ok(iLoop > 0 && iMark > iLoop && iShow > iMark && (rd.match(/markFlipLegacyZeros/g) || []).length === 1
-     && /delete el\.dataset\.legacyZero;/.test(fnSlice('function resetAnalyzerProtection(')) && !/legacyZero/.test(fnSlice('function releaseReviewProtection('))
-     && /if \(\(carry \|\| flipZeroEntered\('f-carry'\)\) && hold\)/.test(fnSlice('function updateCarryTotal(')) && /if \(!e \|\| e\.isTrusted\) delete el\.dataset\.legacyZero;/.test(M.slice(lsA, lsB)),
-     'Y12 main.js wiring is pinned: the mark is set right after the review prefill and before the carry total / summaries render; Clear & New Deal clears it; cancelling keeps it; only a trusted keystroke removes it');
+     && /delete el\.dataset\.zeroEntered;/.test(fnSlice('function resetAnalyzerProtection(')) && !/zeroEntered/.test(fnSlice('function releaseReviewProtection('))
+     && /if \(\(carry \|\| flipZeroEntered\('f-carry'\)\) && hold\)/.test(fnSlice('function updateCarryTotal(')) && /if \(e && e\.isTrusted\) el\.dataset\.zeroEntered = '1';/.test(M.slice(lsA, lsB)),
+     'Y12 main.js wiring is pinned: the mark is set right after the review prefill and before the carry total / summaries render; Clear & New Deal clears it; cancelling keeps the form as it is; only a trusted keystroke sets the positive mark (7j)');
+  // Y13 (7j regression) a form the browser restored after a reload or Back: the values come back with no mark (no review, no
+  // keystroke). Every zero keeps 6dc029e's fallback and nothing claims an entered zero.
+  fresh();
+  for (const [id, v] of Object.entries({ 'f-ask': '185,000', 'f-arv': '340,000', 'f-rep': '60,000', 'f-loan': '150,000', 'f-carry': '0', 'f-cc1': '0', 'f-cc2': '0', 'f-rate': '0', 'f-points': '0' })) set(id, v);
+  const fRs = fOf(); const rRs = analyze(); MAIN.updateCarryTotal(); const qRs = rows();
+  ok(same(rRs, engine(fRs, { old: true })) && Math.round(rRs.profit) === 59050 && !('zeroEntered' in rRs) && marks().length === 5 && entered().length === 0
+     && qRs['Buying costs'].join() === 'DealFit default,2%' && qRs['Monthly hold cost (excl. loan)'].join() === 'DealFit default,$900/mo' && el('carry-total-row').style.display === 'none',
+     'Y13 (7j) restored zeros without a positive mark keep 6dc029e\'s fallbacks ($59,050), are labelled "DealFit default" and write no zeroEntered');
+  // Y14 (7j regression) an untrusted input event — a script, a preset, a synthetic restore event — establishes no provenance;
+  // one trusted keystroke then marks only its own field.
+  fresh();
+  for (const [id, v] of Object.entries({ 'f-ask': '185,000', 'f-arv': '340,000', 'f-rep': '60,000', 'f-loan': '150,000' })) set(id, v);
+  for (const id of Object.values(ZID)) { el(id).value = '0'; el(id).dispatchEvent(ev(false)); }
+  const noMark = entered().length === 0; const fUt = fOf(); const rUt = analyze();
+  el('f-points').dispatchEvent(ev(true)); const rPt = analyze();
+  ok(noMark && same(rUt, engine(fUt, { old: true })) && Math.round(rUt.profit) === 59050 && !('zeroEntered' in rUt)
+     && entered().join() === 'points' && JSON.stringify(rPt.zeroEntered) === '["points"]' && rPt.points === 0,
+     'Y14 (7j) an untrusted input event marks no field ($59,050, no zeroEntered); a trusted keystroke in points then honors that one zero only');
   fresh();
 }
 

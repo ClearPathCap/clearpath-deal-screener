@@ -44,20 +44,20 @@ export function flipCarryForMarket(slug) { return flipCarry(getFlipMarket(slug))
 // and hold and the Min Profit Target are unchanged. A parser's fallback 0 ("", "abc", "0a") is never an explicit zero.
 export const FLIP_ZERO_OK = Object.freeze(['f-carry', 'f-cc1', 'f-cc2', 'f-rate', 'f-points']);
 export function isExplicitZero(v) { return /^[+-]?(?:0+(?:\.0*)?|\.0+)$/.test(String(v ?? '').replace(/[\s$,]/g, '')); }
-// RF-P1 legacy-zero correction (Quinn / GPT, 2026-12-02): a zero a saved deal stores WITHOUT entry provenance (a blank
-// buying / selling % was saved as 0) keeps 6dc029e's fallback. A review prefill of such a zero marks the field
-// `legacyZero`; only a real keystroke in that field (main.js) or a fresh form (Clear & New Deal) removes the mark. A zero
-// the investor entered is saved in the record's optional `zeroEntered` list (stored keys), so it survives save / reload.
+// RF-P1 legacy-zero correction (Quinn / GPT, 2026-12-02) + 7j: a zero counts as ENTERED only with positive provenance —
+// the field's `zeroEntered` mark, set by a real keystroke in that field (main.js), by a review of a record whose optional
+// `zeroEntered` list names it, or by Rapid Fire carrying the investor's entered holding cost. Any other zero (a legacy
+// saved zero, or a value a browser restored after reload / history) keeps 6dc029e's fallback. A fresh form clears it.
 export const FLIP_ZERO_KEY = Object.freeze({ 'f-carry': 'carry', 'f-cc1': 'cc1', 'f-cc2': 'cc2', 'f-rate': 'rate', 'f-points': 'points' });
-export function flipZeroEntered(id) { const el = document.getElementById(id); return !!el && isExplicitZero(el.value) && !(el.dataset && el.dataset.legacyZero); }
+export function flipZeroEntered(id) { const el = document.getElementById(id); return !!el && isExplicitZero(el.value) && !!(el.dataset && el.dataset.zeroEntered); }
 export function markFlipLegacyZeros(data) {
   const entered = data && Array.isArray(data.zeroEntered) ? data.zeroEntered : [];
   for (const id of FLIP_ZERO_OK) {
     const el = document.getElementById(id);
     if (!el || !el.dataset) continue;
     const key = FLIP_ZERO_KEY[id];
-    if (data && data[key] != null && isExplicitZero(el.value) && !entered.includes(key)) el.dataset.legacyZero = '1';
-    else delete el.dataset.legacyZero;
+    if (data && data[key] != null && isExplicitZero(el.value) && entered.includes(key)) el.dataset.zeroEntered = '1';
+    else delete el.dataset.zeroEntered;
   }
 }
 const zeroOr = (id, v) => (flipZeroEntered(id) ? 0 : v);
@@ -273,7 +273,7 @@ export function analyzeFlip() {
     // A saved-deal review prefill marks fields userEdited (to protect them from
     // presets) AND reviewPrefill; a real keystroke clears reviewPrefill.
     prefilled: Object.fromEntries(FL_IDS.concat(['f-loan', 'self-reno']).map(id => [id, flag(id, 'reviewPrefill')])),
-    legacyZero: Object.fromEntries(FL_IDS.map(id => [id, flag(id, 'legacyZero')])),   // RF-P1: a saved zero without entry provenance
+    legacyZero: Object.fromEntries(FL_IDS.map(id => [id, !flag(id, 'zeroEntered')])),   // RF-P1 / 7j: a zero without positive entry provenance
     // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.
     assumedLoan: flag('f-loan', 'rfDefault'),
     presetText: _presetText,
@@ -418,7 +418,7 @@ export function refreshFlipSummaries() {
     self: !!document.getElementById('self-reno')?.checked, sqft: val('sqft'),
     loan: val('f-loan'), rate: val('f-rate'), points: val('f-points'),
     hold: val('f-hold'), carry: val('f-carry'), cc1: val('f-cc1'), cc2: val('f-cc2'),
-    legacyZero: Object.fromEntries(FLIP_ZERO_OK.map(id => [FLIP_ZERO_KEY[id], !!document.getElementById(id)?.dataset?.legacyZero])),   // RF-P1 legacy-zero correction
+    legacyZero: Object.fromEntries(FLIP_ZERO_OK.map(id => [FLIP_ZERO_KEY[id], !document.getElementById(id)?.dataset?.zeroEntered])),   // RF-P1 legacy-zero correction / 7j
     addr: val('f-addr'), state: val('f-state'),
     tier: (document.querySelector && document.querySelector('#page-flip .repair-tiers .tier.active .tier-name')?.textContent) || '',
   });

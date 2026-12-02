@@ -6,7 +6,7 @@ import { escapeHtml } from './format.js';
 import {
   rfInitialState, rfPath, rfSetStrategy, rfSetBrrrr, rfSetField, rfSetFinanced, rfSetOverride,
   rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, rfClearBad, RF_LABELS,
-  rfSetMarket, rfExpenseCarry, rfAssumptionCarry,
+  rfSetMarket, rfExpenseCarry, rfAssumptionCarry, RF_FULL_NOTE_END,
 } from './rapidFire.js';
 
 let _state = rfInitialState();
@@ -41,6 +41,7 @@ function numShown(a) { return a.unit === '$' ? Math.round(a.value).toLocaleStrin
 export function initRapidFire(deps = {}) {
   _deps = { ..._deps, ...deps };
   if (typeof document === 'undefined') return;
+  watchSheet();   // RF-P1 H1
   for (const [id, key] of Object.entries(MAIN_FIELDS)) {
     const el = $(id);
     if (!el || el.dataset.rfWired) continue;
@@ -93,6 +94,7 @@ export function initRapidFire(deps = {}) {
     root.addEventListener('input', markInvestor, true);
     root.addEventListener('change', markInvestor, true);
     root.addEventListener('click', (e) => markAction(type, root, e), true);
+    root.addEventListener('click', settleAction);   // RF-P1 H2: after the action ran
   }
 }
 function markInvestor(e) {
@@ -111,15 +113,41 @@ export const RF_FIELD_ACTIONS = Object.freeze({
   ltr: Object.freeze({}),
   brrr: Object.freeze({}),
 });
+// RF-P1 H2 (Dan / GPT, 2026-12-02): the field becomes the investor's only when the action SUCCEEDS. Each action
+// writes its own success signal: "Use DealFit midpoint" sets dfAdopted (flip.js adoptDealFitTarget), "Use midpoint
+// estimate" sets autoFilled (repair.js useRepairEstimate). The signal is cleared just before the action runs (this
+// capture listener) and read just after it (the form's bubble listener, settleAction), so a hidden, disabled or
+// unavailable button, or an action that returns without writing, marks nothing and leaves the field as it was, while
+// a successful selection that happens to equal the value already there still counts.
+const RF_ACTION_SIGNAL = Object.freeze({ 'fg-adopt': 'dfAdopted', 'use-est-btn': 'autoFilled' });
+let _pendingAction = null;
+function actionAvailable(n) {
+  if (n.disabled || n.hidden || (n.getAttribute && n.getAttribute('aria-disabled') === 'true')) return false;
+  if (n.style && n.style.display === 'none') return false;
+  if (typeof n.getClientRects === 'function' && n.getClientRects().length === 0) return false;   // not rendered (a hidden ancestor)
+  return true;
+}
 function markAction(type, root, e) {
   if (!e || !e.isTrusted) return;
   const acts = RF_FIELD_ACTIONS[type] || {};
   for (let n = e.target; n && n !== root; n = n.parentNode) {
     if (!n.id || !(n.id in acts)) continue;
     const field = $(acts[n.id]);
-    if (field && field.dataset && !n.disabled) field.dataset.rfInvestor = '1';
+    if (!field || !field.dataset || !actionAvailable(n)) return;
+    settleAction();
+    const signal = RF_ACTION_SIGNAL[n.id];
+    _pendingAction = { field, signal, prior: field.dataset[signal] };
+    delete field.dataset[signal];
+    if (typeof setTimeout === 'function') setTimeout(settleAction, 0);   // settles even if the bubble listener never runs
     return;
   }
+}
+function settleAction() {
+  const p = _pendingAction;
+  if (!p) return;
+  _pendingAction = null;
+  if (p.field.dataset[p.signal]) p.field.dataset.rfInvestor = '1';
+  else if (p.prior !== undefined) p.field.dataset[p.signal] = p.prior;
 }
 function formControls(type) {
   const root = $(FORM[type]);
@@ -234,7 +262,7 @@ function renderResults() {
   }
   const full = $('rf-full'); if (full) full.disabled = !m.ready;
   const fullNote = $('rf-full-note');
-  if (fullNote) fullNote.textContent = rfCarryOver(_state).note + ' The full analyzer uses its own assumptions.';
+  if (fullNote) { const c = rfCarryOver(_state); fullNote.textContent = c.note + ' ' + RF_FULL_NOTE_END[c.type]; }   // RF-P1 F2
   // Review L1: one short, settled summary for screen readers instead of re-announcing every card per keystroke.
   const status = $('rf-status');
   if (status) {
@@ -276,6 +304,7 @@ function renderAssumptions(rebuild, settle = false) {
   const active = typeof document !== 'undefined' ? document.activeElement : null;
   for (const a of m.assumptions) {
     const tag = list.querySelector('[data-rf-tag="' + a.key + '"]'); if (tag) tag.textContent = a.bad ? 'not applied' : a.tag;
+    const nt = $('rf-n-' + a.key); if (nt && a.note && nt.textContent !== a.note) nt.textContent = a.note;   // RF-P1 H8: the note follows entered / defaulted
     const err = list.querySelector('[data-rf-err="' + a.key + '"]');
     if (err) { err.hidden = !a.bad; err.textContent = a.bad ? 'Enter a number from ' + a.bounds[0] + ' to ' + a.bounds[1].toLocaleString('en-US') + '. Using the default until then.' : ''; }
     const inp = list.querySelector('[data-rf-key="' + a.key + '"]');
@@ -393,11 +422,23 @@ function navigate(c) {
   if (c.view && _deps.switchRentalView) _deps.switchRentalView(c.view, $('subtab-' + c.view));
 }
 // The confirmation sheet's two answers. Cancel closes it and changes nothing.
+// RF-P1 H1 (Dan / GPT, 2026-12-02): the pending transfer is taken BEFORE the sheet closes, and every other way the
+// sheet is dismissed (Keep, Escape, Back, the backdrop — each removes its "active" class through main.js closeModal)
+// drops it at once (watchSheet). A confirmation also counts only while the sheet is actually open, so a stale one
+// can never start a transfer.
 export function rfConfirmReplace() {
-  if (_deps.closeModal) _deps.closeModal('modal-rf-replace');
-  if (!_pendingTransfer) return { status: 'none' };
+  const armed = _pendingTransfer && !(_sheet && !_sheet.classList.contains('active'));
   _pendingTransfer = false;
+  if (_deps.closeModal) _deps.closeModal('modal-rf-replace');
+  if (!armed) return { status: 'none' };
   return rfOpenFullAnalyzer({ confirmed: true });
+}
+let _sheet = null;
+function watchSheet() {
+  const s = $('modal-rf-replace');
+  if (!s || s === _sheet || !s.classList || typeof MutationObserver !== 'function') return;
+  _sheet = s;
+  new MutationObserver(() => { if (!s.classList.contains('active')) _pendingTransfer = false; }).observe(s, { attributes: true, attributeFilter: ['class'] });
 }
 export function rfCancelReplace() {
   _pendingTransfer = false;

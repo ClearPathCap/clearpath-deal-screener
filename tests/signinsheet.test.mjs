@@ -137,6 +137,19 @@ if (have) {
     ['adoptedTarget = null, assumedLoan = false, repSource', 'adoptedTarget = null, repSource'],
     ["prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');", "prefilled['f-loan'] ? 'saved' : 'entry');"],
   ];
+  // RE-PINNED 2026-12-02 (RF-P1, Dan's bounded implementation authorization; GPT D2 / D3 / H2): flip.js may ALSO differ by
+  // exactly the RF-P1 edits — the explicit-zero rule for its five zero-valid inputs (holding cost, buying %, selling %, rate,
+  // points) in analyzeFlip, the Quick look provenance and the section summaries, and the adoption success signal (dfAdopted)
+  // — and pipeline.js by the editor's holding-cost zero rule and its import. Undo exactly those edits FIRST (each must occur
+  // at most once); the result must then pass the earlier checks byte for byte. Preset outputs are unchanged (206-case parity).
+  // RFP1-SWAPS-BEGIN
+  const RFP1_SWAPS = {"flip.js": [["// RF-P1 (Dan / GPT D2–D3, 2026-12-02): a valid explicit zero means zero for the five zero-valid inputs (holding cost,\n// buying %, selling %, loan rate, points). Blank, malformed and non-zero text keep the `||` fallbacks exactly as before,\n// and hold and the Min Profit Target are unchanged. A parser's fallback 0 (\"\", \"abc\", \"0a\") is never an explicit zero.\nexport const FLIP_ZERO_OK = Object.freeze(['f-carry', 'f-cc1', 'f-cc2', 'f-rate', 'f-points']);\nexport function isExplicitZero(v) { return /^[+-]?(?:0+(?:\\.0*)?|\\.0+)$/.test(String(v ?? '').replace(/[\\s$,]/g, '')); }\nconst zeroOr = (id, v) => (isExplicitZero(document.getElementById(id)?.value) ? 0 : v);\n", ""], ["  const cc1    = zeroOr('f-cc1', +document.getElementById('f-cc1').value || 2) / 100;\n  const cc2    = zeroOr('f-cc2', +document.getElementById('f-cc2').value || 5) / 100;\n  const carry  = zeroOr('f-carry', parseComma(document.getElementById('f-carry').value) || 900);\n", "  const cc1    = (+document.getElementById('f-cc1').value || 2) / 100;\n  const cc2    = (+document.getElementById('f-cc2').value || 5) / 100;\n  const carry  = parseComma(document.getElementById('f-carry').value) || 900;\n"], ["  const rate    = zeroOr('f-rate', +document.getElementById('f-rate')?.value   || 10) / 100;\n  const points  = zeroOr('f-points', +document.getElementById('f-points')?.value ||  3) / 100;\n", "  const rate    = (+document.getElementById('f-rate')?.value   || 10) / 100;\n  const points  = (+document.getElementById('f-points')?.value ||  3) / 100;\n"], ["    if (!(FLIP_ZERO_OK.includes(id) && isExplicitZero(r)) && (r === '' || !(parseComma(r) > 0))) return 'default';       // the analyzer's `||` fallback stood in (RF-P1: never for a valid explicit zero)\n", "    if (r === '' || !(parseComma(r) > 0)) return 'default';       // the analyzer's `||` fallback stood in\n"], ["  const num = (s, d, k) => { if (FLIP_ZERO_OK.includes('f-' + k) && isExplicitZero(s)) return 0; const n = parseComma(String(s ?? '')); return n > 0 ? n : d; };   // RF-P1: a valid explicit zero shows as 0\n", "  const num = (s, d) => { const n = parseComma(String(s ?? '')); return n > 0 ? n : d; };\n"], ["  const part = (key, d, txt, badTxt) => bad[key] ? badTxt : txt(num(v[key], d, key));\n", "  const part = (key, d, txt, badTxt) => bad[key] ? badTxt : txt(num(v[key], d));\n"], ["      + (carryBad ? 'monthly cost needs a valid amount' : fmt(num(v.carry, 900, 'carry')) + '/mo')\n", "      + (carryBad ? 'monthly cost needs a valid amount' : fmt(num(v.carry, 900)) + '/mo')\n"], ["  t.dataset.dfAdopted = '1';         // RF-P1 H2: the adoption succeeded (Rapid Fire's action protection marks only on this)\n", ""]], "pipeline.js": [["import { getLastFlipResult, getFlipMarket, isExplicitZero } from './flip.js';\n", "import { getLastFlipResult, getFlipMarket } from './flip.js';\n"], ["  const carry  = isExplicitZero(peField(card, 'carry')?.value) ? 0 : peNum(card, 'carry',  old.carry ?? 900) || 900;   // RF-P1 (D2): an explicit $0 is $0, as in the analyzer\n", "  const carry  = peNum(card, 'carry',  old.carry ?? 900) || 900;\n"]]};
+  // RFP1-SWAPS-END
+  const RFP1_UNDO = (f, t) => {
+    if (t == null) return null;
+    for (const [now, was] of RFP1_SWAPS[f.split('/').pop()] || []) { const k = t.split(now).length - 1; if (k > 1) return null; if (k === 1) t = t.replace(now, () => was); }
+    return t;
+  };
   // RE-PINNED 2026-12-01 (RF-P2, Dan's implementation authorization): flip.js and ltr.js may ALSO differ by exactly the
   // RF-P2 helpers, each with its comment: flipCarryForMarket (one line wrapping the existing flipCarry / getFlipMarket)
   // and ltrVacancyPct (the existing vacancy rounding rule, which setLtrPreset now calls). Undo exactly those edits; the
@@ -151,13 +164,14 @@ if (have) {
   const absentAtBase = (f) => { try { execFileSync('git', ['-C', root, 'cat-file', '-e', BASE + ':' + f], { stdio: 'ignore' }); return false; } catch { return true; } };
   const rfLoanOnly = (f) => {
     if (f !== 'docs/src/js/flip.js') return false;
-    let cur = RFP2_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'));
+    let cur = RFP1_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')); cur = cur == null ? null : RFP2_UNDO(f, cur);   // RF-P1 first, then RF-P2
     if (cur == null) return false;
     for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
     return cur === show(f);
   };
   const rfp2Only = (f) => f === 'docs/src/js/ltr.js' && RFP2_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')) === show(f);
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f);
+  const rfp1Only = (f) => f === 'docs/src/js/pipeline.js' && RFP1_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')) === show(f);   // RF-P1: the editor's $0 rule only
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f);
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

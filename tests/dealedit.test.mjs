@@ -580,6 +580,56 @@ ok("[LAW] G1 grade separation — cls stays the grade while the verdict names th
 ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
    /<button type="button" class="deal-badge pass badge-action"[\s\S]{0,200}showMaxOfferScenario\(5101\)/.test(listHtml));
 
+// ── RF-P1 (Dan's bounded implementation authorization; GPT D2): the editor's holding cost honours an explicit $0 ──
+// Synthetic records only: a $900 holding cost, a legacy $0 and a legacy record with no holding cost at all.
+{
+  const Z_BASE = { type: 'flip', ask: 200000, arv: 300000, rep: 40000, hold: 5, cc1: 2, cc2: 5, target: 40000, sqft: 0, self: false, loan: 0, rate: 0.10, points: 0.03 };
+  const zDeal = (id, name, data) => ({ id, name, type: 'flip', verdict: 'Stored Verdict', cls: 'warm', notes: '', date: 'Dec 2, 2026', market: null, marketLabel: null, data, stats: [] });
+  const Z_DEALS = [zDeal(8001, 'RF-P1 $900', { ...Z_BASE, carry: 900 }), zDeal(8002, 'RF-P1 legacy $0', { ...Z_BASE, carry: 0 }), zDeal(8003, 'RF-P1 legacy none', { ...Z_BASE })];
+  const zSaves = [];
+  globalThis.__stubSupabase = { session, rpc: {
+    get_pipeline: { data: JSON.parse(JSON.stringify(Z_DEALS)), error: null },
+    save_pipeline: (args) => { zSaves.push(args.p_deals); return { data: { ok: true }, error: null }; },
+  } };
+  await storage.hydratePipeline();
+  pipeline.renderPipeline();
+  const host = el('detail-host');
+  const forms = {};
+  for (const id of [8001, 8002, 8003]) { pipeline.startDealEdit(id); forms[id] = host.innerHTML; pipeline.cancelDealEdit(id); }
+  ok("[RF-P1] opening the Pipeline and opening / cancelling the editor on $900, $0 and no-holding-cost records writes nothing and changes no record",
+     zSaves.length === 0 && JSON.stringify(storage.getDeals().map(d => d.data)) === JSON.stringify(Z_DEALS.map(d => d.data)));
+  ok("[RF-P1] the editor shows each record's own holding cost ($900 → 900, legacy $0 → 0, none → blank)",
+     /data-pe="carry" value="900"/.test(forms[8001]) && /data-pe="carry" value="0"/.test(forms[8002]) && /data-pe="carry" value=""/.test(forms[8003]));
+  const zEdit = async (id, carryTxt) => {
+    const d0 = storage.getDeals().find(d => d.id === id);
+    pe('market').value = ''; pe('rep').dataset.repOwned = 'manual'; pe('name').value = d0.name;
+    pe('ask').value = '200,000'; pe('arv').value = '300,000'; pe('rep').value = '40,000'; pe('hold').value = '5'; pe('cc1').value = '2'; pe('cc2').value = '5';
+    pe('target').value = '40,000'; pe('sqft').value = ''; pe('rate').value = '10'; pe('points').value = '3'; pe('loan').value = ''; pe('self').checked = false; pe('notes').value = '';
+    pe('carry').value = carryTxt;
+    const r = await pipeline.saveDealEdits(id);
+    return { r, d: (zSaves.at(-1) || []).find(x => x.id === id) };
+  };
+  const eng = (carry) => finance.computeFlip({ ask: 200000, arv: 300000, rep: 40000, hold: 5, cc1: 0.02, cc2: 0.05, carry, loan: 0, rate: 0.10, points: 0.03, self: false }).profit;
+  let z = await zEdit(8001, '0');
+  ok("[RF-P1] an explicit $0 typed in the editor saves holding cost 0 and recomputes with $0 (as the analyzer now does)",
+     z.r.status === 'saved' && z.d.data.carry === 0 && z.d.data.profit === eng(0) && z.d.data.holdCost === 0);
+  z = await zEdit(8001, '1,250');
+  ok("[RF-P1 control] a non-zero holding cost saves as before", z.r.status === 'saved' && z.d.data.carry === 1250 && z.d.data.profit === eng(1250));
+  z = await zEdit(8001, 'abc');
+  ok("[RF-P1 control] a malformed holding cost keeps the old $900 fallback", z.r.status === 'saved' && z.d.data.carry === 900 && z.d.data.profit === eng(900));
+  z = await zEdit(8001, '');
+  ok("[RF-P1 control] a blank holding cost keeps the record's stored figure (unchanged rule)", z.r.status === 'saved' && z.d.data.carry === 900);
+  z = await zEdit(8002, '0');
+  ok("[RF-P1] a legacy record holding $0, saved with its own value shown, keeps $0 (never silently rewritten to $900)",
+     z.r.status === 'saved' && z.d.data.carry === 0 && z.d.data.profit === eng(0));
+  z = await zEdit(8003, '');
+  ok("[RF-P1 control] a legacy record with no holding cost, saved blank, still gets the $900 fallback", z.r.status === 'saved' && z.d.data.carry === 900);
+  const plSrcZ = src('docs/src/js/pipeline.js');
+  ok("[RF-P1] the editor rule is pinned: only an explicit zero bypasses the $900 fallback; hold and target are unchanged",
+     /const carry  = isExplicitZero\(peField\(card, 'carry'\)\?\.value\) \? 0 : peNum\(card, 'carry',  old\.carry \?\? 900\) \|\| 900;/.test(plSrcZ)
+     && /const hold   = peNum\(card, 'hold',   old\.hold \?\? 5\) \|\| 5;/.test(plSrcZ) && /const target = peNum\(card, 'target', old\.target \?\? 40000\) \|\| 40000;/.test(plSrcZ));
+}
+
 console.log(`\ndealedit: ${pass} passed, ${fail} failed`);
 if (fail) { fails.forEach(f => console.log("  ✗ " + f)); process.exit(1); }
 console.log("Canonical-engine pipeline editing holds ✓");

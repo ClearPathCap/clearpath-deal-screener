@@ -175,6 +175,13 @@ export function rfMarketDefault(state, path, key) {
   if (mk && mk[field] != null) return { value: mk[field], source: 'market', note: 'Market estimate: ' + mk.label + ' · ' + RF_LABELS.marketEstimate };
   return { value: null, source: 'default', note: RF_LABELS.dealfitDefault };
 }
+// RF-P1 F2 (Dan / GPT D4, 2026-12-02): the last sentence of the transfer note, by analyzer. Flip and Hold carry an
+// entered holding cost / vacancy (RF-P2); BRRRR carries no assumption, so its sentence is unchanged.
+export const RF_FULL_NOTE_END = Object.freeze({
+  flip: 'A holding cost you enter here carries over; otherwise the full analyzer starts from the same holding cost shown here. Its other assumptions are its own.',
+  ltr: 'A vacancy you enter here carries over; otherwise the full analyzer starts from the same vacancy shown here. Its other assumptions are its own.',
+  brrr: 'The full analyzer uses its own assumptions.',
+});
 // The rate behind the property-tax default, with its label: the selected market's data, or the flat
 // fallback, saying which and why.
 export function rfTaxRate(state) {
@@ -200,6 +207,10 @@ export function rfAssumptions(state, path = rfPath(state)) {
     const md = rfMarketDefault(state, path, a.key);
     if (md) { if (md.value != null) def = md.value; note = md.note; }
     const entered = Object.prototype.hasOwnProperty.call(o, a.key);
+    // RF-P1 H8 (Dan / GPT D5): an entered holding cost / vacancy is the investor's own; the note says so and names the
+    // market estimate or DealFit default it replaced.
+    if (md && entered) note = 'Your entry · ' + (md.source === 'market' ? 'Market estimate: ' + state.market.label + ' was ' : 'DealFit default was ')
+      + (a.unit === '$' ? '$' + Math.round(def).toLocaleString('en-US') : def + a.unit);
     const bad = !!(((state.badOverrides || {})[path] || {})[a.key]);
     const [lo, hi] = rfBounds(a.key, a.unit);
     return { ...a, def, note, value: entered ? o[a.key] : def, tag: entered ? 'entered' : 'defaulted', bad, bounds: [lo, hi] };

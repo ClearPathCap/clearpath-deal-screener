@@ -10,7 +10,7 @@ import { stateHtml, skeletonHtml } from './states.js';   // design-system wave: 
 const offlineNow = (res) => !!(res && res.offline) || serverUnreachable();
 const SAVE_OFFLINE = 'No connection — this deal was NOT saved. Your inputs are still on screen; save again once you’re back online.';
 import { isSignedIn } from './auth.js';
-import { getLastFlipResult, getFlipMarket } from './flip.js';
+import { getLastFlipResult, getFlipMarket, isExplicitZero } from './flip.js';
 import { repairEstimateSnapshotFor } from './repair.js';
 import { getLastRentalResult } from './rental.js';
 import { getLastLtrResult } from './ltr.js';
@@ -883,7 +883,7 @@ export async function saveDealEdits(id) {
   const hold   = peNum(card, 'hold',   old.hold ?? 5) || 5;
   const cc1W   = peNum(card, 'cc1',    old.cc1 ?? 2);      // whole numbers in the form
   const cc2W   = peNum(card, 'cc2',    old.cc2 ?? 5);
-  const carry  = peNum(card, 'carry',  old.carry ?? 900) || 900;
+  const carry  = isExplicitZero(peField(card, 'carry')?.value) ? 0 : peNum(card, 'carry',  old.carry ?? 900) || 900;   // RF-P1 (D2): an explicit $0 is $0, as in the analyzer
   const target = peNum(card, 'target', old.target ?? 40000) || 40000;
   const sqft   = peNum(card, 'sqft',   old.sqft ?? 0) || 0;
   const rateW  = peNum(card, 'rate',   old.rate != null ? old.rate * 100 : 10);

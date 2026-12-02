@@ -137,8 +137,13 @@ const item = (m, k) => m.items.find(i => i.key === k);
   ok(['target', 'carry', 'hold', 'cc1', 'cc2', 'loan'].every(k => item(typed, k).source === 'Your entry'), 'B7 values the user typed are labelled their entry');
   ok(item(typed, 'rate').source === 'DealFit default' && item(typed, 'points').source === 'DealFit default', 'B8 a financed run still flags untouched rate / points as defaults');
   ok(item(typed, 'self') && /75% of ARV/.test(item(typed, 'self').value), 'B9 self-renovating is disclosed with its Max Offer effect');
-  const zero = flip.flipFirstLookModel(base({ raw: { ...D, 'f-carry': '2,900', 'f-target': '38,000', 'f-cc2': '0' }, userEdited: {} }));
-  ok(item(zero, 'cc2').source === 'DealFit default' && item(zero, 'cc2').value === '5%', 'B10 a 0 the analyzer replaced with its fallback is reported as the default it became (never "your entry")');
+  // RE-PINNED 2026-12-02 (RF-P1, Dan's bounded implementation authorization; GPT D3): an explicit 0 in a zero-valid field
+  // (here selling costs) is now used as 0 and is the investor's entry; a 0 the analyzer still replaces (hold) is reported
+  // as the default it became, never "your entry".
+  const zero = flip.flipFirstLookModel(base({ raw: { ...D, 'f-carry': '2,900', 'f-target': '38,000', 'f-cc2': '0', 'f-hold': '0' }, userEdited: {},
+    used: { ...base().used, cc2: 0 } }));
+  ok(item(zero, 'cc2').source === 'Your entry' && item(zero, 'cc2').value === '0%', 'B10 (RF-P1) an explicit 0 selling cost is used as 0% and labelled the investor\'s entry');
+  ok(item(zero, 'hold').source === 'DealFit default' && item(zero, 'hold').value === '5 mo', 'B10b a 0 the analyzer replaced with its fallback (hold) is still reported as the default it became (never "your entry")');
   const noMarket = flip.flipFirstLookModel(base({ presetText: {}, raw: D, used: { ...base().used, carry: 900, target: 40000 } }));
   ok(item(noMarket, 'target').source === 'DealFit default' && item(noMarket, 'carry').source === 'DealFit default', 'B11 with no market, target and hold cost are DealFit defaults');
   const adopted = flip.flipFirstLookModel(base({ adoptedTarget: '39,000', raw: { ...D, 'f-carry': '2,900', 'f-target': '39,000' } }));
@@ -204,7 +209,9 @@ console.log('— §C collapsed-section summaries mirror the analyzer\'s own fall
   const t = flip.flipSectionSummaries({ self: true, sqft: '1400', loan: '150,000', rate: '11.5', points: '2', hold: '7', carry: '1,250', cc1: '1.5', cc2: '6', addr: '412 Oak St, Charlotte NC', state: 'NC' });
   ok(t.repair === 'Self-renovating labor · 1,400 sf' && t.fin === '$150,000 loan · 11.5% · 2 pts (est.)' && t.costs === '7 mo hold · $1,250/mo · buy 1.5% · sell 6%' && t.prop === '412 Oak St, NC', 'C2 edited summaries');
   const z = flip.flipSectionSummaries({ hold: '', carry: '', cc1: '0', cc2: '', rate: '', points: '', loan: '100,000' });
-  ok(z.costs === '5 mo hold · $900/mo · buy 2% · sell 5%' && z.fin === '$100,000 loan · 10% · 3 pts (est.)', 'C3 blank / zero fields summarise as the fallback the analyzer would use; loan terms carry (est.) (independent review L3)');
+  // RE-PINNED 2026-12-02 (RF-P1, Dan's bounded implementation authorization; GPT D3): a valid explicit zero in buying
+  // costs now means 0% in the analyzer, so the summary shows "buy 0%"; the blank fields still show the fallbacks.
+  ok(z.costs === '5 mo hold · $900/mo · buy 0% · sell 5%' && z.fin === '$100,000 loan · 10% · 3 pts (est.)', 'C3 blank fields summarise as the fallback the analyzer would use, an explicit zero as 0 (RF-P1); loan terms carry (est.) (independent review L3)');
   // Independent review L1: a half-typed number (validity.badInput → value '') is never summarised as the fallback.
   const half = flip.flipSectionSummaries({ hold: '', cc1: '', cc2: '2', rate: '', points: '3', loan: '100,000', sqft: '', self: false,
     badInput: { hold: true, cc1: true, rate: true, sqft: true } });
@@ -230,10 +237,14 @@ function runFlip(f) {
   flip.analyzeFlip();
   return flip.getLastFlipResult();
 }
-function engine(f) {
+// RE-PINNED 2026-12-02 (RF-P1, GPT D2/D3): the expected values follow the analyzer's rule — a valid explicit zero in
+// holding cost, buying %, selling %, rate or points means zero; blank / malformed / non-zero keep the fallbacks.
+// `old: true` = the rule before RF-P1 (every 0 falls back), kept to prove where the two differ and where they cannot.
+function engine(f, { old = false } = {}) {
   const n = (s) => FMT.parseComma(String(s));
-  const ask = n(f.ask), arv = n(f.arv), rep = n(f.rep), hold = +(f.hold ?? 5) || 5, cc1 = (+(f.cc1 ?? 2) || 2) / 100, cc2 = (+(f.cc2 ?? 5) || 5) / 100;
-  const carry = n(f.carry ?? '900') || 900, target = n(f.target ?? '40,000') || 40000, loan = f.loan ? n(f.loan) : 0, rate = (+(f.rate ?? 10) || 10) / 100, points = (+(f.points ?? 3) || 3) / 100;
+  const z = (raw, v) => (!old && flip.isExplicitZero(raw) ? 0 : v);
+  const ask = n(f.ask), arv = n(f.arv), rep = n(f.rep), hold = +(f.hold ?? 5) || 5, cc1 = z(f.cc1, +(f.cc1 ?? 2) || 2) / 100, cc2 = z(f.cc2, +(f.cc2 ?? 5) || 5) / 100;
+  const carry = z(f.carry, n(f.carry ?? '900') || 900), target = n(f.target ?? '40,000') || 40000, loan = f.loan ? n(f.loan) : 0, rate = z(f.rate, +(f.rate ?? 10) || 10) / 100, points = z(f.points, +(f.points ?? 3) || 3) / 100;
   const self = !!f.self, financed = loan > 0;
   const c = FIN.computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self });
   const s = FIN.computeFlipStress({ ask, arv, rep, cc1, cc2, carry, hold, financed, loan, rate, points, target });
@@ -250,7 +261,7 @@ const FIXTURES = [
   { name: 'loss', ask: '300,000', arv: '320,000', rep: '50,000' },
   { name: 'max offer ≤ 0', ask: '50,000', arv: '100,000', rep: '90,000' },
   { name: 'self-renovating', ask: '150,000', arv: '300,000', rep: '55,000', self: true },
-  { name: 'zero buy cost falls back', ask: '185,000', arv: '340,000', rep: '60,000', cc1: '0' },
+  { name: 'zero buy cost is honoured (RF-P1 D3; was: falls back)', ask: '185,000', arv: '340,000', rep: '60,000', cc1: '0' },
   { name: 'target exactly at profit boundary', ask: '185,000', arv: '340,000', rep: '60,000', carry: '2,900', target: '59,800' },
 ];
 const KEYS = ['profit', 'roi', 'maxOffer', 'buyCost', 'sellCost', 'holdCost', 'cashIn', 'totalIn', 'stressedProfit', 'marginOfSafety', 'cls', 'verdict'];
@@ -373,6 +384,80 @@ console.log('— §F scope: engine, thresholds, billing and other analyzers unto
      'F5 rate, points, buying and selling costs are in the main.js keystroke guard; every other quick-read field is a currency input (re-verification N1)');
   ok(!/getElementById\('f-(rate|points|cc1|cc2)'\)[^;\n]*dataset\.userEdited/.test(mainSrc + flipSrc) && !/\[['"]f-(rate|points|cc1|cc2)['"][^\]]*\]\.forEach\([^)]*\)\s*=>[^\n]*userEdited\) el\.value/.test(mainSrc + flipSrc),
      'F6 no preset or default writer reads the userEdited mark of rate, points or buying / selling costs (the guard changes labels only)');
+}
+
+// ── §Z RF-P1: a valid explicit zero means zero (Dan's bounded implementation authorization; GPT D2 / D3) ──
+console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rate and points, through the real analyzer ─');
+{
+  const rows = () => Object.fromEntries((el('fl-list').innerHTML.match(/<li>[\s\S]*?<\/li>/g) || []).map(li => {
+    const t = li.replace(/<[^>]+>/g, '|').split('|').filter(Boolean); return [t[0], [t[1], t[2]]]; }));
+  const KEYZ = ['profit', 'roi', 'maxOffer', 'buyCost', 'sellCost', 'holdCost', 'cashIn', 'totalIn', 'stressedProfit', 'marginOfSafety', 'cls', 'verdict', 'loanFees', 'loanInt'];
+  const same = (r, e) => !!r && KEYZ.every(k => r[k] === e[k]);
+  const BASE = { ask: '185,000', arv: '340,000', rep: '60,000', loan: '150,000' };   // financed, so rate and points count
+  const clean = () => ['f-carry', 'f-cc1', 'f-cc2', 'f-rate', 'f-points', 'f-hold', 'f-target', 'f-loan'].forEach(id => { delete el(id).dataset.userEdited; delete el(id).dataset.reviewPrefill; delete el(id).dataset.rfCarried; });
+  // Z1 each zero-valid field alone, then all five together.
+  const FIELDS = { carry: 'Monthly hold cost', cc1: 'Buying costs', cc2: 'Selling costs', rate: 'Loan rate', points: 'Points' };
+  for (const k of Object.keys(FIELDS)) {
+    clean(); const f = { ...BASE, [k]: '0' }; const r = runFlip(f);
+    ok(same(r, engine(f)) && !same(r, engine(f, { old: true })) && r[k] === 0,
+       `Z1 ${k} = 0 alone: the analyzer computes with 0 (profit ${r && r.profit}, was ${engine(f, { old: true }).profit}) and the saved result records ${k} 0`);
+  }
+  clean(); const all = { ...BASE, carry: '0', cc1: '0', cc2: '0', rate: '0', points: '0' }; const rAll = runFlip(all);
+  ok(same(rAll, engine(all)) && rAll.buyCost === 0 && rAll.sellCost === 0 && rAll.holdCost === 0 && rAll.loanInt === 0 && rAll.loanFees === 0 && rAll.financed === true,
+     'Z2 all five at 0 together: no buying, selling, holding, interest or points cost — and the loan is still modeled (financing eligibility unchanged)');
+  // Z3 controls: blank, malformed and non-zero inputs behave exactly as before RF-P1.
+  const CONTROLS = { carry: ['', 'abc', '0a', '1,250', '$2,900'], cc1: ['', '1.5', '3'], cc2: ['', '4', '6.5'], rate: ['', '9', '12.5'], points: ['', '1', '2.5'] };
+  const bad = [];
+  for (const [k, vals] of Object.entries(CONTROLS)) for (const v of vals) {
+    clean(); const f = { ...BASE, [k]: v }; const r = runFlip(f);
+    if (!(same(r, engine(f)) && same(r, engine(f, { old: true })))) bad.push(k + '=' + JSON.stringify(v));
+  }
+  ok(bad.length === 0, 'Z3 blank, malformed and non-zero holding cost / buying % / selling % / rate / points give exactly the pre-RF-P1 result (' + bad.join(', ') + ')');
+  // Z4 hold and the Min Profit Target are unchanged: 0 still falls back to 5 months / $40,000.
+  clean(); const h0 = runFlip({ ...BASE, hold: '0' }); const h0e = engine({ ...BASE, hold: '0' });
+  clean(); const t0 = runFlip({ ...BASE, target: '0' });
+  ok(same(h0, h0e) && h0.hold === 5 && t0.target === 40000 && same(h0, engine({ ...BASE, hold: '0' }, { old: true })),
+     'Z4 a 0 hold period and a 0 Min Profit Target keep their fallbacks (5 months, $40,000) — not part of RF-P1');
+  // Z5 display and provenance: a zero reads as 0 and as the investor's entry, never "DealFit default".
+  clean(); el('f-carry').dataset.userEdited = '1'; runFlip(all); const rz = rows();
+  ok(rz['Monthly hold cost (excl. loan)'][0] === 'Your entry' && rz['Monthly hold cost (excl. loan)'][1] === '$0/mo'
+     && rz['Buying costs'][0] === 'Your entry' && rz['Buying costs'][1] === '0%' && rz['Selling costs'][1] === '0%'
+     && rz['Loan rate (interest-only)'][0] === 'Your entry' && rz['Loan rate (interest-only)'][1] === '0% (est.)' && rz['Points'][1] === '0% (est.)',
+     'Z5 the Quick look shows each zero as 0 ($0/mo, 0%, 0% (est.)) labelled "Your entry" — calculation, display and provenance agree');
+  clean(); runFlip(BASE); const rb = rows();
+  ok(rb['Monthly hold cost (excl. loan)'][0] === 'DealFit default' && rb['Monthly hold cost (excl. loan)'][1] === '$900/mo' && rb['Points'][0] === 'DealFit default',
+     'Z5b untouched defaults still read "DealFit default" with the default figures');
+  clean(); runFlip({ ...BASE, carry: '' }); const rblank = rows();
+  ok(rblank['Monthly hold cost (excl. loan)'][0] === 'DealFit default' && rblank['Monthly hold cost (excl. loan)'][1] === '$900/mo', 'Z5c a blank holding cost is still the $900 DealFit default, labelled so (a blank is not a zero)');
+  const zs = flip.flipSectionSummaries({ hold: '0', carry: '0', cc1: '0', cc2: '0', rate: '0', points: '0', loan: '100,000' });
+  ok(zs.costs === '5 mo hold · $0/mo · buy 0% · sell 0%' && zs.fin === '$100,000 loan · 0% · 0 pts (est.)',
+     'Z6 the collapsed-section summaries show the zeros the analyzer uses (hold 0 still summarises as its 5-month fallback)');
+  // Z7 Aaron's example, transferred from Rapid Fire with an entered $0 holding cost (userEdited + rfCarried).
+  clean(); el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1';
+  const aar = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' });
+  ok(Math.round(aar.profit) === 59938 && Math.round(engine({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { old: true }).profit) === 55438,
+     'Z7 Aaron\'s example with a transferred $0 holding cost and $25,000 repairs: the analyzer computes $59,938 (Rapid Fire\'s figure), not $55,438');
+  // Z8 main.js updateCarryTotal, executed from source: $0 shows as $0, blank stays hidden as before.
+  const mainSrc = src('docs/src/js/main.js').replace(/\r\n/g, '\n'), flipSrc = src('docs/src/js/flip.js').replace(/\r\n/g, '\n');
+  const a = mainSrc.indexOf('function updateCarryTotal() {'); let d = 0, b = a;
+  for (let i = mainSrc.indexOf('{', a); i < mainSrc.length; i++) { if (mainSrc[i] === '{') d++; else if (mainSrc[i] === '}' && --d === 0) { b = i + 1; break; } }
+  const uct = new Function('document', 'parseComma', 'isExplicitZero', mainSrc.slice(a, b) + '\nreturn updateCarryTotal;')(globalThis.document, FMT.parseComma, flip.isExplicitZero);
+  const carryTotal = (c, h) => { set('f-carry', c); set('f-hold', h); uct(); return el('carry-total-row').style.display === 'block' ? el('carry-total-text').innerHTML.replace(/<[^>]+>/g, '') : 'hidden'; };
+  ok(carryTotal('0', '5') === '$0 ($0/mo × 5 mo)' && carryTotal('', '5') === 'hidden' && carryTotal('900', '5') === '$4,500 ($900/mo × 5 mo)' && carryTotal('abc', '5') === 'hidden',
+     'Z8 the carrying-cost line shows "$0 ($0/mo × 5 mo)" for an explicit $0; blank and malformed stay hidden and $900 reads as before');
+  set('f-hold', '5'); set('f-carry', '900'); clean();
+  // Z9 the rule is pinned in the analyzer and only for the five fields.
+  ok(/const cc1    = zeroOr\('f-cc1', \+document\.getElementById\('f-cc1'\)\.value \|\| 2\) \/ 100;/.test(flipSrc)
+     && /const carry  = zeroOr\('f-carry', parseComma\(document\.getElementById\('f-carry'\)\.value\) \|\| 900\);/.test(flipSrc)
+     && /const hold   = \+document\.getElementById\('f-hold'\)\.value \|\| 5;/.test(flipSrc) && /const target = parseComma\(document\.getElementById\('f-target'\)\.value\) \|\| 40000;/.test(flipSrc),
+     'Z9 the explicit-zero rule wraps exactly the five fallbacks; hold and the target are untouched');
+  // Z10 RF-P1 H2, executed: the REAL "Use DealFit midpoint" writes its success signal only when it adopts.
+  clean(); delete el('f-target').dataset.dfAdopted; flip.resetFlip(); flip.adoptDealFitTarget();
+  const noGuide = !el('f-target').dataset.dfAdopted;
+  runFlip(BASE); const t0 = el('f-target').value; flip.adoptDealFitTarget();
+  ok(noGuide && el('f-target').dataset.dfAdopted === '1' && el('f-target').value !== t0,
+     'Z10 (H2) adoptDealFitTarget sets the success signal (dfAdopted) only when it adopts the midpoint; with no guidance it writes nothing and sets no signal');
+  delete el('f-target').dataset.dfAdopted; set('f-target', '40,000'); flip.resetFlip();
 }
 
 console.log(`\ndfp1: ${pass} passed, ${fail} failed`);

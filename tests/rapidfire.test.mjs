@@ -280,10 +280,11 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   const V = await import('../docs/src/js/rapidFireView.js');
   const log = { clear: 0, modal: [], pages: [] };
   let reviewing = null;
-  // A simplified STAND-IN for main.js clearNewDeal, not a copy of it: it returns only the controls modeled on
-  // this small page to their HTML defaults (main.js resets many more, and to its own values). One behavior is
-  // deliberately the same as main.js: it leaves the LTR / BRRRR property type alone (§4A F2), so Rapid Fire's
-  // own fresh-draft step must reset that. §M runs the REAL clearNewDeal over the full forms.
+  // A simplified STAND-IN for main.js clearNewDeal, not a copy of it: it returns the controls listed in CLEAR below to
+  // their HTML defaults — every control modeled on this small page except the LTR / BRRRR property type and f-loan
+  // (main.js resets many more, and to its own values; RF-P1 H4 corrected this sentence). The property type is left
+  // alone deliberately, as main.js does (§4A F2), so Rapid Fire's own fresh-draft step must reset it; f-loan is
+  // rewritten by every Flip transfer itself. §M runs the REAL clearNewDeal over the full forms.
   const CLEAR = { ltr: ['l-addr', 'l-city', 'l-state', 'l-units', 'l-price', 'l-rent', 'l-tax', 'l-ins', 'l-hoa', 'ltr-deal-name', 'ltr-notes'],
                   flip: ['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft', 'f-ask', 'f-arv', 'f-rep', 'flip-deal-name', 'flip-notes'],
                   brrr: ['b-addr', 'b-city', 'b-state', 'b-units', 'b-price', 'b-rehab', 'b-arv', 'b-rent', 'b-acqloan', 'b-tax', 'b-ins', 'brrr-deal-name', 'brrr-notes'] };
@@ -408,14 +409,18 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   class ME {
     constructor(id, o = {}) { Object.assign(this, { id, tagName: 'DIV', type: '', value: '', defaultValue: '', checked: false, defaultChecked: false, hidden: false,
       textContent: '', innerHTML: '', style: {}, dataset: {}, classList: { add() {}, remove() {}, contains() { return false; } }, _h: {}, _root: null, ...o }); }
-    addEventListener(t, f) { (this._h[t] || (this._h[t] = [])).push(f); }
-    dispatchEvent(e) { const ev = { type: e.type, isTrusted: !!e.isTrusted, target: this };
-      if (this._root) (this._root._h[ev.type] || []).forEach((f) => f(ev)); (this._h[ev.type] || []).forEach((f) => f(ev)); return true; }
+    // RF-P1 H2: a form root's non-capture listener runs in the BUBBLE phase, after the control's own handler, as in a
+    // browser (capture on the form → the control → bubble on the form). Capture listeners are unchanged.
+    addEventListener(t, f, cap) { const L = this._isRoot && !cap ? (this._hb || (this._hb = {})) : this._h; (L[t] || (L[t] = [])).push(f); }
+    dispatchEvent(e) { const ev = { type: e.type, isTrusted: !!e.isTrusted, target: e.target || this };
+      if (this._root) (this._root._h[ev.type] || []).forEach((f) => f(ev)); (this._h[ev.type] || []).forEach((f) => f(ev));
+      for (let p = this.parentNode; p && p !== this._root; p = p.parentNode) (p._h[ev.type] || []).forEach((f) => f(ev));   // e.g. a label inside the button
+      if (this._root && this._root._hb) (this._root._hb[ev.type] || []).forEach((f) => f(ev)); return true; }
     setAttribute() {} removeAttribute() {} querySelectorAll() { return []; } querySelector() { return null; }
   }
   const FORMS = { flip: 'page-flip', ltr: 'rental-view-ltr', brrr: 'rental-view-brrr' };
   for (const [type, fid] of Object.entries(FORMS)) {
-    const root = (els[fid] = new ME(fid)); const ctls = [];
+    const root = (els[fid] = new ME(fid, { _isRoot: true })); const ctls = [];
     root.querySelectorAll = () => ctls;
     const t = sect(fid);
     for (const m of t.matchAll(/<(input|textarea)\b([^>]*)>|<(select)\b([^>]*)>([\s\S]*?)<\/select>/g)) {
@@ -582,9 +587,12 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   const flipRoot = els['page-flip'];
   // The two actions, each wired as the app wires it: flip.js already registered the real adoptDealFitTarget on
   // #fg-adopt at import (it only writes after an analysis produced guidance, so the stand-in below performs its
-  // exact write: t.value = midpoint, no event); #use-est-btn runs the REAL repair.js useRepairEstimate.
+  // exact writes: t.value = midpoint, no event, and — RF-P1 H2 — its success signal dfAdopted); #use-est-btn runs
+  // the REAL repair.js useRepairEstimate (its success signal is the autoFilled mark it writes). `guide` = the
+  // guidance exists (adoptDealFitTarget returns without writing when it does not).
+  let guide = true;
   const ACTS = [
-    { id: 'fg-adopt', field: 'f-target', name: '“Use DealFit midpoint”', run: () => { els['f-target'].value = '52,500'; } },
+    { id: 'fg-adopt', field: 'f-target', name: '“Use DealFit midpoint”', run: () => { if (!guide) return; els['f-target'].value = '52,500'; els['f-target'].dataset.dfAdopted = '1'; } },
     { id: 'use-est-btn', field: 'f-rep', name: '“Use midpoint estimate”', run: useRepairEstimate, prep: () => { els['sqft'].value = '1400'; } },
   ];
   for (const a of ACTS) { const b = getEl(a.id); Object.assign(b, { tagName: 'BUTTON', type: 'button', _root: flipRoot }); b.addEventListener('click', a.run); }
@@ -639,6 +647,65 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
      && /root\.addEventListener\('click', \(e\) => markAction\(type, root, e\), true\);/.test(viewSrc) && /if \(!e \|\| !e\.isTrusted\) return;/.test(viewSrc)
      && /t\.value = _lastGuide\.mid\.toLocaleString\(\);/.test(rd('docs/src/js/flip.js')) && /repField\.value = mid\.toLocaleString\(\);/.test(rd('docs/src/js/repair.js')),
      'M27 the mechanism is pinned: one trusted delegated click listener per analyzer form marks exactly the audited fields; flip.js and repair.js still write them in code');
+
+  // ── RF-P1 H2 (Dan / GPT, 2026-12-02): a field is marked only when the intended action SUCCEEDS. ──
+  console.log('— §M (RF-P1 H2) only a successful investor action marks its field —');
+  const adoptBtn = getEl('fg-adopt'), estBtn = getEl('use-est-btn');
+  const tapAsk = (btn) => { tap(btn); modal = []; const st = V.rfOpenFullAnalyzer().status; if (st === 'confirm') V.rfCancelReplace(); return st; };
+  setup.flip();
+  for (const [label, block] of [['hidden', (b) => { b.hidden = true; }], ['display:none', (b) => { b.style = { display: 'none' }; }],
+                                ['disabled', (b) => { b.disabled = true; }], ['aria-disabled', (b) => { b.getAttribute = (n) => (n === 'aria-disabled' ? 'true' : null); }]]) {
+    startFresh(); els['f-target'].dataset.dfAdopted = '1';                     // a stale signal from an earlier adoption
+    block(adoptBtn); const st = tapAsk(adoptBtn);
+    ok(st === 'opened' && !els['f-target'].dataset.rfInvestor && els['f-target'].dataset.dfAdopted === '1',
+       'M28 a ' + label + ' “Use DealFit midpoint” marks nothing (the transfer stays frictionless) and leaves the field’s state as it was');
+    Object.assign(adoptBtn, { hidden: false, style: {}, disabled: false }); delete adoptBtn.getAttribute;
+  }
+  startFresh(); guide = false; const before29 = els['f-target'].value; els['f-target'].dataset.dfAdopted = '1';
+  let st29 = tapAsk(adoptBtn); guide = true;
+  ok(st29 === 'opened' && els['f-target'].value === before29 && !els['f-target'].dataset.rfInvestor && els['f-target'].dataset.dfAdopted === '1',
+     'M29 an unsuccessful “Use DealFit midpoint” (no guidance: the action returns without writing) marks nothing; the earlier signal is restored');
+  startFresh(); els['f-target'].value = '52,500'; delete els['f-target'].dataset.dfAdopted;   // the target already equals the midpoint
+  tap(adoptBtn);
+  ok(els['f-target'].value === '52,500' && els['f-target'].dataset.rfInvestor === '1' && V.rfOpenFullAnalyzer().status === 'confirm',
+     'M30 a successful adoption that equals the value already there (a selection matching a default) still counts as the investor’s and asks');
+  V.rfCancelReplace();
+  // H3: "Use midpoint estimate" exercised ALONE — square footage set and then cleared in code, so nothing but the action can ask.
+  startFresh(); els['sqft'].value = '1400'; tap(estBtn); els['sqft'].value = '';
+  modal = []; const st31 = V.rfOpenFullAnalyzer().status; if (st31 === 'confirm') V.rfCancelReplace();
+  ok(st31 === 'confirm' && els['f-rep'].dataset.rfInvestor === '1' && els['f-rep'].dataset.autoFilled === '1',
+     'M31 (H3) “Use midpoint estimate” on its own (no square footage left, no other edit) marks Repair Costs and the transfer asks');
+  startFresh(); els['f-rep'].value = '78,000'; els['f-rep'].dataset.autoFilled = '1';     // the estimator's own auto-fill, no action
+  modal = []; const st31b = V.rfOpenFullAnalyzer().status; if (st31b === 'confirm') V.rfCancelReplace();
+  ok(st31b === 'opened' && !els['f-rep'].dataset.rfInvestor, 'M31b (H3 control) the same repair figure auto-filled by the estimator alone does not ask');
+  startFresh(); estBtn.style = { display: 'none' }; els['f-rep'].dataset.autoFilled = '1';
+  tap(estBtn); estBtn.style = {};
+  const kept31c = !els['f-rep'].dataset.rfInvestor && els['f-rep'].dataset.autoFilled === '1';
+  modal = []; const st31c = V.rfOpenFullAnalyzer().status; if (st31c === 'confirm') V.rfCancelReplace();
+  ok(kept31c && st31c === 'opened', 'M31c a hidden “Use midpoint estimate” marks nothing and keeps the estimator’s mark; the transfer stays frictionless');
+  ok(/const RF_ACTION_SIGNAL = Object\.freeze\(\{ 'fg-adopt': 'dfAdopted', 'use-est-btn': 'autoFilled' \}\);/.test(viewSrc)
+     && /root\.addEventListener\('click', settleAction\);/.test(viewSrc) && /t\.dataset\.dfAdopted = '1';/.test(rd('docs/src/js/flip.js'))
+     && /repField\.dataset\.autoFilled = '1';/.test(rd('docs/src/js/repair.js')),
+     'M32 the H2 mechanism is pinned: each action’s own success signal, cleared before it runs and read after it (bubble), on every analyzer form');
+
+  // ── RF-P1 H5: carried figures plus a later automatic preset never ask. ──
+  setup.ltr(); startFresh(); els['l-vac'].value = '6';          // a market preset written in code after the transfer
+  modal = []; let st33 = V.rfOpenFullAnalyzer().status; if (st33 === 'confirm') V.rfCancelReplace();
+  ok(st33 === 'opened' && modal.length === 0 && els['l-price'].dataset.rfCarried === '1',
+     'M33 (H5) after a transfer (carried price / rent marked as Rapid Fire’s), an automatic preset changing another field does not make the next transfer ask');
+
+  // ── RF-P1 H6: the release path executed through the REAL main.js clearNewDeal (no regex pin). ──
+  { const hadW = 'window' in globalThis, oldW = globalThis.window;
+    const win = { scrollY: 0, n: 0, scrollTo() { this.n++; } }; globalThis.window = win;
+    const returns = () => { const n0 = win.n; V.openRapidFire('rental'); return win.n > n0; };   // the return restores Rapid Fire's scroll; an ordinary entry does not
+    setup.ltr(); startFresh(); setup.brrr(); startFresh();                    // both rental analyzers hold a Rapid Fire transfer
+    const r0 = returns(); clearNewDeal('ltr'); const r1 = returns(); clearNewDeal('brrr'); const r2 = returns();
+    ok(r0 && r1, 'M34 (H6) the REAL Clear & New Deal on Long-Term while BRRRR still holds a transfer: the Rentals card still returns to Rapid Fire');
+    ok(!r2, 'M34b (H6) once the REAL Clear & New Deal has released BRRRR too, the card is an ordinary entry again');
+    setup.ltr(); startFresh(); setup.brrr(); startFresh();
+    clearNewDeal('brrr'); const r3 = returns(); clearNewDeal('ltr'); const r4 = returns();
+    ok(r3 && !r4, 'M34c (H6) the other direction through the REAL Clear & New Deal: BRRRR released while Long-Term holds still returns; both released, ordinary entry');
+    if (hadW) globalThis.window = oldW; else delete globalThis.window; }
   delete globalThis.document; }
 
 console.log('— §N Rapid Fire on Rentals: the permanent card, its return and its ordinary entry (Aaron 2026-11-30; Dan 2026-11-30 / 2026-12-01) —');
@@ -749,6 +816,12 @@ console.log('— §N Rapid Fire on Rentals: the permanent card, its return and i
   ok(n16c === 'rental', 'N16c with nothing to step back to, that Back shows Rentals');
   V.rfUiSetStrategy('hold'); r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();   // the released BRRRR form still holds values: it asks, and the investor confirms
   ok(r.status === 'opened' && rentalsCard().restored !== null, 'N16d a new transfer makes the card the way back again');
+  // RF-P1 H6 (N15b): the reverse of N15 — Long-Term released while BRRRR still holds a transfer.
+  V.rfUiSetBrrrr(false); r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();   // Long-Term holds one too now
+  V.rfForgetCarry('ltr');
+  ok(r.status === 'opened' && rentalsCard().restored !== null && backTo() === 'flip', 'N15b (RF-P1 H6) while BRRRR still holds a Rapid Fire transfer, releasing Long-Term leaves the card returning');
+  V.rfForgetCarry('brrr');
+  ok(rentalsCard().restored === null, 'N15c with both released (Long-Term first), the card is an ordinary entry again');
   ok(/export function rfReturn\(\) \{\n  _openedFrom = 'return';\n  if \(_deps\.showPage\) _deps\.showPage\('rapid'\);\n  render\(\);/.test(viewSrc.replace(/\r\n/g, '\n'))
      && !/(clearDeal|openModal|rfSetField|rfSetStrategy)/.test(viewSrc.slice(viewSrc.indexOf('export function openRapidFire'), viewSrc.indexOf('export function rfUiSetStrategy'))),
      'N17 the mechanism is pinned: the cards, Back and the return only show pages and repaint (no clear, no sheet, no state change)');
@@ -851,8 +924,9 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
      && A(at(aaron(), MB), 'brrrr', 'carry').value === 600 && A(at(aaron(), MB), 'brrrr', 'vac').value === 5 && A(at(aaron(), CLT), 'brrrr', 'carry').value === 600 && !A(at(aaron(), MB), 'brrrr', 'carry').note && !A(at(aaron(), MB), 'brrrr', 'vac').note,
      'P8c every other assumption (all BRRRR rows: $600 / 5%) keeps its value and note with a market; only the two named rows follow it');
   // 9. The market source: main.js getMarket adds the two resolved values; identity, label and tax unchanged.
+  // Re-pinned 2026-12-02 (RF-P1): main.js's flip.js import may also name isExplicitZero (the carry total's $0 rule).
   ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, flipCarry: flipCarryForMarket\(id\), vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc)
-     && /refreshFlipSummaries, openFlipDetails, flipCarryForMarket \} from '\.\/flip\.js';/.test(mainSrc) && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
+     && /refreshFlipSummaries, openFlipDetails, flipCarryForMarket(?:, isExplicitZero)? \} from '\.\/flip\.js';/.test(mainSrc) && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
      'P9 main.js getMarket supplies flipCarry and vacPct from the analyzers\' helpers; id, label and taxRate as before');
   // 10. Overrides: an entered figure wins, survives market changes; untouched defaults follow the market; decimals kept.
   let s = R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200);
@@ -940,6 +1014,17 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   V.rfUiSetBrrrr(true); assume('vac', '%', '7'); assume('carry', '$', '800');
   r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();
   ok(r.status === 'opened' && !r.fields.includes('b-vac') && els['b-vac'].value === '5' && !els['b-vac'].dataset.userEdited, 'P13h BRRRR is unchanged: an entered BRRRR vacancy or holding cost is not carried');
+  // RF-P1 (D2 / F2): an entered $0 holding cost reaches f-carry as "0", the investor's own; the transfer note says what carries.
+  clearAll(); V.rfUiSetStrategy('flip'); V.rfUiSetBrrrr(false); assume('carry', '$', '0');
+  r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();
+  ok(r.status === 'opened' && els['f-carry'].value === '0' && els['f-carry'].dataset.userEdited === '1' && els['f-carry'].dataset.rfCarried === '1' && FL.isExplicitZero(els['f-carry'].value) && r.fields.includes('f-carry'),
+     'P13i (RF-P1 D2) an entered $0 holding cost reaches f-carry as "0" — a valid explicit zero, marked the investor\'s own — so the analyzer computes with $0 (dfp1 §Z)');
+  const fullNote = () => auto('rf-full-note').textContent;
+  ok(fullNote() === 'Carries your price, ARV, high repair estimate and the illustrative loan. Each transfer starts a new analysis there; saved deals are never changed. ' + R.RF_FULL_NOTE_END.flip,
+     'P13j (RF-P1 F2) the Flip transfer note ends: "' + R.RF_FULL_NOTE_END.flip + '"');
+  V.rfUiSetStrategy('hold'); const holdNote = fullNote(); V.rfUiSetBrrrr(true); const brrrNote = fullNote(); V.rfUiSetBrrrr(false);
+  ok(holdNote.endsWith(' Each transfer starts a new analysis there; saved deals are never changed. ' + R.RF_FULL_NOTE_END.ltr) && brrrNote.endsWith('saved deals are never changed. The full analyzer uses its own assumptions.'),
+     'P13k (RF-P1 F2) the Hold note ends with the vacancy sentence; the BRRRR note is unchanged');
   clearAll(); V.rfUiSetStrategy('flip'); V.rfUiSetBrrrr(false);
   for (const t of ['flip', 'ltr', 'brrr']) V.rfForgetCarry(t);
   if (hadDoc) globalThis.document = oldDoc; else delete globalThis.document;
@@ -947,6 +1032,86 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   ok(/const put = \(el, v, own, exact = false\) => \{\n    el\.value = v === '' \? '' : exact \? String\(v\) : Math\.round\(v\)\.toLocaleString\('en-US'\);/.test(viewSrc)
      && /for \(const \[id, a\] of Object\.entries\(rfAssumptionCarry\(_state\)\)\) \{ const el = \$\(id\); if \(el\) \{ put\(el, a\.value, true, a\.exact\); written\.push\(el\); \} \}/.test(viewSrc),
      'P14 the transfer writes a carried percent exactly and every other carried amount as before'); }
+
+console.log('— §Q RF-P1: explicit zero, the transfer note and row notes, stale confirmations (Dan / GPT D1–D7, 2026-12-02) —');
+{ const MK = await import('../docs/src/js/markets.js');
+  const FL = await import('../docs/src/js/flip.js');
+  const LT = await import('../docs/src/js/ltr.js');
+  const VF = await import('../docs/src/js/rapidFireView.js');
+  const MB = { id: 'myrtle-beach-sc', label: 'Myrtle Beach, SC', taxRate: MK.LTR_MARKETS['myrtle-beach-sc']?.taxRate, flipCarry: FL.flipCarryForMarket('myrtle-beach-sc'), vacPct: LT.ltrVacancyPct('myrtle-beach-sc') };
+  const aaron = () => { let s = R.rfInitialState(); for (const [k, v] of Object.entries({ price: 350000, repLow: 15000, repHigh: 25000, arv: 485000, rent: 3000 })) s = R.rfSetField(s, k, v); return s; };
+  const at = (s, m) => R.rfSetMarket(s, m), hold = (s) => R.rfSetStrategy(s, 'hold');
+  const A = (s, path, key) => R.rfAssumptions(s, path).find((x) => x.key === key);
+  // Q1 the explicit-zero rule: a numeric-literal zero only; a parser's fallback 0 is never one.
+  const Z = ['0', '0.0', '00', '$0', ' 0 ', '0.00', '.0', '-0', '+0', '0,000'];
+  const NZ = ['', ' ', 'abc', '0a', 'a0', '1', '0.5', '10', '$900', '1e0', '0x0', '.', '-', 'O', null, undefined];
+  ok(Z.every((v) => FL.isExplicitZero(v)) && !NZ.some((v) => FL.isExplicitZero(v)) && JSON.stringify(FL.FLIP_ZERO_OK) === '["f-carry","f-cc1","f-cc2","f-rate","f-points"]' && Object.isFrozen(FL.FLIP_ZERO_OK),
+     'Q1 a valid explicit zero is a numeric-literal 0 ($, commas and spaces allowed); blank, malformed and non-zero text are not; exactly the five zero-valid Flip fields (not hold, not the target)');
+  // Q2 Aaron's example: an entered $0 holding cost in Rapid Fire.
+  const s0 = R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 0);
+  ok(VF.rfFormatValue('profit', R.rapidFireModel(s0).results.find((x) => x.key === 'profit').value) === '$59,938 – $69,938'
+     && JSON.stringify(R.rfAssumptionCarry(s0)) === '{"f-carry":{"value":0,"exact":false}}',
+     'Q2 Rapid Fire, $0 entered (Myrtle Beach): profit $59,938 – $69,938, and the $0 is carried to f-carry (the analyzer then computes $59,938 at $25,000 repairs — dfp1 Z7)');
+  // Q3 H8 — an entered value says it is the investor's and names the estimate it replaced; defaults read as before.
+  ok(A(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200), 'flip', 'carry').note === 'Your entry · Market estimate: Myrtle Beach, SC was $2,150'
+     && A(R.rfSetOverride(hold(at(aaron(), MB)), 'hold', 'vac', 5.5), 'hold', 'vac').note === 'Your entry · Market estimate: Myrtle Beach, SC was 6%'
+     && A(s0, 'flip', 'carry').note === 'Your entry · Market estimate: Myrtle Beach, SC was $2,150'
+     && A(R.rfSetOverride(aaron(), 'flip', 'carry', 0), 'flip', 'carry').note === 'Your entry · DealFit default was $900'
+     && A(R.rfSetOverride(hold(aaron()), 'hold', 'vac', 5), 'hold', 'vac').note === 'Your entry · DealFit default was 5%',
+     'Q3 (H8) an entered holding cost / vacancy reads "Your entry · Market estimate: <market> was <figure>" or "Your entry · DealFit default was <figure>" (also when it equals the default)');
+  ok(A(at(aaron(), MB), 'flip', 'carry').note === 'Market estimate: Myrtle Beach, SC · same starting figure as the full analyzer'
+     && A(aaron(), 'flip', 'carry').note === 'DealFit default — select your market for a localized estimate'
+     && A(R.rfSetOverride(at(aaron(), MB), 'flip', 'holdMonths', 6), 'flip', 'holdMonths').note === A(at(aaron(), MB), 'flip', 'holdMonths').note,
+     'Q3b (H8) untouched rows keep the RF-P2 labels; other rows are unchanged');
+  ok(R.RF_FULL_NOTE_END.flip === 'A holding cost you enter here carries over; otherwise the full analyzer starts from the same holding cost shown here. Its other assumptions are its own.'
+     && R.RF_FULL_NOTE_END.ltr === 'A vacancy you enter here carries over; otherwise the full analyzer starts from the same vacancy shown here. Its other assumptions are its own.'
+     && R.RF_FULL_NOTE_END.brrr === 'The full analyzer uses its own assumptions.' && Object.isFrozen(R.RF_FULL_NOTE_END)
+     && !/qualif|approv|guarantee|lender/i.test(Object.values(R.RF_FULL_NOTE_END).join(' ')),
+     'Q4 (F2) the approved sentences, word for word; BRRRR unchanged; no approval / qualification wording');
+  // Q5 H1 — every dismissal drops the pending transfer; a stale confirmation never transfers.
+  const cbs = []; const hadMO = 'MutationObserver' in globalThis, oldMO = globalThis.MutationObserver;
+  globalThis.MutationObserver = class { constructor(cb) { this.cb = cb; cbs.push(this); } observe(t) { this.t = t; } };
+  const cls = new Set();
+  const sheet = { id: 'modal-rf-replace', dataset: {}, classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) } };
+  const fire = () => cbs.forEach((o) => { if (o.t === sheet) o.cb([]); });     // the observer's callback (a microtask in a browser)
+  class FE { constructor(id) { Object.assign(this, { id, tagName: 'INPUT', type: 'text', value: '', defaultValue: '', dataset: {}, _h: {}, hidden: false, textContent: '' }); }
+    addEventListener(t, f) { (this._h[t] || (this._h[t] = [])).push(f); } dispatchEvent(e) { (this._h[e.type] || []).forEach((f) => f(e)); return true; } setAttribute() {} removeAttribute() {} }
+  const els = { 'modal-rf-replace': sheet }; const form = ['l-addr', 'l-price', 'l-rent', 'l-tax', 'l-ins'].map((id) => (els[id] = new FE(id)));
+  els['rental-view-ltr'] = { querySelectorAll: () => form };
+  for (const id of ['rf-price', 'rf-rep-low', 'rf-rep-high', 'rf-arv', 'rf-rent', 'rf-carried-ltr', 'rf-replace-text']) els[id] = new FE(id);
+  const hadDoc = 'document' in globalThis, oldDoc = globalThis.document;
+  globalThis.document = { getElementById: (id) => els[id] || null, activeElement: null };
+  let clears = 0;
+  VF.initRapidFire({ showPage: () => {}, switchRentalView: () => {}, refreshMask: () => {}, reviewing: () => null, getMarket: () => null,
+    clearDeal: (t) => { clears++; VF.rfForgetCarry(t); for (const e of form) { e.value = ''; e.dataset = {}; } },
+    openModal: (id) => { if (id === 'modal-rf-replace') sheet.classList.add('active'); },
+    closeModal: (id) => { if (id === 'modal-rf-replace') sheet.classList.remove('active'); } });   // main.js closeModal removes "active"
+  for (const t of ['flip', 'ltr', 'brrr']) VF.rfForgetCarry(t);
+  VF.rfUiSetStrategy('hold'); VF.rfUiSetBrrrr(false);
+  for (const [id, v] of [['rf-price', '350,000'], ['rf-rep-low', '15,000'], ['rf-rep-high', '25,000'], ['rf-arv', '485,000'], ['rf-rent', '3,000']]) { els[id].value = v; els[id].dispatchEvent(new Event('input')); }
+  const edit = () => { els['l-tax'].value = '4,000'; els['l-tax'].dataset.rfInvestor = '1'; };
+  const dismissals = [['Escape / Back / backdrop (class removed, observer ran)', () => { sheet.classList.remove('active'); fire(); }],
+                      ['a dismissal whose observer has not run yet', () => { sheet.classList.remove('active'); }]];
+  for (const [how, dismiss] of dismissals) {
+    VF.rfOpenFullAnalyzer({ confirmed: true }); edit();
+    const n = clears; const open = VF.rfOpenFullAnalyzer();
+    dismiss();
+    const stale = VF.rfConfirmReplace();
+    ok(open.status === 'confirm' && stale.status === 'none' && clears === n && els['l-tax'].value === '4,000',
+       'Q5 (H1) ' + how + ': a later "Start new analysis" is stale — it transfers nothing and the investor\'s edit stays');
+  }
+  VF.rfOpenFullAnalyzer({ confirmed: true }); edit(); let n5 = clears; VF.rfOpenFullAnalyzer(); VF.rfCancelReplace();
+  ok(VF.rfConfirmReplace().status === 'none' && clears === n5, 'Q5c (H1) after "Keep what\'s there" a stale confirmation transfers nothing');
+  n5 = clears; const again = VF.rfOpenFullAnalyzer(); const conf = VF.rfConfirmReplace();
+  ok(again.status === 'confirm' && conf.status === 'opened' && clears === n5 + 1 && !cls.has('active'), 'Q5d (H1) a confirmation made while the sheet is open still starts the new analysis (one transfer) and closes the sheet');
+  ok(VF.rfConfirmReplace().status === 'none' && clears === n5 + 1, 'Q5e (H1) a second, repeated confirmation is stale: no second transfer');
+  ok(/const armed = _pendingTransfer && !\(_sheet && !_sheet\.classList\.contains\('active'\)\);\n  _pendingTransfer = false;\n  if \(_deps\.closeModal\) _deps\.closeModal\('modal-rf-replace'\);/.test(viewSrc.replace(/\r\n/g, '\n'))
+     && /new MutationObserver\(\(\) => \{ if \(!s\.classList\.contains\('active'\)\) _pendingTransfer = false; \}\)\.observe\(s, \{ attributes: true, attributeFilter: \['class'\] \}\);/.test(viewSrc)
+     && /watchSheet\(\);   \/\/ RF-P1 H1/.test(viewSrc) && /if \(e\.target === m && !m\.dataset\.required\) closeModal\(m\.id\);/.test(rd('docs/src/js/main.js')),
+     'Q6 (H1) the mechanism is pinned: the pending flag is taken before the sheet closes, a confirmation counts only while the sheet is open, and every dismissal (all through main.js closeModal) clears it');
+  for (const t of ['flip', 'ltr', 'brrr']) VF.rfForgetCarry(t);
+  if (hadDoc) globalThis.document = oldDoc; else delete globalThis.document;
+  if (hadMO) globalThis.MutationObserver = oldMO; else delete globalThis.MutationObserver; }
 
 console.log(`\nrapidfire: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

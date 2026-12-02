@@ -119,7 +119,8 @@ ok("D3: saved-deal entry accepts flip OR ltr and routes by the DEAL's type",
 ok("D4: LTR content comes from ltrGuidance (canonical), flip from computeNegotiationScenario (unchanged)",
    /const g = ltrGuidance\(data\)/.test(renderer) && /const sc = computeNegotiationScenario\(data\)/.test(renderer));
 // Re-pinned 2026-12-01 (RF-P2, Dan): main.js's ltr.js import also names ltrVacancyPct (Rapid Fire's vacancy default).
-ok("D5: main.js imports ltrGuidance and getLastLtrResult", /ltrGuidance \}/.test(mainJs.slice(0, 2500)) && /getLastLtrResult(?:, clearLastLtrResult)?(?:, ltrVacancyPct)? \}\s+from '\.\/ltr\.js'/.test(mainJs));
+// Re-pinned 2026-12-02 (RF-P1, Dan): main.js's flip.js import also names isExplicitZero, moving the ltr.js import past 2,500 characters.
+ok("D5: main.js imports ltrGuidance and getLastLtrResult", /ltrGuidance \}/.test(mainJs.slice(0, 2600)) && /getLastLtrResult(?:, clearLastLtrResult)?(?:, ltrVacancyPct)? \}\s+from '\.\/ltr\.js'/.test(mainJs));
 ok("D6: the renderer still writes ONLY the read-only modal body (single innerHTML, no persistence)",
    (renderer.match(/innerHTML/g) || []).length === 1 && /getElementById\('maxoffer-body'\)/.test(renderer)
    && !/saveDeal|save_pipeline|requestDelete|dealEdit|localStorage|supabase\./.test(renderer));

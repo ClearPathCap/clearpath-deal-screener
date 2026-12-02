@@ -39,6 +39,12 @@ function flipCarry(m) {
 // regional fallback included, and this formula), exported once so Rapid Fire shows the same figure. It is
 // never a second copy of the formula; setFlipPreset is unchanged.
 export function flipCarryForMarket(slug) { return flipCarry(getFlipMarket(slug)); }
+// RF-P1 (Dan / GPT D2–D3, 2026-12-02): a valid explicit zero means zero for the five zero-valid inputs (holding cost,
+// buying %, selling %, loan rate, points). Blank, malformed and non-zero text keep the `||` fallbacks exactly as before,
+// and hold and the Min Profit Target are unchanged. A parser's fallback 0 ("", "abc", "0a") is never an explicit zero.
+export const FLIP_ZERO_OK = Object.freeze(['f-carry', 'f-cc1', 'f-cc2', 'f-rate', 'f-points']);
+export function isExplicitZero(v) { return /^[+-]?(?:0+(?:\.0*)?|\.0+)$/.test(String(v ?? '').replace(/[\s$,]/g, '')); }
+const zeroOr = (id, v) => (isExplicitZero(document.getElementById(id)?.value) ? 0 : v);
 
 let lastFlipResult = null;
 // DF-P1 quick read provenance. `_presetText` is the exact text the last market
@@ -90,9 +96,9 @@ export function analyzeFlip() {
   const arv    = parseComma(document.getElementById('f-arv').value);
   const rep    = parseComma(document.getElementById('f-rep').value);
   const hold   = +document.getElementById('f-hold').value || 5;
-  const cc1    = (+document.getElementById('f-cc1').value || 2) / 100;
-  const cc2    = (+document.getElementById('f-cc2').value || 5) / 100;
-  const carry  = parseComma(document.getElementById('f-carry').value) || 900;
+  const cc1    = zeroOr('f-cc1', +document.getElementById('f-cc1').value || 2) / 100;
+  const cc2    = zeroOr('f-cc2', +document.getElementById('f-cc2').value || 5) / 100;
+  const carry  = zeroOr('f-carry', parseComma(document.getElementById('f-carry').value) || 900);
   const target = parseComma(document.getElementById('f-target').value) || 40000;
   const sqft   = +document.getElementById('sqft').value || 0;
   const self   = document.getElementById('self-reno').checked;
@@ -109,8 +115,8 @@ export function analyzeFlip() {
   // mislabeled price-to-ARV as LTV). Enter a loan and we model true LTV/LTC,
   // interest-only carry + points, and leveraged cash-on-cash ROI.
   const loanRaw = (document.getElementById('f-loan')?.value || '').trim();
-  const rate    = (+document.getElementById('f-rate')?.value   || 10) / 100;
-  const points  = (+document.getElementById('f-points')?.value ||  3) / 100;
+  const rate    = zeroOr('f-rate', +document.getElementById('f-rate')?.value   || 10) / 100;
+  const points  = zeroOr('f-points', +document.getElementById('f-points')?.value ||  3) / 100;
   const loan     = loanRaw === '' ? 0 : (parseComma(loanRaw) || 0);
   const financed = loan > 0;
 
@@ -280,7 +286,7 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
   const pctTxt = (v) => (Math.round(v * 100) / 100) + '%';
   const sourceOf = (id, { marketDriven = false } = {}) => {
     const r = String(raw[id] ?? '').trim();
-    if (r === '' || !(parseComma(r) > 0)) return 'default';       // the analyzer's `||` fallback stood in
+    if (!(FLIP_ZERO_OK.includes(id) && isExplicitZero(r)) && (r === '' || !(parseComma(r) > 0))) return 'default';       // the analyzer's `||` fallback stood in (RF-P1: never for a valid explicit zero)
     if (id === 'f-target' && adoptedTarget != null && r === String(adoptedTarget)) return 'adopted';
     if (prefilled[id]) return 'saved';                              // review prefill: never claimed as typed
     if (userEdited[id]) return 'entry';
@@ -353,7 +359,7 @@ function escapeText(s) {
 // Mirrors the analyzer's own fallbacks so a collapsed line never shows a value
 // the analysis would not use.
 export function flipSectionSummaries(v) {
-  const num = (s, d) => { const n = parseComma(String(s ?? '')); return n > 0 ? n : d; };
+  const num = (s, d, k) => { if (FLIP_ZERO_OK.includes('f-' + k) && isExplicitZero(s)) return 0; const n = parseComma(String(s ?? '')); return n > 0 ? n : d; };   // RF-P1: a valid explicit zero shows as 0
   // Independent review L1: a half-typed number field (`validity.badInput`, e.g.
   // "5e") reads as '' in the DOM; the summary must say it needs a number, never
   // show the fallback Analyze would refuse to use.
@@ -366,7 +372,7 @@ export function flipSectionSummaries(v) {
   const loan = loanBad || String(v.loan ?? '').trim() === '' ? 0 : (parseComma(v.loan) || 0);
   const street = String(v.addr || '').split(',')[0].trim();
   const st = String(v.state || '').trim().toUpperCase();
-  const part = (key, d, txt, badTxt) => bad[key] ? badTxt : txt(num(v[key], d));
+  const part = (key, d, txt, badTxt) => bad[key] ? badTxt : txt(num(v[key], d, key));
   return {
     repair: (v.self ? 'Self-renovating labor' : 'Hired labor')
       + (bad.sqft ? ' · square footage needs a number'
@@ -377,7 +383,7 @@ export function flipSectionSummaries(v) {
         + part('points', 3, n => n + ' pts', 'points need a number') + ' (est.)'
       : 'All-cash view — no loan cost modeled',
     costs: part('hold', 5, n => n + ' mo hold', 'hold needs a number') + ' · '
-      + (carryBad ? 'monthly cost needs a valid amount' : fmt(num(v.carry, 900)) + '/mo')
+      + (carryBad ? 'monthly cost needs a valid amount' : fmt(num(v.carry, 900, 'carry')) + '/mo')
       + ' · ' + part('cc1', 2, n => 'buy ' + n + '%', 'buy % needs a number')
       + ' · ' + part('cc2', 5, n => 'sell ' + n + '%', 'sell % needs a number'),
     prop: street ? street + (st ? ', ' + st : '') : 'Address not entered',
@@ -480,6 +486,7 @@ export function adoptDealFitTarget() {
   if (!t) return;
   t.value = _lastGuide.mid.toLocaleString();
   _adoptedTarget = t.value;          // DF-P1: the quick read names this the user's adopted DealFit suggestion
+  t.dataset.dfAdopted = '1';         // RF-P1 H2: the adoption succeeded (Rapid Fire's action protection marks only on this)
   analyzeFlip();
 }
 

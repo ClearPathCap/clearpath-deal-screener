@@ -1,7 +1,7 @@
 // ─── App entry — page nav, toast, modal, init ─────────────────────────────────
 
 import { analyzeFlip, setFlipPreset, resetFlip, getLastFlipResult, clearLastFlipResult,
-         refreshFlipSummaries, openFlipDetails, flipCarryForMarket } from './flip.js';
+         refreshFlipSummaries, openFlipDetails, flipCarryForMarket, isExplicitZero } from './flip.js';
 import { analyzeRental, setRentalPreset, resetRental, clearLastRentalResult, getLastRentalResult } from './rental.js';
 import { analyzeLtr, setLtrPreset, resetLtr, getLastLtrResult, clearLastLtrResult, ltrVacancyPct } from './ltr.js';
 import { analyzeBrrr, setBrrrPreset, resetBrrr, clearLastBrrrResult, getLastBrrrResult } from './brrr.js';
@@ -116,7 +116,7 @@ function updateCarryTotal() {
   const row   = document.getElementById('carry-total-row');
   const txt   = document.getElementById('carry-total-text');
   const lbl   = document.getElementById('hold-cost-label');
-  if (carry && hold) {
+  if ((carry || isExplicitZero(document.getElementById('f-carry').value)) && hold) {   // RF-P1 (D2): an explicit $0 shows as $0
     const total = carry * hold;
     // Cost-first, in white (so it doesn't get lost in the gray); the math dimmed in parens.
     txt.innerHTML = '<span style="color:#fff;font-weight:600">$' + total.toLocaleString() + '</span> ($' + carry.toLocaleString() + '/mo × ' + hold + ' mo)';

@@ -924,9 +924,10 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
      && A(at(aaron(), MB), 'brrrr', 'carry').value === 600 && A(at(aaron(), MB), 'brrrr', 'vac').value === 5 && A(at(aaron(), CLT), 'brrrr', 'carry').value === 600 && !A(at(aaron(), MB), 'brrrr', 'carry').note && !A(at(aaron(), MB), 'brrrr', 'vac').note,
      'P8c every other assumption (all BRRRR rows: $600 / 5%) keeps its value and note with a market; only the two named rows follow it');
   // 9. The market source: main.js getMarket adds the two resolved values; identity, label and tax unchanged.
-  // Re-pinned 2026-12-02 (RF-P1): main.js's flip.js import may also name isExplicitZero (the carry total's $0 rule).
+  // Re-pinned 2026-12-02 (RF-P1): main.js's flip.js import may also name isExplicitZero (the carry total's $0 rule) — or, after the
+  // RF-P1 legacy-zero correction, FLIP_ZERO_OK, flipZeroEntered and markFlipLegacyZeros in its place.
   ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, flipCarry: flipCarryForMarket\(id\), vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc)
-     && /refreshFlipSummaries, openFlipDetails, flipCarryForMarket(?:, isExplicitZero)? \} from '\.\/flip\.js';/.test(mainSrc) && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
+     && /refreshFlipSummaries, openFlipDetails, flipCarryForMarket(?:, isExplicitZero|, FLIP_ZERO_OK, flipZeroEntered, markFlipLegacyZeros)? \} from '\.\/flip\.js';/.test(mainSrc) && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
      'P9 main.js getMarket supplies flipCarry and vacPct from the analyzers\' helpers; id, label and taxRate as before');
   // 10. Overrides: an entered figure wins, survives market changes; untouched defaults follow the market; decimals kept.
   let s = R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200);

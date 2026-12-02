@@ -44,7 +44,23 @@ export function flipCarryForMarket(slug) { return flipCarry(getFlipMarket(slug))
 // and hold and the Min Profit Target are unchanged. A parser's fallback 0 ("", "abc", "0a") is never an explicit zero.
 export const FLIP_ZERO_OK = Object.freeze(['f-carry', 'f-cc1', 'f-cc2', 'f-rate', 'f-points']);
 export function isExplicitZero(v) { return /^[+-]?(?:0+(?:\.0*)?|\.0+)$/.test(String(v ?? '').replace(/[\s$,]/g, '')); }
-const zeroOr = (id, v) => (isExplicitZero(document.getElementById(id)?.value) ? 0 : v);
+// RF-P1 legacy-zero correction (Quinn / GPT, 2026-12-02): a zero a saved deal stores WITHOUT entry provenance (a blank
+// buying / selling % was saved as 0) keeps 6dc029e's fallback. A review prefill of such a zero marks the field
+// `legacyZero`; only a real keystroke in that field (main.js) or a fresh form (Clear & New Deal) removes the mark. A zero
+// the investor entered is saved in the record's optional `zeroEntered` list (stored keys), so it survives save / reload.
+export const FLIP_ZERO_KEY = Object.freeze({ 'f-carry': 'carry', 'f-cc1': 'cc1', 'f-cc2': 'cc2', 'f-rate': 'rate', 'f-points': 'points' });
+export function flipZeroEntered(id) { const el = document.getElementById(id); return !!el && isExplicitZero(el.value) && !(el.dataset && el.dataset.legacyZero); }
+export function markFlipLegacyZeros(data) {
+  const entered = data && Array.isArray(data.zeroEntered) ? data.zeroEntered : [];
+  for (const id of FLIP_ZERO_OK) {
+    const el = document.getElementById(id);
+    if (!el || !el.dataset) continue;
+    const key = FLIP_ZERO_KEY[id];
+    if (data && data[key] != null && isExplicitZero(el.value) && !entered.includes(key)) el.dataset.legacyZero = '1';
+    else delete el.dataset.legacyZero;
+  }
+}
+const zeroOr = (id, v) => (flipZeroEntered(id) ? 0 : v);
 
 let lastFlipResult = null;
 // DF-P1 quick read provenance. `_presetText` is the exact text the last market
@@ -224,6 +240,7 @@ export function analyzeFlip() {
   const repOwnedByEstimator = !!(repFieldEl && repFieldEl.dataset.autoFilled === '1'
                                  && !repFieldEl.dataset.userEdited);
 
+  const zeroEntered = FLIP_ZERO_OK.filter(flipZeroEntered).map(id => FLIP_ZERO_KEY[id]);   // RF-P1 legacy-zero correction: the zeros the investor entered
   lastFlipResult = {
     type: 'flip', addr, ask, arv, rep, hold,
     ptype, units,                 // A4: null when the user left them unknown (never SFR / 1)
@@ -232,6 +249,7 @@ export function analyzeFlip() {
     cc1: +document.getElementById('f-cc1').value,
     cc2: +document.getElementById('f-cc2').value,
     carry, target, sqft, self,
+    ...(zeroEntered.length ? { zeroEntered } : {}),   // optional field-level provenance; absent when no zero was entered
     repSource: repOwnedByEstimator ? 'estimator' : 'manual',
     repEstimate: repairEstimateSnapshot(sqft),
     loan, rate, points, financed, finCost, loanInt, loanFees, cashIn, ltc,
@@ -255,6 +273,7 @@ export function analyzeFlip() {
     // A saved-deal review prefill marks fields userEdited (to protect them from
     // presets) AND reviewPrefill; a real keystroke clears reviewPrefill.
     prefilled: Object.fromEntries(FL_IDS.concat(['f-loan', 'self-reno']).map(id => [id, flag(id, 'reviewPrefill')])),
+    legacyZero: Object.fromEntries(FL_IDS.map(id => [id, flag(id, 'legacyZero')])),   // RF-P1: a saved zero without entry provenance
     // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.
     assumedLoan: flag('f-loan', 'rfDefault'),
     presetText: _presetText,
@@ -282,11 +301,11 @@ const FL_SRC = { entry: 'Your entry', adopted: 'DealFit suggestion you adopted',
 // Not counted as assumptions: the user's own entry or adopted choice, and a
 // saved deal's value (its origin is unknown — the lead asks the user to confirm it).
 const FL_NOT_ASSUMED = new Set(['entry', 'adopted', 'saved']);
-export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype }) {
+export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, legacyZero = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype }) {
   const pctTxt = (v) => (Math.round(v * 100) / 100) + '%';
   const sourceOf = (id, { marketDriven = false } = {}) => {
     const r = String(raw[id] ?? '').trim();
-    if (!(FLIP_ZERO_OK.includes(id) && isExplicitZero(r)) && (r === '' || !(parseComma(r) > 0))) return 'default';       // the analyzer's `||` fallback stood in (RF-P1: never for a valid explicit zero)
+    if (!(FLIP_ZERO_OK.includes(id) && isExplicitZero(r) && !legacyZero[id]) && (r === '' || !(parseComma(r) > 0))) return 'default';       // the analyzer's `||` fallback stood in (RF-P1: never for an entered zero; a legacy saved zero keeps the fallback)
     if (id === 'f-target' && adoptedTarget != null && r === String(adoptedTarget)) return 'adopted';
     if (prefilled[id]) return 'saved';                              // review prefill: never claimed as typed
     if (userEdited[id]) return 'entry';
@@ -359,7 +378,7 @@ function escapeText(s) {
 // Mirrors the analyzer's own fallbacks so a collapsed line never shows a value
 // the analysis would not use.
 export function flipSectionSummaries(v) {
-  const num = (s, d, k) => { if (FLIP_ZERO_OK.includes('f-' + k) && isExplicitZero(s)) return 0; const n = parseComma(String(s ?? '')); return n > 0 ? n : d; };   // RF-P1: a valid explicit zero shows as 0
+  const num = (s, d, k) => { if (FLIP_ZERO_OK.includes('f-' + k) && !(v.legacyZero && v.legacyZero[k]) && isExplicitZero(s)) return 0; const n = parseComma(String(s ?? '')); return n > 0 ? n : d; };   // RF-P1: an entered zero shows as 0; a legacy saved zero shows the fallback the analyzer uses
   // Independent review L1: a half-typed number field (`validity.badInput`, e.g.
   // "5e") reads as '' in the DOM; the summary must say it needs a number, never
   // show the fallback Analyze would refuse to use.
@@ -399,6 +418,7 @@ export function refreshFlipSummaries() {
     self: !!document.getElementById('self-reno')?.checked, sqft: val('sqft'),
     loan: val('f-loan'), rate: val('f-rate'), points: val('f-points'),
     hold: val('f-hold'), carry: val('f-carry'), cc1: val('f-cc1'), cc2: val('f-cc2'),
+    legacyZero: Object.fromEntries(FLIP_ZERO_OK.map(id => [FLIP_ZERO_KEY[id], !!document.getElementById(id)?.dataset?.legacyZero])),   // RF-P1 legacy-zero correction
     addr: val('f-addr'), state: val('f-state'),
     tier: (document.querySelector && document.querySelector('#page-flip .repair-tiers .tier.active .tier-name')?.textContent) || '',
   });

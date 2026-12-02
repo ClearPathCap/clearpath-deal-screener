@@ -1,7 +1,7 @@
 // ─── App entry — page nav, toast, modal, init ─────────────────────────────────
 
 import { analyzeFlip, setFlipPreset, resetFlip, getLastFlipResult, clearLastFlipResult,
-         refreshFlipSummaries, openFlipDetails, flipCarryForMarket, isExplicitZero } from './flip.js';
+         refreshFlipSummaries, openFlipDetails, flipCarryForMarket, FLIP_ZERO_OK, flipZeroEntered, markFlipLegacyZeros } from './flip.js';
 import { analyzeRental, setRentalPreset, resetRental, clearLastRentalResult, getLastRentalResult } from './rental.js';
 import { analyzeLtr, setLtrPreset, resetLtr, getLastLtrResult, clearLastLtrResult, ltrVacancyPct } from './ltr.js';
 import { analyzeBrrr, setBrrrPreset, resetBrrr, clearLastBrrrResult, getLastBrrrResult } from './brrr.js';
@@ -116,7 +116,7 @@ function updateCarryTotal() {
   const row   = document.getElementById('carry-total-row');
   const txt   = document.getElementById('carry-total-text');
   const lbl   = document.getElementById('hold-cost-label');
-  if ((carry || isExplicitZero(document.getElementById('f-carry').value)) && hold) {   // RF-P1 (D2): an explicit $0 shows as $0
+  if ((carry || flipZeroEntered('f-carry')) && hold) {   // RF-P1 (D2): an entered $0 shows as $0 (a legacy saved $0 keeps 6dc029e's display)
     const total = carry * hold;
     // Cost-first, in white (so it doesn't get lost in the gray); the math dimmed in parens.
     txt.innerHTML = '<span style="color:#fff;font-weight:600">$' + total.toLocaleString() + '</span> ($' + carry.toLocaleString() + '/mo × ' + hold + ' mo)';
@@ -433,6 +433,7 @@ function reviewDeal(id) {
     if (reviewSetField(fid, data[key], kind, statusKey ? data[statusKey] : undefined)) filled.push(fid);
     else reviewResetField(fid, kind);
   }
+  if (type === 'flip') markFlipLegacyZeros(data);   // RF-P1 legacy-zero correction: a stored zero without entry provenance keeps 6dc029e's fallback
   analyzerOwner[type] = isSignedIn() ? (getUserId() || '') : '';   // B: this form now holds this account's saved deal
   reviewPrefilledIds[type] = filled;
   // A6: the rows wiped above were describedby targets — release the marks AFTER
@@ -643,6 +644,7 @@ function resetAnalyzerProtection(type) {
     delete el.dataset.autoFilled;
     delete el.dataset.explicitBlank;   // A1: a cleared City / State from a reviewed record is released with the rest
     delete el.dataset.reviewPrefill;
+    delete el.dataset.legacyZero;      // RF-P1 legacy-zero correction: a fresh form carries no saved deal's provenance
     if (el.type === 'checkbox' || el.tagName === 'SELECT' || el.options) continue;   // per-type clear owns these
     if (/addr$/.test(id)) continue;                                                  // per-type clear blanks the address
     el.value = el.defaultValue != null ? String(el.defaultValue) : '';
@@ -2713,6 +2715,9 @@ initCurrencyInputs();
   if (el.value !== '' && el.value !== (el.defaultValue == null ? '' : String(el.defaultValue))) el.dataset.userEdited = '1';
   el.addEventListener('input', (e) => { el.dataset.userEdited = '1'; if (!e || e.isTrusted) delete el.dataset.reviewPrefill; });   // a real keystroke during a review makes the value the user's own (pass-4 corrective)
 });
+// RF-P1 legacy-zero correction: a real keystroke in one of the five zero-valid Flip fields makes its value the investor's
+// own entry, so a zero typed over a legacy saved zero is honored. Programmatic writes fire no trusted input.
+FLIP_ZERO_OK.forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', (e) => { if (!e || e.isTrusted) delete el.dataset.legacyZero; }); });
 initTierBadge();
 handleCheckoutReturn();   // Wave 5: checkout return is a sync TRIGGER, never entitlement
 applyTierToUI();

@@ -685,13 +685,13 @@ function buildFlipEditForm(d) {
       </div>
       <div class="field-row">
         <div class="field"><label>Buying costs %</label>
-          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc1" value="${data.cc1 ?? 2}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc1" oninput="this.dataset.zeroTyped='1'" value="${data.cc1 ?? 2}"><span class="sfx">%</span></div></div>
         <div class="field"><label>Selling costs %</label>
-          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc2" value="${data.cc2 ?? 5}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc2" oninput="this.dataset.zeroTyped='1'" value="${data.cc2 ?? 5}"><span class="sfx">%</span></div></div>
       </div>
       <div class="field-row">
         <div class="field"><label>Carrying cost / mo</label>
-          <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="carry" value="${money(data.carry)}"></div></div>
+          <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="carry" oninput="this.dataset.zeroTyped='1'" value="${money(data.carry)}"></div></div>
         <div class="field"><label>Min profit target</label>
           <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="target" value="${money(data.target)}"></div></div>
       </div>
@@ -703,9 +703,9 @@ function buildFlipEditForm(d) {
       </div>
       <div class="field-row">
         <div class="field"><label>Interest rate %</label>
-          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="rate" value="${ratePct}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="rate" oninput="this.dataset.zeroTyped='1'" value="${ratePct}"><span class="sfx">%</span></div></div>
         <div class="field"><label>Points %</label>
-          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="points" value="${pointsPct}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="points" oninput="this.dataset.zeroTyped='1'" value="${pointsPct}"><span class="sfx">%</span></div></div>
       </div>
       <div class="toggle-row deal-edit-toggle">
         <div><div class="toggle-label">Self-Renovating</div>
@@ -883,7 +883,11 @@ export async function saveDealEdits(id) {
   const hold   = peNum(card, 'hold',   old.hold ?? 5) || 5;
   const cc1W   = peNum(card, 'cc1',    old.cc1 ?? 2);      // whole numbers in the form
   const cc2W   = peNum(card, 'cc2',    old.cc2 ?? 5);
-  const carry  = isExplicitZero(peField(card, 'carry')?.value) ? 0 : peNum(card, 'carry',  old.carry ?? 900) || 900;   // RF-P1 (D2): an explicit $0 is $0, as in the analyzer
+  // RF-P1 legacy-zero correction (Quinn / GPT, 2026-12-02): a zero is the investor's entry only when typed in this editor
+  // or already listed in the record's optional `zeroEntered`; a stored zero without that provenance keeps 6dc029e's math.
+  const oldEntered = Array.isArray(old.zeroEntered) ? old.zeroEntered : [];
+  const zeroOwn = (k) => { const el = peField(card, k); return !!el && isExplicitZero(el.value) && (!!(el.dataset && el.dataset.zeroTyped) || oldEntered.includes(k)); };
+  const carry  = zeroOwn('carry') ? 0 : peNum(card, 'carry',  old.carry ?? 900) || 900;   // RF-P1 (D2): an entered $0 is $0, as in the analyzer
   const target = peNum(card, 'target', old.target ?? 40000) || 40000;
   const sqft   = peNum(card, 'sqft',   old.sqft ?? 0) || 0;
   const rateW  = peNum(card, 'rate',   old.rate != null ? old.rate * 100 : 10);
@@ -899,6 +903,7 @@ export async function saveDealEdits(id) {
 
   // ONE canonical engine — identical calls to the analyzer's.
   const cc1 = cc1W / 100, cc2 = cc2W / 100, rate = rateW / 100, points = pointsW / 100;
+  const zeroEntered = Object.entries({ carry, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW }).filter(([k, v]) => v === 0 && zeroOwn(k)).map(([k]) => k);
   const eng = computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self });
   const { stressedProfit, marginOfSafety } = computeFlipStress({
     ask, arv, rep, cc1, cc2, carry, hold, financed: eng.financed, loan, rate, points, target,
@@ -941,6 +946,7 @@ export async function saveDealEdits(id) {
     buyCost: eng.buyCost, sellCost: eng.sellCost, holdCost: eng.holdCost, totalIn: eng.totalIn,
     marginOfSafety, stressedProfit, verdict, cls, hot: cls === 'hot',
   };
+  if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale
   const updatedDeal = {
     ...deal, name, notes,
     verdict, cls,

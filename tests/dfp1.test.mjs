@@ -441,7 +441,8 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   const mainSrc = src('docs/src/js/main.js').replace(/\r\n/g, '\n'), flipSrc = src('docs/src/js/flip.js').replace(/\r\n/g, '\n');
   const a = mainSrc.indexOf('function updateCarryTotal() {'); let d = 0, b = a;
   for (let i = mainSrc.indexOf('{', a); i < mainSrc.length; i++) { if (mainSrc[i] === '{') d++; else if (mainSrc[i] === '}' && --d === 0) { b = i + 1; break; } }
-  const uct = new Function('document', 'parseComma', 'isExplicitZero', mainSrc.slice(a, b) + '\nreturn updateCarryTotal;')(globalThis.document, FMT.parseComma, flip.isExplicitZero);
+  // RE-PINNED 2026-12-02 (RF-P1 legacy-zero correction): the carry total now asks flipZeroEntered (an explicit zero not marked legacy).
+  const uct = new Function('document', 'parseComma', 'flipZeroEntered', mainSrc.slice(a, b) + '\nreturn updateCarryTotal;')(globalThis.document, FMT.parseComma, flip.flipZeroEntered);
   const carryTotal = (c, h) => { set('f-carry', c); set('f-hold', h); uct(); return el('carry-total-row').style.display === 'block' ? el('carry-total-text').innerHTML.replace(/<[^>]+>/g, '') : 'hidden'; };
   ok(carryTotal('0', '5') === '$0 ($0/mo × 5 mo)' && carryTotal('', '5') === 'hidden' && carryTotal('900', '5') === '$4,500 ($900/mo × 5 mo)' && carryTotal('abc', '5') === 'hidden',
      'Z8 the carrying-cost line shows "$0 ($0/mo × 5 mo)" for an explicit $0; blank and malformed stay hidden and $900 reads as before');
@@ -458,6 +459,143 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   ok(noGuide && el('f-target').dataset.dfAdopted === '1' && el('f-target').value !== targetBefore,
      'Z10 (H2) adoptDealFitTarget sets the success signal (dfAdopted) only when it adopts the midpoint; with no guidance it writes nothing and sets no signal');
   delete el('f-target').dataset.dfAdopted; set('f-target', '40,000'); flip.resetFlip();
+}
+// ── §Y RF-P1 legacy-zero correction (Quinn's blocking finding; GPT corrective scope; Dan, 2026-12-02) ──
+// D-b NOT accepted: a zero a saved deal stores WITHOUT entry provenance (a blank buying / selling % was saved as 0) keeps
+// 6dc029e's re-analysis; a zero the investor enters is honored and saved in the record's optional `zeroEntered`. Executed
+// from source: main.js REVIEW_FIELDS + reviewSetField / reviewResetField (the review prefill), resetAnalyzerProtection
+// (Clear & New Deal — and Rapid Fire's transfer, which clears first), releaseReviewProtection (cancel / end of review),
+// updateCarryTotal and the keystroke listener, with the real flip.js analyzer. Synthetic records only.
+console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist through save / reload ─');
+{
+  const M = src('docs/src/js/main.js').replace(/\r\n/g, '\n');
+  const fnSlice = (head) => { const a = M.indexOf(head); if (a < 0) throw new Error('missing ' + head); let d = 0; for (let i = M.indexOf('{', a); i < M.length; i++) { if (M[i] === '{') d++; else if (M[i] === '}' && --d === 0) return M.slice(a, i + 1); } return ''; };
+  const rfA = M.indexOf('const REVIEW_FIELDS = {'), rfB = M.indexOf('\n};', rfA) + 3;
+  const lsA = M.indexOf('FLIP_ZERO_OK.forEach(id =>'), lsB = M.indexOf('\n', lsA);
+  const MAIN = new Function('document', 'fmtCurrencyInput', 'propertyBand', 'parseNumOpt', 'parseComma', 'flipZeroEntered', 'FLIP_ZERO_OK',
+    'const SELF_ID = { flip: "self-reno" }; const reviewPrefilledIds = { flip: [], rental: [], ltr: [], brrr: [] };\n'
+    + M.slice(rfA, rfB) + '\n'
+    + ['function reviewSetField(', 'function refreshMask(', 'function reviewResetField(', 'function resetAnalyzerProtection(', 'function releaseReviewProtection(', 'function updateCarryTotal('].map(fnSlice).join('\n')
+    + '\nconst listen = () => { ' + M.slice(lsA, lsB) + ' };'
+    + '\nreturn { REVIEW_FIELDS, reviewSetField, reviewResetField, resetAnalyzerProtection, releaseReviewProtection, updateCarryTotal, listen, setFilled: (f) => { reviewPrefilledIds.flip = f; } };'
+  )(globalThis.document, () => {}, () => '', () => null, FMT.parseComma, flip.flipZeroEntered, flip.FLIP_ZERO_OK);
+  MAIN.listen();
+  const review = (data) => {   // main.js reviewDeal step 3 for a flip record, then its RF-P1 mark (the order is pinned in Y12)
+    const filled = [];
+    for (const [fid, key, kind, statusKey] of MAIN.REVIEW_FIELDS.flip) {
+      if (MAIN.reviewSetField(fid, data[key], kind, statusKey ? data[statusKey] : undefined)) filled.push(fid); else MAIN.reviewResetField(fid, kind);
+    }
+    MAIN.setFilled(filled);
+    flip.markFlipLegacyZeros(data);
+    el('self-reno').checked = !!data.self;
+  };
+  const analyze = () => { el('flip-results').style.display = 'none'; el('flip-firstlook').style.display = 'none'; flip.clearLastFlipResult(); flip.analyzeFlip(); return flip.getLastFlipResult(); };
+  const fresh = () => MAIN.resetAnalyzerProtection('flip');
+  const fOf = () => ({ ask: el('f-ask').value, arv: el('f-arv').value, rep: el('f-rep').value, hold: el('f-hold').value, cc1: el('f-cc1').value, cc2: el('f-cc2').value,
+    carry: el('f-carry').value, target: el('f-target').value, loan: el('f-loan').value, rate: el('f-rate').value, points: el('f-points').value, self: el('self-reno').checked });
+  const KEYY = ['profit', 'roi', 'maxOffer', 'buyCost', 'sellCost', 'holdCost', 'cashIn', 'totalIn', 'stressedProfit', 'marginOfSafety', 'cls', 'verdict', 'loanFees', 'loanInt'];
+  const same = (r, e) => !!r && !!e && KEYY.every(k => r[k] === e[k]);
+  const rows = () => Object.fromEntries((el('fl-list').innerHTML.match(/<li>[\s\S]*?<\/li>/g) || []).map(li => {
+    const t = li.replace(/<[^>]+>/g, '|').split('|').filter(Boolean); return [t[0], [t[1], t[2]]]; }));
+  const REC = { type: 'flip', addr: '1 Synthetic Ln', ask: 185000, arv: 340000, rep: 60000, hold: 5, cc1: 2, cc2: 5, carry: 2900, target: 38000, sqft: 0, self: false, loan: 150000, rate: 0.10, points: 0.03 };
+  const ZID = { carry: 'f-carry', cc1: 'f-cc1', cc2: 'f-cc2', rate: 'f-rate', points: 'f-points' };
+  const FIVE = Object.keys(ZID);
+  const ALL0 = { carry: 0, cc1: 0, cc2: 0, rate: 0, points: 0 };
+  const OLD_STORE = { carry: 900, cc1: 0, cc2: 0, rate: 0.10, points: 0.03 };   // what 6dc029e's analyzer stores after re-analysing a legacy 0
+  const BASE6 = { ask: '185,000', arv: '340,000', rep: '60,000', loan: '150,000' };
+  const marks = () => FIVE.filter(k => el(ZID[k]).dataset.legacyZero === '1');
+  // Y1 each legacy zero alone, reviewed and re-analyzed unchanged: exactly 6dc029e.
+  for (const k of FIVE) {
+    fresh(); review({ ...REC, [k]: 0 }); const f = fOf(); const r = analyze();
+    ok(same(r, engine(f, { old: true })) && !same(r, engine(f)) && r[k] === OLD_STORE[k] && !('zeroEntered' in r) && marks().join() === k,
+       `Y1 a legacy saved ${k} = 0 (no entry provenance), reviewed and re-analyzed unchanged: 6dc029e's result (profit ${r && r.profit}; an honored 0 would give ${engine(f).profit}); it stores 6dc029e's ${k} and claims no entered zero`);
+  }
+  // Y2 the all-five legacy example.
+  fresh(); review({ ...REC, ...ALL0 }); const fAll = fOf(); const rL = analyze();
+  ok(same(rL, engine(fAll, { old: true })) && Math.round(rL.profit) === 59050 && Math.round(engine(fAll).profit) === 95000 && marks().length === 5 && !('zeroEntered' in rL),
+     'Y2 the all-five-zero legacy record re-analyzes unchanged at $59,050 (6dc029e), not $95,000');
+  // Y3 display and provenance agree with the value actually used.
+  const q = rows(); MAIN.updateCarryTotal();
+  ok(q['Monthly hold cost (excl. loan)'].join() === 'DealFit default,$900/mo' && q['Buying costs'].join() === 'DealFit default,2%' && q['Selling costs'].join() === 'DealFit default,5%'
+     && q['Loan rate (interest-only)'].join() === 'DealFit default,10% (est.)' && q['Points'].join() === 'DealFit default,3% (est.)'
+     && el('flip-sum-costs').textContent === '5 mo hold · $900/mo · buy 2% · sell 5%' && el('flip-sum-fin').textContent === '$150,000 loan · 10% · 3 pts (est.)'
+     && el('carry-total-row').style.display === 'none',
+     'Y3 the Quick look, the section summaries and the carrying-cost line show the values the legacy re-analysis used (6dc029e\'s fallbacks, "DealFit default"); none shows a 0 the calculation did not use');
+  // Y4 controls: missing, null, malformed and non-zero stored values are exactly 6dc029e and get no mark.
+  const bad = [];
+  for (const k of FIVE) for (const [name, v] of Object.entries({ missing: undefined, null: null, malformed: 'abc', nonzero: { carry: 1250, cc1: 3, cc2: 6, rate: 0.12, points: 0.02 }[k] })) {
+    fresh(); const d = { ...REC }; if (name === 'missing') delete d[k]; else d[k] = v; review(d); const f = fOf(); const r = analyze();
+    if (!(same(r, engine(f, { old: true })) && same(r, engine(f)) && marks().length === 0 && !('zeroEntered' in r))) bad.push(k + ':' + name);
+  }
+  fresh(); review({ ...REC, cc1: '' }); const fb = fOf(); const rb = analyze();
+  ok(bad.length === 0 && fb.cc1 === '0' && same(rb, engine(fb, { old: true })) && marks().join() === 'cc1',
+     'Y4 controls: a missing, null, malformed or non-zero stored value behaves exactly as in 6dc029e (no mark, no entered zero); a stored blank prefills as 0 and stays a legacy zero (' + bad.join(', ') + ')');
+  // Y5 records carrying entry provenance: honored, each alone, all five, and mixed per field.
+  for (const k of FIVE) {
+    fresh(); review({ ...REC, [k]: 0, zeroEntered: [k] }); const f = fOf(); const r = analyze();
+    ok(same(r, engine(f)) && !same(r, engine(f, { old: true })) && r[k] === 0 && JSON.stringify(r.zeroEntered) === JSON.stringify([k]) && marks().length === 0,
+       `Y5 a saved ${k} = 0 the investor entered (zeroEntered) is honored on review and re-analysis and keeps its provenance (profit ${r && r.profit})`);
+  }
+  fresh(); review({ ...REC, ...ALL0, zeroEntered: FIVE }); const rE = analyze(); const qE = rows();
+  ok(Math.round(rE.profit) === 95000 && JSON.stringify(rE.zeroEntered) === JSON.stringify(FIVE) && qE['Monthly hold cost (excl. loan)'].join() === 'From your saved deal,$0/mo'
+     && qE['Buying costs'].join() === 'From your saved deal,0%' && el('flip-sum-costs').textContent === '5 mo hold · $0/mo · buy 0% · sell 0%',
+     'Y5b all five entered zeros saved together are honored ($95,000), labelled "From your saved deal", with 0 shown in the Quick look and summaries');
+  fresh(); review({ ...REC, carry: 0, cc1: 0, zeroEntered: ['carry'] }); const fm = fOf(); const rm = analyze();
+  ok(same(rm, engine({ ...fm, cc1: '' })) && JSON.stringify(rm.zeroEntered) === '["carry"]' && marks().join() === 'cc1',
+     'Y5c provenance is per field: an entered $0 holding cost is honored while a legacy 0% buying cost on the same record keeps 6dc029e\'s 2%');
+  // Y6 fresh entries are recorded; records without an entered zero keep their exact shape.
+  const bad6 = [];
+  for (const k of FIVE) { fresh(); const r = runFlip({ ...BASE6, [k]: '0' }); if (!(r && JSON.stringify(r.zeroEntered) === JSON.stringify([k]) && r[k] === 0)) bad6.push(k); }
+  fresh(); const rAllE = runFlip({ ...BASE6, carry: '0', cc1: '0', cc2: '0', rate: '0', points: '0' });
+  fresh(); const rNone = runFlip({ ...BASE6, carry: '', cc1: '3', cc2: '', rate: '9', points: '' });
+  ok(bad6.length === 0 && JSON.stringify(rAllE.zeroEntered) === JSON.stringify(FIVE) && rNone && !('zeroEntered' in rNone),
+     'Y6 a fresh zero the investor enters (each field, and all five) is recorded in the result\'s zeroEntered; blank and non-zero entries add no key (' + bad6.join(', ') + ')');
+  // Y7 save → reload → re-analysis → save → reload (JSON, as save_pipeline / get_pipeline carry the record).
+  fresh(); const r0 = runFlip({ ...BASE6, carry: '0', cc1: '0', cc2: '0', rate: '0', points: '0' });
+  fresh(); review(JSON.parse(JSON.stringify({ ...r0, addr: '1 Synthetic Ln' }))); const r1 = analyze();
+  fresh(); review(JSON.parse(JSON.stringify(r1))); const r2 = analyze();
+  ok(same(r1, r0) && same(r2, r0) && JSON.stringify(r2.zeroEntered) === JSON.stringify(FIVE) && marks().length === 0,
+     'Y7 entered zeros survive save → reload → re-analysis → save → reload unchanged (profit ' + (r0 && r0.profit) + ')');
+  // Y8 only a real keystroke in that field makes a legacy zero the investor's.
+  fresh(); review({ ...REC, ...ALL0 });
+  const ev = (trusted) => ({ type: 'input', isTrusted: trusted });
+  el('f-carry').dispatchEvent(ev(false));   // a programmatic re-format / preset event
+  el('f-ask').dispatchEvent(ev(true));      // a keystroke in an unrelated field
+  const kept = marks().length === 5; const rU = analyze();
+  el('f-cc1').value = '0'; el('f-cc1').dispatchEvent(ev(true));   // the investor deliberately types 0
+  const fT = fOf(); const rT = analyze();
+  ok(kept && Math.round(rU.profit) === 59050 && marks().join() === 'carry,cc2,rate,points' && same(rT, engine({ ...fT, carry: '', cc2: '', rate: '', points: '' })) && JSON.stringify(rT.zeroEntered) === '["cc1"]',
+     'Y8 a programmatic event or an edit to another field changes nothing ($59,050); typing 0 into buying % honors that one entry and records it, the other legacy zeros keep 6dc029e');
+  // Y9 deal switching and a fresh deal: marks never leak.
+  fresh(); review({ ...REC, ...ALL0 }); const m1 = marks().length;
+  review({ ...REC, ...ALL0, zeroEntered: FIVE }); const m2 = marks().length; const rS = analyze();
+  review({ ...REC }); const m3 = marks().length;
+  review({ ...REC, carry: 0 }); const m4 = marks().join();
+  MAIN.resetAnalyzerProtection('flip'); const m5 = marks().length; const v5 = el('f-carry').value;
+  const rF = runFlip({ ...BASE6, carry: '0' });
+  ok(m1 === 5 && m2 === 0 && Math.round(rS.profit) === 95000 && m3 === 0 && m4 === 'carry' && m5 === 0 && v5 === '900' && rF && rF.carry === 0 && JSON.stringify(rF.zeroEntered) === '["carry"]',
+     'Y9 each review re-derives every mark from the record being reviewed (legacy → entered → non-zero → legacy); Clear & New Deal clears marks with the values; a fresh $0 is then honored');
+  // Y10 cancelling the review keeps the values and the legacy mark.
+  fresh(); review({ ...REC, cc2: 0 }); MAIN.releaseReviewProtection('flip');
+  const fC = fOf(); const rC = analyze();
+  ok(marks().join() === 'cc2' && fC.cc2 === '0' && same(rC, engine(fC, { old: true })),
+     'Y10 cancelling (or ending) the review keeps the saved values on the form and the legacy mark, so a later Analyze is still 6dc029e\'s');
+  // Y11 Rapid Fire's transfer after a legacy review: Aaron's $0 holding cost is still honored.
+  fresh(); review({ ...REC, carry: 0 }); const hadMark = marks().join() === 'carry';
+  MAIN.resetAnalyzerProtection('flip');   // the transfer clears the form first (deps.clearDeal → clearNewDeal → resetAnalyzerProtection)
+  el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1';
+  const rRF = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' });
+  ok(hadMark && rRF && Math.round(rRF.profit) === 59938 && JSON.stringify(rRF.zeroEntered) === '["carry"]',
+     'Y11 after a legacy review, Aaron\'s transferred $0 holding cost still analyzes at $59,938 and is recorded as entered');
+  delete el('f-carry').dataset.userEdited; delete el('f-carry').dataset.rfCarried;
+  // Y12 the main.js wiring is pinned.
+  const rd = fnSlice('function reviewDeal(');
+  const iLoop = rd.indexOf('else reviewResetField(fid, kind);'), iMark = rd.indexOf("if (type === 'flip') markFlipLegacyZeros(data);"), iShow = rd.indexOf("if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }");
+  ok(iLoop > 0 && iMark > iLoop && iShow > iMark && (rd.match(/markFlipLegacyZeros/g) || []).length === 1
+     && /delete el\.dataset\.legacyZero;/.test(fnSlice('function resetAnalyzerProtection(')) && !/legacyZero/.test(fnSlice('function releaseReviewProtection('))
+     && /if \(\(carry \|\| flipZeroEntered\('f-carry'\)\) && hold\)/.test(fnSlice('function updateCarryTotal(')) && /if \(!e \|\| e\.isTrusted\) delete el\.dataset\.legacyZero;/.test(M.slice(lsA, lsB)),
+     'Y12 main.js wiring is pinned: the mark is set right after the review prefill and before the carry total / summaries render; Clear & New Deal clears it; cancelling keeps it; only a trusted keystroke removes it');
+  fresh();
 }
 
 console.log(`\ndfp1: ${pass} passed, ${fail} failed`);

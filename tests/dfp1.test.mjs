@@ -454,8 +454,8 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   // Z10 RF-P1 H2, executed: the REAL "Use DealFit midpoint" writes its success signal only when it adopts.
   clean(); delete el('f-target').dataset.dfAdopted; flip.resetFlip(); flip.adoptDealFitTarget();
   const noGuide = !el('f-target').dataset.dfAdopted;
-  runFlip(BASE); const t0 = el('f-target').value; flip.adoptDealFitTarget();
-  ok(noGuide && el('f-target').dataset.dfAdopted === '1' && el('f-target').value !== t0,
+  runFlip(BASE); const targetBefore = el('f-target').value; flip.adoptDealFitTarget();
+  ok(noGuide && el('f-target').dataset.dfAdopted === '1' && el('f-target').value !== targetBefore,
      'Z10 (H2) adoptDealFitTarget sets the success signal (dfAdopted) only when it adopts the midpoint; with no guidance it writes nothing and sets no signal');
   delete el('f-target').dataset.dfAdopted; set('f-target', '40,000'); flip.resetFlip();
 }

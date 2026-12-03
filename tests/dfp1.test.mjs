@@ -449,6 +449,7 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   ok(Math.round(aar.profit) === 59938 && Math.round(engine({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { old: true }).profit) === 55438,
      'Z7 Aaron\'s example with a transferred $0 holding cost and $25,000 repairs: the analyzer computes $59,938 (Rapid Fire\'s figure), not $55,438');
   // Z8 main.js updateCarryTotal, executed from source: $0 shows as $0, blank stays hidden as before.
+  clean();   // F-n: Z8 starts without Z7's Rapid Fire marks, so only its own typed keystroke can mark f-carry
   const mainSrc = src('docs/src/js/main.js').replace(/\r\n/g, '\n'), flipSrc = src('docs/src/js/flip.js').replace(/\r\n/g, '\n');
   const a = mainSrc.indexOf('function updateCarryTotal() {'); let d = 0, b = a;
   for (let i = mainSrc.indexOf('{', a); i < mainSrc.length; i++) { if (mainSrc[i] === '{') d++; else if (mainSrc[i] === '}' && --d === 0) { b = i + 1; break; } }

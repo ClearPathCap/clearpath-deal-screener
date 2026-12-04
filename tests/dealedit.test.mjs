@@ -608,8 +608,9 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
   ok("[RF-P1] the editor shows each record's own values ($900 → 900, legacy $0 → 0, none → blank; legacy 0% / 0% / 0% / 0 points → 0)",
      /data-pe="carry"[^>]*value="900"/.test(forms[8001]) && /data-pe="carry"[^>]*value="0"/.test(forms[8002]) && /data-pe="carry"[^>]*value=""/.test(forms[8003])
      && /data-pe="cc1"[^>]*value="0"/.test(forms[8005]) && /data-pe="rate"[^>]*value="0"/.test(forms[8005]) && /data-pe="points"[^>]*value="0"/.test(forms[8005]));
-  ok("[RF-P1] each zero-valid editor field marks a keystroke (zeroTyped) and nothing else does",
-     FIVE.every(k => new RegExp('data-pe="' + k + '" oninput="this\\.dataset\\.zeroTyped=\'1\'"').test(forms[8001])) && (forms[8001].match(/zeroTyped/g) || []).length === 5);
+  // RE-PINNED 2026-12-04 (RF-P3, Quinn / GPT; r3 Low 2): the attribute now marks only a TRUSTED input event, as the Flip analyzer does.
+  ok("[RF-P1 / RF-P3] each zero-valid editor field marks only a trusted keystroke (zeroTyped) and nothing else does",
+     FIVE.every(k => new RegExp('data-pe="' + k + '" oninput="if \\(event\\.isTrusted\\) this\\.dataset\\.zeroTyped=\'1\'"').test(forms[8001])) && (forms[8001].match(/zeroTyped/g) || []).length === 5);
   const shown = (d) => ({ ask: d.ask.toLocaleString(), arv: d.arv.toLocaleString(), rep: d.rep.toLocaleString(), hold: String(d.hold), cc1: String(d.cc1 ?? 2), cc2: String(d.cc2 ?? 5),
     carry: d.carry != null ? (+d.carry).toLocaleString() : '', target: d.target.toLocaleString(), sqft: '', rate: String(+(d.rate * 100).toFixed(2)), points: String(+(d.points * 100).toFixed(2)), loan: d.loan ? d.loan.toLocaleString() : '' });
   // One editor save: every field shows the record's own value unless `over` changes it; `typed` = the fields that received a keystroke.
@@ -666,6 +667,47 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
      && /const carry  = zeroOwn\('carry'\) \? 0 : peNum\(card, 'carry',  old\.carry \?\? 900\) \|\| 900;/.test(plSrcZ)
      && /const hold   = peNum\(card, 'hold',   old\.hold \?\? 5\) \|\| 5;/.test(plSrcZ) && /const target = peNum\(card, 'target', old\.target \?\? 40000\) \|\| 40000;/.test(plSrcZ)
      && /const cc1W   = peNum\(card, 'cc1',    old\.cc1 \?\? 2\);/.test(plSrcZ) && /const rateW  = peNum\(card, 'rate',   old\.rate != null \? old\.rate \* 100 : 10\);/.test(plSrcZ));
+  // ── RF-P3 (Quinn's scope; r3 Low 2, 2026-12-04): the editor's typed-zero mark, through the REAL inline handler. Each field's
+  // own `oninput` attribute text is taken from the rendered editor and executed with a trusted (the investor's keystroke) or an
+  // untrusted (a script, a synthetic event, a restore) input event; nothing re-types what the handler does. Synthetic records.
+  const handlerOf = (k) => { const m = forms[8001].match(new RegExp('data-pe="' + k + '" oninput="([^"]*)"')); return new Function('event', m ? m[1] : ''); };
+  const fire = (k, trusted) => handlerOf(k).call(pe(k), { type: 'input', isTrusted: trusted });
+  // One editor save where `events` = [[field, trusted]] reach each field AFTER its value is set (no event = programmatic / restored value).
+  const zEditEv = async (id, over = {}, events = [], deals) => {
+    globalThis.__stubSupabase.rpc.get_pipeline = { data: JSON.parse(JSON.stringify(deals || Z_DEALS)), error: null }; await storage.hydratePipeline();
+    const d0 = storage.getDeals().find(d => d.id === id);
+    pe('market').value = ''; pe('rep').dataset.repOwned = 'manual'; pe('name').value = d0.name; pe('self').checked = false; pe('notes').value = '';
+    for (const [k, x] of Object.entries({ ...shown(d0.data), ...over })) pe(k).value = x;
+    for (const k of FIVE) delete pe(k).dataset.zeroTyped;
+    for (const [k, trusted] of events) fire(k, trusted);
+    const r = await pipeline.saveDealEdits(id);
+    return { r, d: (zSaves.at(-1) || []).find(x => x.id === id), all: zSaves.at(-1) };
+  };
+  z = await zEditEv(8001, { carry: '0' }, [['carry', true]]);
+  const savedAll = z.all;
+  const zr = await zEditEv(8001, {}, [], savedAll);   // reload: the saved record comes back from get_pipeline and is saved untouched
+  ok("[RF-P3] a $0 the investor types (trusted input) is honored and recorded, and survives save → reload → untouched save",
+     z.r.status === 'saved' && z.d.data.carry === 0 && JSON.stringify(z.d.data.zeroEntered) === '["carry"]'
+     && zr.r.status === 'saved' && zr.d.data.carry === 0 && zr.d.data.profit === eng({ carry: 0 }) && JSON.stringify(zr.d.data.zeroEntered) === '["carry"]');
+  z = await zEditEv(8001, { carry: '0' }, [['carry', false]]);
+  ok("[RF-P3] an UNTRUSTED input event on a $0 holding cost establishes no provenance: the $900 fallback, no zeroEntered",
+     z.r.status === 'saved' && z.d.data.carry === 900 && z.d.data.profit === eng() && noKey(z));
+  z = await zEditEv(8005, {}, FIVE.map(k => [k, false]));
+  ok("[RF-P3] untrusted input events on all five legacy zeros change nothing: exactly 6dc029e's editor math, no zeroEntered",
+     z.r.status === 'saved' && z.d.data.carry === 900 && z.d.data.cc1 === 0 && z.d.data.rate === 0
+     && z.d.data.profit === eng({ cc1: 0, cc2: 0, rate: 0, points: 0, loan: 150000 }) && noKey(z));
+  z = await zEditEv(8001, { carry: '0', cc1: '0' });
+  ok("[RF-P3] zeros written with no event (programmatic initialization or a restored value) establish no provenance",
+     z.r.status === 'saved' && z.d.data.carry === 900 && noKey(z));
+  z = await zEditEv(8004, {}, [['carry', false]]);
+  ok("[RF-P3] an existing saved intentional $0 (zeroEntered) stays honored, even after an untrusted event in that field",
+     z.r.status === 'saved' && z.d.data.carry === 0 && z.d.data.profit === eng({ carry: 0 }) && JSON.stringify(z.d.data.zeroEntered) === '["carry"]');
+  z = await zEditEv(8005, { cc1: '0' }, [['cc1', true], ['carry', false]]);
+  ok("[RF-P3] a trusted 0 in buying % records only that entry; an untrusted event in the legacy $0 holding cost leaves it on $900",
+     z.r.status === 'saved' && z.d.data.carry === 900 && z.d.data.cc1 === 0 && JSON.stringify(z.d.data.zeroEntered) === '["cc1"]');
+  { const n0 = zSaves.length; await zFresh(); pipeline.startDealEdit(8005); for (const k of FIVE) fire(k, false); fire('cc1', true); pipeline.cancelDealEdit(8005);
+    ok("[RF-P3] cancelling the editor after trusted and untrusted input writes nothing and changes no record",
+       zSaves.length === n0 && JSON.stringify(storage.getDeals().map(d => d.data)) === JSON.stringify(Z_DEALS.map(d => d.data))); }
 }
 
 console.log(`\ndealedit: ${pass} passed, ${fail} failed`);

@@ -628,6 +628,74 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
   ok(noMark && same(rUt, engine(fUt, { old: true })) && Math.round(rUt.profit) === 59050 && !('zeroEntered' in rUt)
      && entered().join() === 'points' && JSON.stringify(rPt.zeroEntered) === '["points"]' && rPt.points === 0,
      'Y14 (7j) an untrusted input event marks no field ($59,050, no zeroEntered); a trusted keystroke in points then honors that one zero only');
+  // ── RF-P3 (Quinn's scope; r3 Low 1, 2026-12-04): Y12's wiring EXECUTED, not only pinned. The REAL main.js reviewDeal and the
+  // REAL Clear & New Deal (clearNewDeal → releaseReviewProtection / resetAnalyzerProtection / cancelDealReview) run from source
+  // over this suite's form, with the real flip.js (markFlipLegacyZeros, resetFlip, refreshFlipSummaries, the analyzer) and the
+  // real keystroke listener wired in §Y. Only navigation, market slots, repair, band and banner plumbing are neutral stand-ins.
+  // Synthetic records only; nothing is saved.
+  const DEALS = []; let reviewingId = null; const noop = () => {};
+  const deal = (id, data) => { DEALS.push({ id, name: 'RF-P3 synthetic ' + id, type: 'flip', notes: '', data: JSON.parse(JSON.stringify(data)) }); return id; };
+  const lineOf = (name) => M.match(new RegExp('const ' + name + '\\s+=[^\\n]+'))[0];
+  const appSrc = ['REVIEW_VIEW', 'RESULTS_ID', 'FUNDING_ID', 'SELF_ID'].map(lineOf).join('\n') + '\n' + M.slice(rfA, rfB) + '\n'
+    + 'const reviewPrefilledIds = { flip: [], rental: [], ltr: [], brrr: [] };\n'
+    + ['function reviewSetField(', 'function refreshMask(', 'function reviewResetField(', 'function exitReviewUI(', 'function cancelDealReview(', 'function releaseReviewProtection(',
+       'function reviewDeal(', 'function resetAnalyzerProtection(', 'function clearNewDeal(', 'function updateCarryTotal('].map(fnSlice).join('\n')
+    + '\nreturn { reviewDeal, clearNewDeal };';
+  const adeps = { document: globalThis.document, window: { scrollTo: noop },
+    beginDealReview: (id) => { const d = DEALS.find((x) => x.id === id) || null; reviewingId = d ? id : null; return d; }, endDealReview: () => { reviewingId = null; },
+    getReviewingDealId: () => reviewingId, getDeals: () => DEALS, rfForgetCarry: noop, showPage: noop, switchRentalView: noop,
+    CLEAR_RESULT: { flip: flip.clearLastFlipResult }, clearStaleWatch: noop, markFlipLegacyZeros: flip.markFlipLegacyZeros, analyzerOwner: { flip: '' },
+    isSignedIn: () => false, getUserId: () => '', clearBlockingMarks: noop, autofillAddressComponents: noop, onSelfRenoToggle: noop, calcRepair: noop,
+    refreshFlipSummaries: flip.refreshFlipSummaries, updateSelfManage: noop, syncBandDefaults: noop, escapeHtml: (s) => String(s), fmtCurrencyInput: noop,
+    resetFlip: flip.resetFlip, resetLtr: noop, resetBrrr: noop, resetRental: noop, renderMarketSlots: noop, propertyBand: () => '', parseNumOpt: () => null,
+    parseComma: FMT.parseComma, flipZeroEntered: flip.flipZeroEntered };
+  const APP = new Function(...Object.keys(adeps), appSrc)(...Object.values(adeps));
+  const IDS = MAIN.REVIEW_FIELDS.flip.map((r) => r[0]);
+  const anyMark = () => IDS.filter((id) => el(id).dataset.zeroEntered);
+  const L5 = deal(9401, { ...REC, ...ALL0 });                                        // legacy: all five stored 0, no provenance
+  const E5 = deal(9402, { ...REC, ...ALL0, zeroEntered: FIVE });                     // intentional: all five entered
+  const EC = deal(9403, { ...REC, carry: 0, cc1: 0, zeroEntered: ['carry'] });       // entered $0 holding + legacy 0% buying
+  const T0 = deal(9404, { ...REC });                                                 // typical, no zero
+  const LR = deal(9405, { ...REC, rate: 0 });                                        // legacy 0% rate
+  const ER = deal(9406, { ...REC, rate: 0, points: 0, zeroEntered: ['rate', 'points'] });
+  APP.clearNewDeal('flip');
+  // Y12a an intentional-zero record through the REAL reviewDeal: field-level provenance from its own list.
+  const s1 = APP.reviewDeal(E5).status; const e1 = entered().join(); const rE5 = analyze();
+  ok(s1 === 'reviewing' && e1 === FIVE.join() && Math.round(rE5.profit) === 95000 && JSON.stringify(rE5.zeroEntered) === JSON.stringify(FIVE),
+     'Y12a (RF-P3) the REAL reviewDeal of an intentional-zero record establishes all five field marks from its own list ($95,000, zeroEntered kept)');
+  // Y12b a legacy record reviewed right after it: the previous deal's provenance is cleared, nothing is inferred.
+  const s2 = APP.reviewDeal(L5).status; const e2 = entered().length; const rL5 = analyze();
+  ok(s2 === 'reviewing' && e2 === 0 && anyMark().length === 0 && marks().length === 5 && Math.round(rL5.profit) === 59050 && !('zeroEntered' in rL5),
+     'Y12b (RF-P3) the REAL reviewDeal of a legacy record clears the provenance the previous intentional review left: $59,050, no zeroEntered');
+  // Y12c per-field provenance through the REAL review.
+  APP.reviewDeal(EC); const fEC = fOf(); const rEC = analyze();
+  ok(entered().join() === 'carry' && marks().join() === 'cc1' && same(rEC, engine({ ...fEC, cc1: '' })) && JSON.stringify(rEC.zeroEntered) === '["carry"]',
+     'Y12c (RF-P3) the REAL review marks exactly the listed field: an entered $0 holding cost is honored, the legacy 0% buying cost on the same record keeps 2%');
+  // Y12d switching records through the REAL review never leaks provenance.
+  const SEQ = [[E5, FIVE], [T0, []], [LR, []], [ER, ['rate', 'points']], [L5, []], [E5, FIVE], [LR, []], [EC, ['carry']], [T0, []]];
+  const leak = SEQ.filter(([id, want]) => { APP.reviewDeal(id); return entered().join() !== want.join() || anyMark().length !== want.length; }).map(([id]) => id);
+  APP.reviewDeal(L5); const rSw = analyze();
+  ok(leak.length === 0 && Math.round(rSw.profit) === 59050 && !('zeroEntered' in rSw),
+     'Y12d (RF-P3) switching between saved records through the REAL review re-derives every mark from the record under review; nothing leaks from an earlier record (' + leak.join(', ') + ')');
+  // Y12e an unrelated edit on a reviewed legacy record cannot convert a legacy zero into an intentional zero.
+  APP.reviewDeal(L5);
+  el('flip-deal-name').value = 'RF-P3 renamed'; el('f-ask').value = '186,000'; el('f-ask').dispatchEvent(ev(true)); el('f-target').dispatchEvent(ev(true));
+  for (const id of Object.values(ZID)) el(id).dispatchEvent(ev(false));
+  const fU = fOf(); const rUn = analyze();
+  ok(entered().length === 0 && marks().length === 5 && same(rUn, engine(fU, { old: true })) && !('zeroEntered' in rUn),
+     'Y12e (RF-P3) after the REAL review of a legacy record, a name edit, keystrokes in price and target, and untrusted events in the five fields leave every legacy zero on 6dc029e\'s fallback, no zeroEntered');
+  // Y12f the REAL Clear & New Deal after an intentional review removes every previous deal's provenance and ends the review:
+  // zeros written afterwards with no keystroke (a restore, a script) are not honored.
+  APP.reviewDeal(E5); const mBefore = anyMark().length;
+  APP.clearNewDeal('flip'); const mAfter = anyMark().length; const pending = reviewingId;
+  for (const [id, v] of Object.entries({ 'f-ask': '185,000', 'f-arv': '340,000', 'f-rep': '60,000', 'f-loan': '150,000', 'f-carry': '0', 'f-cc1': '0', 'f-cc2': '0', 'f-rate': '0', 'f-points': '0' })) set(id, v);
+  const rCl = analyze();
+  ok(mBefore === 5 && mAfter === 0 && pending === null && entered().length === 0 && Math.round(rCl.profit) === 59050 && !('zeroEntered' in rCl),
+     'Y12f (RF-P3) the REAL Clear & New Deal after an intentional-zero review removes every field mark and ends the review; zeros written afterwards without a keystroke keep the fallbacks ($59,050, no zeroEntered)');
+  // Y12g the clear removes provenance, not the investor's later entry: a $0 typed afterwards is honored again.
+  el('f-carry').dispatchEvent(ev(true)); const rT2 = analyze();
+  ok(rT2 && rT2.carry === 0 && JSON.stringify(rT2.zeroEntered) === '["carry"]', 'Y12g (RF-P3) after the REAL Clear & New Deal, a typed $0 holding cost is honored and recorded again');
+  APP.clearNewDeal('flip');
   fresh();
 }
 

@@ -705,6 +705,40 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
     setup.ltr(); startFresh(); setup.brrr(); startFresh();
     clearNewDeal('brrr'); const r3 = returns(); clearNewDeal('ltr'); const r4 = returns();
     ok(r3 && !r4, 'M34c (H6) the other direction through the REAL Clear & New Deal: BRRRR released while Long-Term holds still returns; both released, ordinary entry');
+    // ── RF-P3 N15b (Quinn's RF-P3 scope, 2026-12-04): the SAVED-DEAL REVIEW release executed through the REAL main.js reviewDeal.
+    // Before RF-P3 only the regex pin in §A covered that path. M34 / M34b / M34c above already execute Clear & New Deal in both
+    // directions and are credited, not repeated. Reviewing a saved Long-Term deal releases Long-Term only — BRRRR keeps its
+    // transfer, its form and its "from Rapid Fire" line, and the Rentals card still returns — then the reverse. Synthetic records,
+    // nothing saved; every reviewDeal dependency that is not part of the release is a neutral stand-in.
+    const DEALS = [
+      { id: 9301, name: 'RF-P3 synthetic Long-Term', type: 'ltr', data: { addr: '12 Synthetic Rd', price: 210000, rent: 1900, units: 1 } },
+      { id: 9302, name: 'RF-P3 synthetic BRRRR', type: 'brrr', data: { addr: '34 Synthetic Rd', price: 150000, rehab: 40000, arv: 260000, rent: 2100, units: 1 } }];
+    const lineOf = (name) => mainJs.match(new RegExp('const ' + name + '\\s+=[^\\n]+'))[0];
+    const reviewSrc = ['REVIEW_VIEW', 'RESULTS_ID', 'FUNDING_ID', 'SELF_ID'].map(lineOf).join('\n') + '\n' + block(mainJs, 'const REVIEW_FIELDS = {') + ';\n'
+      + 'const reviewPrefilledIds = { flip: [], rental: [], ltr: [], brrr: [] };\n'
+      + ['function reviewSetField(', 'function refreshMask(', 'function reviewResetField(', 'function exitReviewUI(', 'function releaseReviewProtection(', 'function reviewDeal(']
+        .map((h) => block(mainJs, h)).join('\n') + '\nreturn reviewDeal;';
+    const rdeps = { document: { ...globalThis.document, querySelector: () => null }, window: win,
+      beginDealReview: (id) => DEALS.find((d) => d.id === id) || null, endDealReview: noop, rfForgetCarry: V.rfForgetCarry,
+      showPage: noop, switchRentalView: noop, CLEAR_RESULT: { flip: noop, rental: noop, ltr: noop, brrr: noop }, clearStaleWatch: noop,
+      markFlipLegacyZeros: noop, analyzerOwner: {}, isSignedIn: () => false, getUserId: () => '', clearBlockingMarks: noop, autofillAddressComponents: noop,
+      onSelfRenoToggle: noop, calcRepair: noop, updateCarryTotal: noop, refreshFlipSummaries: noop, updateSelfManage: noop, syncBandDefaults: noop,
+      escapeHtml: (s) => String(s), fmtCurrencyInput: noop };
+    const reviewDeal = new Function(...Object.keys(rdeps), reviewSrc)(...Object.values(rdeps));
+    const held = (t) => ({ note: getEl('rf-carried-' + t).hidden === false, form: JSON.stringify(state(t)) });
+    const both = () => { setup.ltr(); startFresh(); setup.brrr(); startFresh(); };
+    both(); const b0 = held('brrr'), l0 = held('ltr');
+    const rv1 = reviewDeal(9301); const r5 = returns(); const b1 = held('brrr'), l1 = held('ltr');
+    ok(rv1.status === 'reviewing' && els['l-price'].value === '210,000' && l0.note && !l1.note && b1.note === b0.note && b1.form === b0.form && r5,
+       'M35 (RF-P3 N15b) the REAL saved-deal review of a Long-Term deal releases Long-Term only (its Rapid Fire line goes): BRRRR keeps its transfer and its form exactly, so the Rentals card still returns');
+    const rv2 = reviewDeal(9302); const r6 = returns();
+    ok(rv2.status === 'reviewing' && els['b-price'].value === '150,000' && !held('brrr').note && !r6,
+       'M35b (RF-P3 N15b) reviewing the saved BRRRR deal too releases it: the card is an ordinary entry again');
+    both(); const l2 = held('ltr');
+    const rv3 = reviewDeal(9302); const r7 = returns(); const l3 = held('ltr');
+    const rv4 = reviewDeal(9301); const r8 = returns();
+    ok(rv3.status === 'reviewing' && rv4.status === 'reviewing' && l2.note && l3.note && l3.form === l2.form && r7 && !held('brrr').note && !r8,
+       'M35c (RF-P3 N15b) the reverse through the REAL review: BRRRR reviewed while Long-Term holds keeps Long-Term (form and line) and the card returning; Long-Term reviewed next, ordinary entry');
     if (hadW) globalThis.window = oldW; else delete globalThis.window; }
   delete globalThis.document; }
 

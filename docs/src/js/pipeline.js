@@ -685,13 +685,13 @@ function buildFlipEditForm(d) {
       </div>
       <div class="field-row">
         <div class="field"><label>Buying costs %</label>
-          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc1" oninput="this.dataset.zeroTyped='1'" value="${data.cc1 ?? 2}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc1" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${data.cc1 ?? 2}"><span class="sfx">%</span></div></div>
         <div class="field"><label>Selling costs %</label>
-          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc2" oninput="this.dataset.zeroTyped='1'" value="${data.cc2 ?? 5}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc2" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${data.cc2 ?? 5}"><span class="sfx">%</span></div></div>
       </div>
       <div class="field-row">
         <div class="field"><label>Carrying cost / mo</label>
-          <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="carry" oninput="this.dataset.zeroTyped='1'" value="${money(data.carry)}"></div></div>
+          <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="carry" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${money(data.carry)}"></div></div>
         <div class="field"><label>Min profit target</label>
           <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="target" value="${money(data.target)}"></div></div>
       </div>
@@ -703,9 +703,9 @@ function buildFlipEditForm(d) {
       </div>
       <div class="field-row">
         <div class="field"><label>Interest rate %</label>
-          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="rate" oninput="this.dataset.zeroTyped='1'" value="${ratePct}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="rate" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${ratePct}"><span class="sfx">%</span></div></div>
         <div class="field"><label>Points %</label>
-          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="points" oninput="this.dataset.zeroTyped='1'" value="${pointsPct}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="points" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${pointsPct}"><span class="sfx">%</span></div></div>
       </div>
       <div class="toggle-row deal-edit-toggle">
         <div><div class="toggle-label">Self-Renovating</div>

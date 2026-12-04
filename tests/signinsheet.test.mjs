@@ -173,7 +173,12 @@ if (have) {
     return cur === show(f);
   };
   const rfp2Only = (f) => f === 'docs/src/js/ltr.js' && RFP2_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')) === show(f);
-  const rfp1Only = (f) => f === 'docs/src/js/pipeline.js' && RFP1_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')) === show(f);   // RF-P1: the editor's $0 rule only
+  // RE-PINNED 2026-12-04 (RF-P3, Quinn / GPT; r3 Low 2): pipeline.js may ALSO differ by exactly one edit in each of the editor's five
+  // zero-valid fields — the typed-zero mark is set only on a TRUSTED input event. Undo exactly those five attributes first (each must
+  // occur exactly once), then RF-P1's swaps; the result must still equal 66bfeec byte for byte. No other pipeline.js change is allowed.
+  const RFP3_EDITOR = ['cc1', 'cc2', 'carry', 'rate', 'points'].map((k) => ['data-pe="' + k + '" oninput="if (event.isTrusted) this.dataset.zeroTyped=\'1\'"', 'data-pe="' + k + '" oninput="this.dataset.zeroTyped=\'1\'"']);
+  const RFP3_UNDO = (t) => { for (const [now, was] of RFP3_EDITOR) { if (t.split(now).length !== 2) return null; t = t.replace(now, () => was); } return t; };
+  const rfp1Only = (f) => { if (f !== 'docs/src/js/pipeline.js') return false; const t = RFP3_UNDO(readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')); return t != null && RFP1_UNDO(f, t) === show(f); };   // RF-P1: the editor's $0 rule; RF-P3: its trusted-only mark
   const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f);
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');

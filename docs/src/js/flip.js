@@ -127,7 +127,9 @@ function renderHoldingBreakdown(est, items, total, owned) {
     : (typedItem ? 'Your itemized total: ' : 'DealFit estimate for this property: ') + fmt(total) + '/mo, excluding loan interest and points (Financing adds those).';
   const lines = Object.keys(HOLD_ITEM_IDS).map(k => HOLD_ITEM_LABELS[k] + ' ' + fmt(items[k]) + '/mo');
   box.innerHTML = '<div class="hold-head">' + escapeText(head) + '</div><div class="hold-items">' + escapeText(lines.join(' \u00b7 ')) + '</div>'
-    + (t ? '<div class="hold-tax' + (t.flag ? ' hold-flag' : '') + '">' + escapeText(t.text) + '</div>' : '')
+    + (t ? (() => { const i = t.text.indexOf('. '); const head = i > 0 ? t.text.slice(0, i + 1) : t.text, rest = i > 0 ? t.text.slice(i + 2) : '';   // 2026-12-10: the source on request, so the step stays short on a phone
+        return '<div class="hold-tax' + (t.flag ? ' hold-flag' : '') + '">' + escapeText(head)
+          + (rest ? ' <button type="button" class="hold-src-toggle" aria-expanded="false" onclick="const s=this.nextElementSibling;s.hidden=!s.hidden;this.setAttribute(\'aria-expanded\',String(!s.hidden));this.textContent=s.hidden?\'How DealFit got this\':\'Hide\'">How DealFit got this</button><span class="hold-src" hidden> ' + escapeText(rest) + '</span>' : '') + '</div>'; })() : '')
     + '<div class="hold-plan">Insurance, utilities and upkeep are DealFit planning placeholders \u2014 replace them with your quotes.</div>';
   box.style.display = '';
 }

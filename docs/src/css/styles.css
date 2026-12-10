@@ -1182,3 +1182,43 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 .fl-glossary dl{margin:4px 0 0;font-size:12.5px;line-height:1.45}
 .fl-glossary dt{font-weight:600;margin-top:8px}
 .fl-glossary dd{margin:2px 0 0}
+
+/* ─── 2026-12-10 · guided underwriting (uwSteps.js): one step at a time; desktop three-column workspace ─── */
+.uw-steps [data-uw-step]:not(.uw-on){display:none!important}
+.uw-steps [data-uw-step].field{flex:1 1 100%}
+.uw-steps details.more-section.uw-on>summary{pointer-events:none}
+.uw-nav{margin:4px 0 10px}
+.uw-steplist{list-style:none;margin:0;padding:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.uw-steplist::-webkit-scrollbar{display:none}
+.uw-step{display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 10px;border-radius:999px;border:1px solid var(--line,rgba(255,255,255,.14));background:transparent;color:inherit;font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+.uw-step .uw-num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg2,rgba(255,255,255,.08));font-size:12px;font-weight:700}
+.uw-step.uw-cur{border-color:var(--accent,#22c55e)}
+.uw-step.uw-cur .uw-num{background:var(--accent,#22c55e);color:#04130a}
+.uw-step.uw-done .uw-num::after{content:"\2713"}
+.uw-step.uw-done .uw-num{font-size:0}
+.uw-step.uw-done .uw-num::after{font-size:12px}
+.uw-step .uw-sum{display:none}
+.uw-stepbar{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 0;padding:8px 0;background:var(--bg,#0b0b0b)}
+.uw-stepbar button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line,rgba(255,255,255,.14));background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.uw-stepbar .uw-next{background:var(--accent,#22c55e);border-color:var(--accent,#22c55e);color:#04130a}
+.uw-stepbar .uw-pos{font-size:12px;opacity:.7}
+.uw-live{margin:10px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.14));font-size:13px}
+.uw-live-h{font-weight:700;margin-bottom:6px}.uw-live-h span{font-weight:400;opacity:.7}
+.uw-lr{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.uw-lr b{font-variant-numeric:tabular-nums}
+.uw-lr.uw-neg b{color:#f87171}
+.uw-live-note,.uw-live-empty{margin-top:6px;font-size:12px;opacity:.75}
+/* Phone: the live panel collapses to its first three rows so the step stays in view */
+@media (max-width:1023px){.uw-live .uw-lr:nth-of-type(n+5){display:none}.uw-live-note{display:none}}
+/* Desktop workspace: steps left, inputs centre, live results right */
+@media (min-width:1024px){
+  #page-flip.uw-steps{display:grid;grid-template-columns:230px minmax(0,1fr) 300px;column-gap:24px;align-items:start}
+  #page-flip.uw-steps>*{grid-column:2}
+  #page-flip.uw-steps>.uw-nav{grid-column:1;grid-row:1/span 60;position:sticky;top:76px}
+  #page-flip.uw-steps>.uw-live{grid-column:3;grid-row:1/span 60;position:sticky;top:76px;margin-top:0}
+  .uw-steplist{flex-direction:column;overflow:visible}
+  .uw-step{width:100%;border-radius:10px;flex-wrap:wrap;white-space:normal;text-align:left}
+  .uw-step .uw-sum{display:block;width:100%;padding-left:28px;font-size:12px;opacity:.7}
+  .uw-stepbar{position:static}
+}
+.hold-src-toggle{background:none;border:0;padding:0 2px;font:inherit;font-size:12px;font-weight:600;color:var(--accent,#22c55e);cursor:pointer;min-height:24px}
+@media (min-width:1024px){body.uw-wide{max-width:1240px}body.uw-wide .tabbar{max-width:1240px}}

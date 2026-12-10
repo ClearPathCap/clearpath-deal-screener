@@ -1,0 +1,182 @@
+// ─── Guided underwriting: seven steps on a phone, a three-column workspace on a desktop ───────────────────────────
+// Owner direction (Aaron, 2026-12-10): "Seven guided underwriting steps. Persistent context and live result feedback.
+// Jump between completed steps. Preserve entered information when navigating. Minimize excessive scrolling."
+// Desktop: "Navigation and completed-step summaries on the left; active underwriting inputs in the center; live
+// underwriting results and economic drivers on the right." Rapid Fire stays its own single screen.
+//
+// A LAYER, not a rebuild: no field moves, is re-created or changes id. Each existing block of the Fix & Flip page carries
+// `data-uw-step="n"`; this module shows one step at a time (CSS), draws the step list, the Back / Next bar and the live
+// result panel, and reads the same fields the analyzer reads. Every value stays in its field whichever step is showing,
+// so navigation never loses, clears or saves anything. The live panel is a preview through the SAME engine
+// (computeFlip / computeFlipStress / flipNegotiationGuidance) with the analyzer's own reading rules; "Analyze" still
+// produces the full result.
+import { computeFlip, computeFlipStress, flipNegotiationGuidance } from './finance.js';
+import { parseComma, fmt } from './format.js';
+import { flipZeroEntered } from './flip.js';
+
+// Which existing block belongs to which step. Blocks are found by id, by the field an input sits in, or by class;
+// the page's markup is not edited (its structure is pinned by other suites). 0 = hidden in step mode.
+export const UW_STEP_MAP = Object.freeze({
+  byId: { 'flip-slots': 1, 'flip-more-prop': 1, 'flip-more-repair': 3, 'flip-more-fin': 4, 'flip-more-costs': 5,
+          'f-target-source': 6, 'flip-guide': 6, 'flip-input-errors': 7, 'flip-results': 7 },
+  byField: { 'f-ask': 2, 'f-arv': 2, 'f-rep': 3, 'f-target': 6 },
+  analyzeButtons: 7,
+  labels: { 'Market Regions': 1, 'Quick Look': 0, 'Refine the Analysis': 0 },
+});
+function tagBlocks(page) {
+  const set = (el, n) => { if (el) el.dataset.uwStep = String(n); };
+  for (const [id, n] of Object.entries(UW_STEP_MAP.byId)) set(document.getElementById(id), n);
+  for (const [id, n] of Object.entries(UW_STEP_MAP.byField)) { const el = document.getElementById(id); set(el && el.closest ? el.closest('.field') : null, n); }
+  for (const b of page.querySelectorAll('button.btn-analyze')) set(b, b.classList.contains('btn-analyze-refine') ? 0 : UW_STEP_MAP.analyzeButtons);   // one Analyze on the Results step
+  for (const l of page.querySelectorAll('.slabel')) { for (const [t, n] of Object.entries(UW_STEP_MAP.labels)) if (String(l.textContent).trim().startsWith(t)) set(l, n); }
+}
+
+export const UW_STEPS = Object.freeze([
+  { n: 1, title: 'Property & market' },
+  { n: 2, title: 'Price & ARV' },
+  { n: 3, title: 'Rehab' },
+  { n: 4, title: 'Financing' },
+  { n: 5, title: 'Timeline & holding' },
+  { n: 6, title: 'Profit target' },
+  { n: 7, title: 'Results' },
+]);
+
+// The analyzer's own reading rules (flip.js analyzeFlip), as a pure function of the raw field text. `zero(id)` says whether
+// a zero in that field is the investor's entry (RF-P1). Returns null until price and ARV are entered.
+export function flipPreview(raw, zero = () => false) {
+  const t = (id) => String(raw[id] ?? '').trim();
+  const zeroOr = (id, v) => (zero(id) ? 0 : v);
+  const ask = parseComma(t('f-ask')), arv = parseComma(t('f-arv')), rep = parseComma(t('f-rep'));
+  if (!ask || !arv) return null;
+  const hold = +t('f-hold') || 5;
+  const cc1 = zeroOr('f-cc1', +t('f-cc1') || 2) / 100, cc2 = zeroOr('f-cc2', +t('f-cc2') || 5) / 100;
+  const carry = zeroOr('f-carry', parseComma(t('f-carry')) || 900);
+  const target = parseComma(t('f-target')) || 40000;
+  const rate = zeroOr('f-rate', +t('f-rate') || 10) / 100, points = zeroOr('f-points', +t('f-points') || 3) / 100;
+  const self = raw['self-reno'] === true || raw['self-reno'] === 'on';
+  const pctMode = t('f-lev-p') !== '' || t('f-lev-r') !== '';
+  const levPurchase = pctMode ? (+t('f-lev-p') || 0) : null, levRehab = pctMode ? (+t('f-lev-r') || 0) : null;
+  const loan = pctMode ? 0 : (t('f-loan') === '' ? 0 : (parseComma(t('f-loan')) || 0));
+  const d = { ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, levPurchase, levRehab };
+  const e = computeFlip(d);
+  const s = computeFlipStress({ ...d, loan: e.loan, financed: e.loan > 0, target });
+  const nego = flipNegotiationGuidance({ ...d, target });
+  return { profit: e.profit, roi: e.roi, cashIn: e.cashIn, loan: e.loan, ltc: e.ltc, holdCost: e.holdCost, sellCost: e.sellCost, finCost: e.finCost,
+    stressedProfit: s.stressedProfit, target, walkAway: nego ? nego.walkAway : null, counter: nego ? nego.counter : null, ruleCeiling: nego ? nego.ruleCeiling : null };
+}
+
+const $ = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+const PREVIEW_IDS = ['f-ask', 'f-arv', 'f-rep', 'f-hold', 'f-cc1', 'f-cc2', 'f-carry', 'f-target', 'f-rate', 'f-points', 'f-lev-p', 'f-lev-r', 'f-loan'];
+function readRaw() {
+  const raw = {};
+  for (const id of PREVIEW_IDS) { const el = $(id); raw[id] = el ? el.value : ''; }
+  const s = $('self-reno'); raw['self-reno'] = !!(s && s.checked);
+  return raw;
+}
+const val = (id) => String(($(id) || {}).value || '').trim();
+// One-line summaries for the step list (what each step currently holds).
+export function stepSummaries(v = val) {
+  const money = (id) => { const n = parseComma(v(id)); return n > 0 ? fmt(n) : ''; };
+  const place = [v('f-city'), v('f-state')].filter(Boolean).join(', ');
+  const lp = v('f-lev-p'), lr = v('f-lev-r');
+  return {
+    1: place || v('f-addr') || 'Address optional',
+    2: money('f-ask') && money('f-arv') ? money('f-ask') + ' · ARV ' + money('f-arv') : 'Needed',
+    3: money('f-rep') || 'Needed',
+    4: lp !== '' || lr !== '' ? (lp || 0) + '% of price + ' + (lr || 0) + '% of rehab' : (money('f-loan') ? money('f-loan') + ' loan' : 'All cash'),
+    5: (v('f-hold') || '5') + ' mo · ' + (money('f-carry') || '$0') + '/mo · sell ' + (v('f-cc2') || '5') + '%',
+    6: money('f-target') || '$40,000',
+    7: '',
+  };
+}
+export function stepComplete(n, v = val) {
+  if (n === 2) return parseComma(v('f-ask')) > 0 && parseComma(v('f-arv')) > 0;
+  if (n === 3) return v('f-rep') !== '';
+  return true;
+}
+
+let _active = 2, _on = false;
+export function uwActiveStep() { return _active; }
+export function uwGoTo(n) {
+  const page = $('page-flip');
+  if (!page) return;
+  _active = Math.min(7, Math.max(1, +n || 1));
+  page.dataset.uwActive = String(_active);
+  for (const el of page.querySelectorAll('[data-uw-step]')) {
+    const steps = String(el.dataset.uwStep).split(' ').map(Number);
+    el.classList.toggle('uw-on', steps.includes(_active));
+    if (el.tagName === 'DETAILS' && steps.includes(_active)) el.open = true;
+  }
+  renderNav();
+  try { sessionStorage.setItem('uwStep', String(_active)); } catch { /* private mode */ }
+}
+function renderNav() {
+  const list = $('uw-steplist'), bar = $('uw-stepbar');
+  if (!list || !bar) return;
+  const sum = stepSummaries();
+  list.innerHTML = UW_STEPS.map(s => {
+    const done = s.n !== 7 && stepComplete(s.n) && s.n < _active;
+    return '<li><button type="button" class="uw-step' + (s.n === _active ? ' uw-cur' : '') + (done ? ' uw-done' : '') + '" data-uw-go="' + s.n + '"'
+      + (s.n === _active ? ' aria-current="step"' : '') + '><span class="uw-num">' + s.n + '</span><span class="uw-t">' + s.title + '</span>'
+      + (sum[s.n] ? '<span class="uw-sum">' + escapeText(sum[s.n]) + '</span>' : '') + '</button></li>';
+  }).join('');
+  const prev = UW_STEPS[_active - 2], next = UW_STEPS[_active];
+  bar.innerHTML = (prev ? '<button type="button" class="uw-back" data-uw-go="' + prev.n + '">‹ ' + prev.title + '</button>' : '<span></span>')
+    + '<span class="uw-pos">Step ' + _active + ' of 7</span>'
+    + (next ? '<button type="button" class="uw-next" data-uw-go="' + next.n + '"' + (next.n === 7 ? ' data-uw-analyze="1"' : '') + '>' + (next.n === 7 ? 'See results' : next.title + ' ›') + '</button>' : '<span></span>');
+}
+function escapeText(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+export function renderLive() {
+  const box = $('uw-live');
+  if (!box) return;
+  let p = null;
+  try { p = flipPreview(readRaw(), (id) => flipZeroEntered(id)); } catch { p = null; }
+  if (!p) { box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">Enter the price and ARV to see the deal take shape.</div>'; return; }
+  const row = (k, v, cls = '') => '<div class="uw-lr' + cls + '"><span>' + k + '</span><b>' + v + '</b></div>';
+  const neg = (x) => (x < 0 ? ' uw-neg' : '');
+  const fm = (x) => (x < 0 ? '\u2212' + fmt(-x) : fmt(x));
+  box.innerHTML = '<div class="uw-live-h">Live result <span>(est.)</span></div>'
+    + row('Projected profit', fm(p.profit), neg(p.profit))
+    + row('Your target', fmt(p.target))
+    + row('Stress-tested profit', fm(p.stressedProfit), neg(p.stressedProfit))
+    + row('Return on cash', (Math.round(p.roi * 10) / 10) + '%')
+    + row('Cash you put in', fmt(p.cashIn))
+    + (p.loan > 0 ? row('Loan', fmt(p.loan) + (p.ltc ? ' · ' + Math.round(p.ltc) + '% LTC' : '')) : row('Financing', 'All cash'))
+    + row('Holding (excl. loan)', fmt(p.holdCost)) + row('Loan interest & points', fmt(p.finCost || 0)) + row('Selling costs', fmt(p.sellCost))
+    + (p.walkAway ? row('Walk-away price', fmt(p.walkAway)) : row('Walk-away price', 'No workable price'))
+    + (String((($('f-rep') || {}).value) || '').trim() === '' ? '<div class="uw-live-empty">Repairs not entered yet \u2014 counted as $0 until step 3.</div>' : '')
+    + '<div class="uw-live-note">A preview through DealFit’s engine. Tap “See results” for the full analysis, checks and negotiation plan.</div>';
+}
+
+// Turn the layer on. `analyze` is the page's own Analyze (main.js wrapper), run when the investor goes to Results.
+export function initUwSteps({ analyze } = {}) {
+  const page = $('page-flip');
+  if (!page || _on) return;
+  _on = true;
+  tagBlocks(page);
+  page.classList.add('uw-steps');
+  // Desktop workspace: the app column widens only while Fix & Flip is the page showing (a body class; no :has()).
+  const wide = () => document.body.classList.toggle('uw-wide', page.classList.contains('active'));
+  wide(); if (typeof MutationObserver === 'function') new MutationObserver(wide).observe(page, { attributes: true, attributeFilter: ['class'] });
+  const anchor = $('flip-review-banner');
+  if (anchor) anchor.insertAdjacentHTML('afterend',
+    '<nav class="uw-nav" id="uw-nav" aria-label="Underwriting steps"><ol class="uw-steplist" id="uw-steplist"></ol></nav>'
+    + '<aside class="uw-live" id="uw-live" aria-live="polite"></aside>');
+  { const bar = document.createElement('div'); bar.className = 'uw-stepbar'; bar.id = 'uw-stepbar';   // at the foot of the step, above the tab bar
+    const res = $('flip-results'); if (res && res.parentNode === page) page.insertBefore(bar, res); else page.appendChild(bar); }
+  page.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-uw-go]') : null;
+    if (!b) return;
+    const n = +b.dataset.uwGo;
+    if (n === 7 && typeof analyze === 'function') { try { analyze(); } catch { /* the analyzer reports its own errors */ } }
+    uwGoTo(n);
+    const top = $('uw-nav'); if (top && top.scrollIntoView) top.scrollIntoView({ block: 'start' });
+  });
+  let t = null;
+  const live = () => { clearTimeout(t); t = setTimeout(() => { renderLive(); renderNav(); }, 120); };
+  page.addEventListener('input', live); page.addEventListener('change', live);
+  let start = 2; try { const s = +sessionStorage.getItem('uwStep'); if (s >= 1 && s <= 7) start = s; } catch { /* private mode */ }
+  uwGoTo(start); renderLive();
+}
+// After a Rapid Fire transfer or a saved-deal review: show the numbers that just arrived.
+export function uwShow(n) { if (_on) { uwGoTo(n); renderLive(); } }

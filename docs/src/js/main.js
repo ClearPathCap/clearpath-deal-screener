@@ -65,6 +65,7 @@ import { pendingSave, createPlanIntent, saveResumeDecision,
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
 import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate } from './flip.js';
 import { suggestMarket, dealMarketPlan } from './dealMarket.js';
+import { initUwSteps } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
@@ -2787,6 +2788,7 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();
+try { initUwSteps({ analyze: () => (window.analyzeFlip || analyzeFlip)() }); } catch (e) { console.warn('Guided steps unavailable:', e); }   // 2026-12-10: seven guided steps / desktop workspace
 renderGuideMarketIntel();   // item 4: build region intel from selected markets
 // Public tool pages (/risk-evaluation/ and the calculator pages) link in as
 // /?tool=<name>: open that analyzer and strip the parameter. Nothing is

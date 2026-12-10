@@ -64,7 +64,7 @@ export function flipPreview(raw, zero = () => false) {
   const ask = parseComma(t('f-ask')), arv = parseComma(t('f-arv')), rep = parseComma(t('f-rep'));
   if (!ask || !arv) return null;
   const hold = +t('f-hold') || 5;
-  const cc1 = zeroOr('f-cc1', +t('f-cc1') || 2) / 100, cc2 = zeroOr('f-cc2', +t('f-cc2') || 5) / 100;
+  const cc1 = zeroOr('f-cc1', +t('f-cc1') || 2) / 100, cc2 = (t('f-cc2') === '' ? 6 : zeroOr('f-cc2', +t('f-cc2') || 5)) / 100;   // the analyzer's rule
   const carry = zeroOr('f-carry', parseComma(t('f-carry')) || 900);
   const target = parseComma(t('f-target')) || 40000;
   const rate = zeroOr('f-rate', +t('f-rate') || 10) / 100, points = zeroOr('f-points', +t('f-points') || 3) / 100;
@@ -99,7 +99,7 @@ export function stepSummaries(v = val) {
     2: money('f-ask') && money('f-arv') ? money('f-ask') + ' · ARV ' + money('f-arv') : 'Needed',
     3: money('f-rep') || 'Needed',
     4: lp !== '' || lr !== '' ? (lp || 0) + '% of price + ' + (lr || 0) + '% of rehab' : (money('f-loan') ? money('f-loan') + ' loan' : 'All cash'),
-    5: (v('f-hold') || '5') + ' mo · ' + (money('f-carry') || '$0') + '/mo · sell ' + (v('f-cc2') || '5') + '%',
+    5: (v('f-hold') || '5') + ' mo · ' + (money('f-carry') || '$0') + '/mo · sell ' + (v('f-cc2') || '6') + '%',
     6: money('f-target') || '$40,000',
     7: '',
   };
@@ -122,7 +122,7 @@ export function uwGoTo(n) {
     el.classList.toggle('uw-on', steps.includes(_active));
     if (el.tagName === 'DETAILS' && steps.includes(_active)) el.open = true;
   }
-  renderNav();
+  renderNav(); renderLive();   // final review A: every step change shows the live result for the form as it is now
   try { sessionStorage.setItem('uwStep', String(_active)); } catch { /* private mode */ }
 }
 function renderNav() {
@@ -183,7 +183,7 @@ export function initUwSteps({ analyze } = {}) {
   tagBlocks(page);
   page.classList.add('uw-steps');
   // Desktop workspace: the app column widens only while Fix & Flip is the page showing (a body class; no :has()).
-  const wide = () => document.body.classList.toggle('uw-wide', page.classList.contains('active'));
+  const wide = () => { document.body.classList.toggle('uw-wide', page.classList.contains('active')); if (page.classList.contains('active')) uwRefresh(); };   // arriving on the page (e.g. from Rapid Fire) refreshes the live result
   wide(); if (typeof MutationObserver === 'function') new MutationObserver(wide).observe(page, { attributes: true, attributeFilter: ['class'] });
   const anchor = $('flip-review-banner');
   if (anchor) anchor.insertAdjacentHTML('afterend',
@@ -215,3 +215,6 @@ export function initUwSteps({ analyze } = {}) {
 }
 // After a Rapid Fire transfer or a saved-deal review: show the numbers that just arrived.
 export function uwShow(n) { if (_on) { uwGoTo(n); renderLive(); } }
+// Final review A: code that fills or clears the form (saved-deal review, Clear & New Deal, a Rapid Fire transfer) fires no
+// input event, so it calls this — the live result and step summaries then match the form.
+export function uwRefresh() { if (_on) { renderLive(); renderNav(); } }

@@ -65,7 +65,7 @@ import { pendingSave, createPlanIntent, saveResumeDecision,
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
 import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate } from './flip.js';
 import { suggestMarket, dealMarketPlan } from './dealMarket.js';
-import { initUwSteps, touchSelects } from './uwSteps.js';
+import { initUwSteps, touchSelects, uwRefresh } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
@@ -478,7 +478,8 @@ function reviewDeal(id) {
       if (typeof refreshFinNote === 'function') refreshFinNote();
     }
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(true);   // the saved deal's figures stand
-    { const c = document.getElementById('f-carry'); if (c && String(c.value).trim() === '') c.value = '900'; }   // a record with no holding cost keeps the $900 it always had (the old form default), never an estimate
+    { const c = document.getElementById('f-carry'); if (c && String(c.value).trim() === '') c.value = '900'; }
+    if (typeof uwRefresh === 'function') uwRefresh();   // final review A: the live result shows the reviewed deal   // a record with no holding cost keeps the $900 it always had (the old form default), never an estimate
     refreshFlipHolding();
   }
   if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof rentalDM === 'function' && typeof dealMarketPlan === 'function') {   // 2026-12-10: the deal's own market choice comes back with it
@@ -742,6 +743,7 @@ function clearNewDeal(type) {
     for (const id of ['f-h-tax', 'f-h-ins', 'f-h-util', 'f-h-misc']) { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.reviewPrefill; } }   // 2026-12-10: the itemized holding inputs go with the deal
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(false);   // a fresh form is no saved deal
     if (typeof refreshFlipHolding === 'function') refreshFlipHolding();   // 2026-12-10: the fresh form's holding cost is this property's estimate
+    if (typeof uwRefresh === 'function') uwRefresh();   // final review A: the live result empties with the form
     updateCarryTotal();
     if (typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: percentage financing cleared → the loan box is editable again
     refreshFlipSummaries();   // DF-P1: collapsed section summaries follow the cleared form

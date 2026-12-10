@@ -159,7 +159,7 @@ export function buildDealSummaryText(d) {
     lines.push('FIX & FLIP ANALYSIS');
     lines.push('Asking: ' + money(data.ask) + '  |  ARV: ' + money(data.arv));
     lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : ''));
-    { const d = data; lines.push('Financing: ' + ((d.loanMode === 'pct' && d.loan > 0) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)' : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash')); }   // 2026-12-10: the financing mode travels with the deal
+    { const d = data; lines.push('Financing: ' + ((d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)' : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash')); }   // 2026-12-10: the financing mode travels with the deal
     lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));
     lines.push('Max offer (' + (data.self ? '75' : '70') + '% rule): ' + money(data.maxOffer));
   } else if (d.type === 'ltr') {

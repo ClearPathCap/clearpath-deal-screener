@@ -222,7 +222,8 @@ export function analyzeFlip() {
   const rep    = parseComma(document.getElementById('f-rep').value);
   const hold   = +document.getElementById('f-hold').value || 5;
   const cc1    = zeroOr('f-cc1', +document.getElementById('f-cc1').value || 2) / 100;
-  const cc2    = zeroOr('f-cc2', +document.getElementById('f-cc2').value || 5) / 100;
+  const cc2Raw = String(document.getElementById('f-cc2').value ?? '').trim();
+  const cc2    = (cc2Raw === '' ? 6 : zeroOr('f-cc2', +cc2Raw || 5)) / 100;   // final review C: a blank field is the 6% planning default; a legacy saved 0 keeps its 5% fallback
   const carry  = zeroOr('f-carry', parseComma(document.getElementById('f-carry').value) || 900);
   const target = parseComma(document.getElementById('f-target').value) || 40000;
   const sqft   = +document.getElementById('sqft').value || 0;

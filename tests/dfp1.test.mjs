@@ -257,7 +257,7 @@ function runFlip(f, { typed = true } = {}) {
 function engine(f, { old = false } = {}) {
   const n = (s) => FMT.parseComma(String(s));
   const z = (raw, v) => (!old && flip.isExplicitZero(raw) ? 0 : v);
-  const ask = n(f.ask), arv = n(f.arv), rep = n(f.rep), hold = +(f.hold ?? 5) || 5, cc1 = z(f.cc1, +(f.cc1 ?? 2) || 2) / 100, cc2 = z(f.cc2, +(f.cc2 ?? 6) || 5) / 100;
+  const ask = n(f.ask), arv = n(f.arv), rep = n(f.rep), hold = +(f.hold ?? 5) || 5, cc1 = z(f.cc1, +(f.cc1 ?? 2) || 2) / 100, cc2 = (String(f.cc2 ?? '6').trim() === '' ? 6 : z(f.cc2, +(f.cc2 ?? 6) || 5)) / 100;   // final review C: a blank selling field is the 6% default
   // A blank holding cost is this property's estimate (the one the analyzer displayed; its figures are tested independently in uwaudit §T).
   const blankCarry = f.carry === undefined;   // an untouched form; an explicit '' keeps the old fallback meaning (Y8)
   const est = flip.getFlipHoldEstimate();
@@ -602,7 +602,7 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
   const kept = marks().length === 5; const rU = analyze();
   el('f-cc1').value = '0'; el('f-cc1').dispatchEvent(ev(true));   // the investor deliberately types 0
   const fT = fOf(); const rT = analyze();
-  ok(kept && Math.round(rU.profit) === 59050 && marks().join() === 'carry,cc2,rate,points' && same(rT, engine({ ...fT, carry: '', cc2: '', rate: '', points: '' })) && JSON.stringify(rT.zeroEntered) === '["cc1"]',
+  ok(kept && Math.round(rU.profit) === 59050 && marks().join() === 'carry,cc2,rate,points' && same(rT, engine({ ...fT, carry: '', cc2: 'legacy-zero', rate: '', points: '' }))   /* final review C: '' now means the 6% default; a legacy saved 0 keeps the 5% fallback */ && JSON.stringify(rT.zeroEntered) === '["cc1"]',
      'Y8 a programmatic event or an edit to another field changes nothing ($59,050); typing 0 into buying % honors that one entry and records it, the other legacy zeros keep 6dc029e');
   // Y9 deal switching and a fresh deal: marks never leak.
   fresh(); review({ ...REC, ...ALL0 }); const m1 = marks().length;

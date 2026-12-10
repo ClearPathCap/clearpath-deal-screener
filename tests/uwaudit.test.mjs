@@ -323,5 +323,12 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(w.includes('f-arv') && !ok1.includes('f-arv'), 'AA1 (N1) an ARV over three times price plus repairs ($2,350,000 vs $185,000) is called out; a normal ARV is not');
 }
 
+// ── AB. Final review B: the shared view calls a mixed (older-release-edited) record a fixed loan ──
+{ const SV2 = await import('../docs/src/js/sharedView.js');
+  const mixed = { type: 'flip', ask: 130000, arv: 230000, rep: 50000, hold: 8, cc1: 2, cc2: 8, carry: 500, target: 30000, loan: 164750, rate: 0.11, points: 0.03, loanMode: 'pct', levPurchase: 85, levRehab: 100 };
+  const good = { ...mixed, ask: 135000 };
+  ok(/\$164,750 fixed loan/.test(SV2.buildSharedDealHTML({ name: 'm', type: 'flip', data: mixed })) && /85% of price \+ 100% of rehab/.test(SV2.buildSharedDealHTML({ name: 'g', type: 'flip', data: good })),
+     'AB1 a record whose percentages no longer give its loan is shown as a fixed loan; a consistent one as percentages'); }
+
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

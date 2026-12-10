@@ -18,18 +18,23 @@
 const SC_SRC = 'SC Association of Counties, 2025 Property Tax Rates by County (tax year 2025)';
 const sc = (key, city, county, school, mills, ownerMills, parts, note) =>
   ({ key, state: 'SC', city, county, school, ratio: 0.06, ownerRatio: 0.04, mills, ownerMills, parts, note: note || '', source: SC_SRC, year: 2025 });
+const YORK_SRC = 'York County Auditor, 2026 Millage Levies (tax year 2026)';
+const yk = (key, city, school, mills, ownerMills, parts, note) =>
+  ({ key, state: 'SC', city, county: 'York County', school, ratio: 0.06, ownerRatio: 0.04, mills, ownerMills, parts, note: note || '', source: YORK_SRC, year: 2026 });
 export const TAX_JURISDICTIONS = Object.freeze([
-  sc('sc-rock-hill', 'Rock Hill', 'York County', 'Rock Hill School District 3', 0.4300, 0.2149,
-     'county 68.2 + city 94.7 + school countywide 30.0 + school bonds 52.0 + special school 185.1',
-     'Inside the Rock Hill landscape district add 5.8 mills.'),
-  sc('sc-fort-mill', 'Fort Mill', 'York County', 'Fort Mill School District 4', 0.5738, 0.2372,
-     'county 68.2 + town 83.0 + school countywide 30.0 + school bonds 86.0 + special school 306.6', 'Plus a $72 stormwater fee per unit.'),
-  sc('sc-tega-cay', 'Tega Cay', 'York County', 'Fort Mill School District 4', 0.5768, 0.2402,
-     'county 68.2 + city 86.0 + school countywide 30.0 + school bonds 86.0 + special school 306.6', 'Plus a $204 stormwater fee.'),
-  sc('sc-clover', 'Clover', 'York County', 'Clover School District 2', 0.5241, 0.2487,
-     'county 68.2 + town 134.5 + school countywide 30.0 + school bonds 46.0 + special school 245.4'),
-  sc('sc-york', 'York', 'York County', 'York School District 1', 0.5337, 0.2719,
-     'county 68.2 + city 110.7 + school countywide 30.0 + school bonds 93.0 + special school 231.8'),
+  // York County, tax year 2026: the county's own "2026 Millage Levies" (York County Auditor, published October 2026). It replaces the
+  // 2025 rate-book figures for these five places. Owner-occupied comparison = the county's published owner-occupied total.
+  yk('sc-rock-hill', 'Rock Hill', 'Rock Hill School District 3', 0.4250, 0.2099,
+     'county 67.2 + city 94.7 + school countywide 30.0 + school bonds 47.0 + special school 185.1 + school capital maintenance 1.0',
+     'Inside the Rock Hill special-assessment district (RL) add 5.8 mills.'),
+  yk('sc-fort-mill', 'Fort Mill', 'Fort Mill School District 4', 0.5836, 0.2365,
+     'county 67.2 + town 87.0 + school countywide 30.0 + school bonds 82.3 + special school 317.1', 'Plus a $72 stormwater fee per unit.'),
+  yk('sc-tega-cay', 'Tega Cay', 'Fort Mill School District 4', 0.5826, 0.2355,
+     'county 67.2 + city 86.0 + school countywide 30.0 + school bonds 82.3 + special school 317.1', 'Plus a $204 stormwater fee.'),
+  yk('sc-clover', 'Clover', 'Clover School District 2', 0.5481, 0.2577,
+     'county 67.2 + town 144.5 + school countywide 30.0 + school bonds 46.0 + special school 260.4'),
+  yk('sc-york', 'York', 'York School District 1', 0.5327, 0.2709,
+     'county 67.2 + city 110.7 + school countywide 30.0 + school bonds 93.0 + special school 231.8'),
   sc('sc-indian-land', 'Indian Land', 'Lancaster County', 'Lancaster County School District', 0.3382, 0.1622,
      'county 92.6 + school debt 65.0 + school operating 176.0 + USC-Lancaster 4.6 (unincorporated)', 'Plus a $240 Indian Land fire fee.'),
   sc('sc-lancaster', 'Lancaster', 'Lancaster County', 'Lancaster County School District', 0.5480, 0.3720,

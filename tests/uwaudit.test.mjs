@@ -157,11 +157,12 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
 {
   const PT = await import('../docs/src/js/propertyTax.js');
   const CLT = { name: 'Charlotte NC', taxRate: 0.0083 }, GVL = { name: 'Greenville SC', taxRate: 0.0057 };
-  // T1 Rock Hill, SC (York County, Rock Hill School District 3): 6% of value × (68.2 + 94.7 + 30.0 + 52.0 + 185.1 = 430.0 mills).
+  // T1 Rock Hill, SC (York County, Rock Hill School District 3), tax year 2026 (York County Auditor, 2026 Millage Levies):
+  // 6% of value × (67.2 + 94.7 + 30.0 + 47.0 + 185.1 + 1.0 = 425.0 mills). Owner-occupied: 4% × 209.9 (the county's published figure).
   const rh = PT.estimateInvestmentTax({ state: 'SC', city: 'Rock Hill', value: 135000, market: CLT, fallbackPct: 1.25 });
-  ok(rh.method === 'jurisdiction' && near(rh.rate, 0.06 * 0.4300, 1e-9) && rh.annual === Math.round(135000 * 0.06 * 0.430) && rh.annual === 3483 && rh.flag === null
-     && /Rock Hill, SC/.test(rh.text) && /York County/.test(rh.text) && /about 0\.86%/.test(rh.text) && /verify with the county/.test(rh.text),
-     'T1 Rock Hill, SC investment property: 2.58% of value ($3,483 a year on $135,000); an owner-occupied home would pay about 0.86%');
+  ok(rh.method === 'jurisdiction' && near(rh.rate, 0.06 * 0.4250, 1e-9) && rh.annual === Math.round(135000 * 0.06 * 0.425) && rh.annual === 3443 && rh.flag === null
+     && /Rock Hill, SC/.test(rh.text) && /York County/.test(rh.text) && /about 0\.84%/.test(rh.text) && /tax year 2026/.test(rh.text) && /verify with the county/.test(rh.text),
+     'T1 Rock Hill, SC investment property (tax year 2026): 2.55% of value ($3,443 a year on $135,000); an owner-occupied home would pay about 0.84%');
   // T2 the market never supplies the jurisdiction: Rock Hill with the Charlotte market is still taxed as SC, not at NC's rate.
   const rhG = PT.estimateInvestmentTax({ state: 'SC', city: 'Rock Hill', value: 135000, market: GVL, fallbackPct: 1.25 });
   ok(rh.annual === rhG.annual && rh.annual !== Math.round(135000 * CLT.taxRate) && !/Charlotte/.test(rh.text),
@@ -188,8 +189,8 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(bad.length === 0 && PT.TAX_JURISDICTIONS.filter(j => j.state === 'SC').length >= 20, 'T6 every SC jurisdiction\'s millage equals its listed components; 6% investment ratio (' + (bad.map(j => j.key).join(', ') || 'none differ') + ')');
   // T7 the itemized holding estimate: tax on the price + $125 insurance + $200 utilities + $100 upkeep (DealFit placeholders), no loan costs.
   const h = PT.holdingEstimate({ state: 'SC', city: 'Rock Hill', value: 135000, market: CLT, fallbackPct: 1.25 });
-  ok(h.items.tax === Math.round(3483 / 12) && h.items.ins === 125 && h.items.util === 200 && h.items.misc === 100 && h.total === 290 + 425 && !h.taxMissing,
-     'T7 Rock Hill holding cost on $135,000: tax $290 + insurance $125 + utilities $200 + upkeep $100 = $715 a month (was the Greenville market\'s $3,250)');
+  ok(h.items.tax === Math.round(3443 / 12) && h.items.ins === 125 && h.items.util === 200 && h.items.misc === 100 && h.total === 287 + 425 && !h.taxMissing,
+     'T7 Rock Hill holding cost on $135,000 (tax year 2026): tax $287 + insurance $125 + utilities $200 + upkeep $100 = $712 a month (was the Greenville market\'s $3,250)');
   // T8 no market and no address: the flat placeholder, flagged — never a silent number.
   const nn = PT.estimateInvestmentTax({ state: '', city: '', value: 200000, market: null, fallbackPct: 1.25 });
   ok(nn.method === 'fallback' && nn.annual === 2500 && nn.flag === 'unreviewed', 'T8 no market or address: 1.25% placeholder, flagged');
@@ -198,9 +199,9 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
      'T9 market state and jurisdiction lookup normalise names');
   // T10 the analyzer's estimate helper uses the property's jurisdiction and the market's LTR rate only as a same-state fallback.
   const FLP = await import('../docs/src/js/flip.js');
-  ok(FLP.flipHoldingFor({ slug: 'charlotte-nc', price: 135000, city: 'Rock Hill', state: 'SC' }).total === 715
+  ok(FLP.flipHoldingFor({ slug: 'charlotte-nc', price: 135000, city: 'Rock Hill', state: 'SC' }).total === 712
      && FLP.flipHoldingFor({ slug: 'charlotte-nc', price: 135000 }).items.tax === Math.round(135000 * 0.0083 / 12),
-     'T10 flipHoldingFor: Rock Hill under Charlotte = $715; no address = Charlotte\'s market rate');
+     'T10 flipHoldingFor: Rock Hill under Charlotte = $712; no address = Charlotte\'s market rate');
 }
 
 // ── U. Per-deal market (owner direction 2026-12-10): suggested from the property, chosen per deal, never a locked slot's ──

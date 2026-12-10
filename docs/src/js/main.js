@@ -5,7 +5,7 @@ import { analyzeFlip, setFlipPreset, resetFlip, getLastFlipResult, clearLastFlip
 import { analyzeRental, setRentalPreset, resetRental, clearLastRentalResult, getLastRentalResult } from './rental.js';
 import { analyzeLtr, setLtrPreset, resetLtr, getLastLtrResult, clearLastLtrResult, ltrVacancyPct } from './ltr.js';
 import { analyzeBrrr, setBrrrPreset, resetBrrr, clearLastBrrrResult, getLastBrrrResult } from './brrr.js';
-import { setRepairTier, calcRepair, useRepairEstimate,
+import { setRepairTier, calcRepair, useRepairEstimate, undoRepairEstimate, refreshUseEstimateLabel,
          onSelfRenoToggle, updateRepairRangesForMarket,
          repairFieldShouldSelectOnFocus }                            from './repair.js';
 import { saveDeal as _saveDeal, renderPipeline,
@@ -275,6 +275,7 @@ const REVIEW_FIELDS = {
   flip: [['f-addr','addr','t'], ['f-ask','ask','$'], ['f-arv','arv','$'], ['f-rep','rep','$'], ['f-hold','hold','n'],
          ['f-cc1','cc1','n'], ['f-cc2','cc2','n'], ['f-carry','carry','$'], ['f-target','target','$'], ['sqft','sqft','n0'],
          ['f-loan','loan','$0'], ['f-rate','rate','x100'], ['f-points','points','x100'],
+         ['f-lev-p','levPurchase','n0'], ['f-lev-r','levRehab','n0'],   // audit 2026-12-10: percentage financing (blank on older records)
          ['f-ptype','ptype','sel'], ['f-units','units','n0'],   // A4: optional facts — a record without them resets to blank
          ['f-city','city','t'], ['f-state','state','t']],        // A1: structured City / State (blank when the record lacks them)
   ltr:  [['l-addr','addr','t'], ['l-city','city','t'], ['l-state','state','t'], ['l-price','price','$'], ['l-rent','rent','$'], ['l-units','units','n'], ['l-down','down','n'],
@@ -450,7 +451,8 @@ function reviewDeal(id) {
   if (selfEl) selfEl.checked = type === 'flip' ? !!data.self : (data.pm === 0);
   if (selfEl && type === 'flip' && selfEl.dataset) selfEl.dataset.reviewPrefill = '1';   // DF-P1: the quick read labels it "From your saved deal" until the user toggles it
   if (type === 'rental') updateSelfManage();                       // PM field/label follow the toggle
-  if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }   // repair UI + carry total (f-rep protected); DF-P1 section summaries show the saved values
+  if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }
+  if (type === 'flip' && typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: a reviewed deal's financing form (dollar or percentages)   // repair UI + carry total (f-rep protected); DF-P1 section summaries show the saved values
   if (type === 'ltr' || type === 'brrr') {
     // One band sync from the SAVED unit count: property-type select (stored
     // 'Multifamily' → the 5–8 / 9+ option), rent label, live 9+ hint, band
@@ -675,7 +677,7 @@ function clearNewDeal(type) {
   resetAnalyzerProtection(type);
   { const rid = getReviewingDealId(); const rd = rid != null ? getDeals().find(d => d.id === rid) : null; if (rid != null && (!rd || rd.type === type)) cancelDealReview(type); }
   if (type === 'flip') {
-    ['f-addr','f-city','f-state','f-ask','f-arv','f-rep','sqft'].forEach(id => {
+    ['f-addr','f-city','f-state','f-ask','f-arv','f-rep','sqft','f-lev-p','f-lev-r'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
     });
@@ -698,6 +700,7 @@ function clearNewDeal(type) {
     document.getElementById('flip-notes').value     = '';
     calcRepair();
     updateCarryTotal();
+    if (typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: percentage financing cleared → the loan box is editable again
     refreshFlipSummaries();   // DF-P1: collapsed section summaries follow the cleared form
   } else if (type === 'ltr') {
     ['l-addr','l-city','l-state','l-price','l-rent','l-tax','l-ins'].forEach(id => {
@@ -1541,20 +1544,30 @@ const planTitle = (t) => `<div class="plan-sec-title">${t}</div>`;
 function renderFlipPlanHTML(data) {
   const sc = computeNegotiationScenario(data);
   const row = planRow, title = planTitle;
+  // Audit 2026-12-10: every scenario names its loan, flags leverage that cannot be real, and says plainly when a
+  // positive stressed profit still misses the investor's own target.
   const scenarioRows = (a) => {
     const pCls = flipProfitClass(a.profit, sc.target);
     const mos  = mosLabel(a.marginOfSafety);
     const range = a.rangeStatus === 'in' ? 'Inside DealFit range'
       : a.rangeStatus === 'above' ? 'Above DealFit range' : 'Below DealFit range';
-    return [
+    const stressTxt = fmt(Math.round(a.stressedProfit)) + (a.stressedProfit >= 0 && a.stressedProfit < sc.target ? ' — ' + fmt(Math.round(sc.target - a.stressedProfit)) + ' short of your target' : '');
+    const out = [];
+    if (a.loan > 0) {
+      out.push(row('Loan (est.)' + (sc.loanMode === 'pct' ? ' — ' + sc.levPurchase + '% of price + ' + sc.levRehab + '% of rehab' : ' — fixed'), fmt(Math.round(a.loan)) + ' · ' + (Math.round(a.ltc * 10) / 10) + '% LTC', a.loanExceedsCost ? 'bad' : ''));
+      if (a.loanExceedsCost) out.push('<div class="plan-flag bad">At this price the ' + fmt(Math.round(a.loan)) + ' loan is more than the purchase plus rehab (' + (Math.round(a.ltc * 10) / 10) + '% of cost). That is not a realistic loan, so the cash and ROI figures below are not meaningful. Enter your financing as percentages to re-figure the loan at each price.</div>');
+    }
+    out.push(
       row('Projected profit', fmt(a.profit), pCls),
-      row('Cash-on-Cash ROI', pct(a.roi), pCls),
+      row('Cash invested', a.loanExceedsCost ? 'n/a' : fmt(Math.round(a.cashIn))),
+      row('Cash-on-Cash ROI', a.loanExceedsCost ? 'n/a' : pct(a.roi), a.loanExceedsCost ? '' : pCls),
       row('Total project cost (incl. selling costs)', fmt(Math.round(a.totalProject))),
       row('Your Min Profit Target', a.targetMet ? 'PASS' : 'FAIL — ' + fmt(sc.target - a.profit) + ' short', a.targetMet ? 'good' : 'bad'),
       row('DealFit suggested range', range, a.rangeStatus === 'below' ? 'warn' : 'good'),
-      row('Stress-test profit (ARV −5%, rehab +10%, +1mo)', fmt(Math.round(a.stressedProfit)), a.stressedProfit >= 0 ? 'good' : 'bad'),
+      row('Stress-test profit (ARV −5%, rehab +10%, +1mo)', stressTxt, a.stressedProfit < 0 ? 'bad' : a.stressedProfit < sc.target ? 'warn' : 'good'),
       row('Margin of safety', mos.label, mos.cls),
-    ].join('');
+    );
+    return out.join('');
   };
   if (!sc || sc.noWorkablePrice) {
     return (sc && sc.ruleCeiling <= 0)
@@ -1562,34 +1575,37 @@ function renderFlipPlanHTML(data) {
       : '<p>No purchase price above $0 meets your ' + (sc ? fmt(sc.target) : '') + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.</p>';
   }
   const g = sc.guidance;
-  const parts = [
-    row('Current ask', fmt(sc.originalAsk)),
-  ];
+  const ruleName = (data.self ? '75' : '70') + '% rule price';
+  const price = (name, val, why, key) => '<div class="plan-price' + (key ? ' pp-key' : '') + '"><div class="pp-head"><span class="pp-name">' + name + '</span><span class="pp-val">' + val + '</span></div><div class="pp-why">' + why + '</div></div>';
+  const parts = [row('Current ask', fmt(sc.originalAsk))];
+  // The four prices, in the order an investor uses them, each with what it is (audit 2026-12-10, item 5).
+  parts.push(title('Your prices'));
+  const ladder = [];
+  if (sc.counter !== null && !sc.askBelowWalkAway) ladder.push(price('Opening offer', fmt(sc.counter), 'Where to start. It leaves ' + fmt(sc.cushionDollars) + ' of room to move up before your walk-away price.', false));
+  ladder.push(price('Walk-away price', fmt(sc.walkAway), 'The most to pay: the lower of the two prices below' + (sc.ruleBound ? ' — here the ' + ruleName + '.' : ' — here your target ceiling.'), true));
+  ladder.push(price('Max price for your ' + fmt(sc.target) + ' target', sc.userCeiling != null ? fmt(sc.userCeiling) : 'None', 'The highest price that still leaves your Min Profit Target, with every cost in this analysis' + (sc.loanMode === 'pct' ? ' and the loan re-figured at that price.' : sc.loanMode === 'fixed' ? ' and your loan held at ' + fmt(Math.round(sc.loanAtAsk)) + '.' : '.'), false));
+  ladder.push(price(ruleName.charAt(0).toUpperCase() + ruleName.slice(1), fmt(Math.max(0, sc.ruleCeiling)), (data.self ? '75' : '70') + '% of ARV minus repairs. A quick screening rule of thumb, not your deal’s economics.', false));
+  parts.push('<div class="plan-ladder">' + ladder.join('') + '</div>');
+  if (sc.loanMode === 'fixed') parts.push('<div class="plan-flag">Your loan is a fixed ' + fmt(Math.round(sc.loanAtAsk)) + ' at every price in this plan. At a lower price the same loan covers more of the cost; enter your financing as percentages to re-figure it at each price.</div>');
   if (sc.askBelowWalkAway) {
-    // §G2: the ask already clears the user's ceiling — no counter required.
-    parts.push(row('Walk-away ceiling', fmt(sc.walkAway)));
-    parts.push('<p style="margin:10px 0 0">The asking price is already at or below your walk-away ceiling — negotiate from the ask; no counter is required. The ceiling is shown for reference.</p>');
+    parts.push('<p style="margin:10px 0 0">The asking price is already at or below your walk-away price — negotiate from the ask; no counter is required.</p>');
   } else if (sc.counter === null) {
-    // §G3: DealFit high range unreachable — show the walk-away, say so plainly.
-    parts.push(row('Walk-away ceiling', fmt(sc.walkAway)));
-    parts.push('<p style="margin:10px 0 0">DealFit&#8217;s suggested project-profit range is not achievable under current assumptions, so no comfortable counter is suggested. Your walk-away ceiling above still holds.</p>');
-  } else {
-    parts.push(row('Suggested counter', fmt(sc.counter)));
-    parts.push(row('Walk-away ceiling', fmt(sc.walkAway)));
-    parts.push(row('Cushion to ceiling', fmt(sc.cushionDollars) + ' / ' + (Math.round(sc.cushionPct * 10) / 10) + '%'));
+    parts.push('<p style="margin:10px 0 0">DealFit&#8217;s suggested project-profit range is not achievable under current assumptions, so no comfortable opening offer is suggested. Your walk-away price above still holds.</p>');
   }
   if (sc.atCounter && !sc.askBelowWalkAway && sc.counter !== null) {
-    parts.push(title('At the suggested counter — ' + fmt(sc.counter)));
+    parts.push(title('At the opening offer — ' + fmt(sc.counter)));
     parts.push(scenarioRows(sc.atCounter));
   }
   if (sc.atWalkAway) {
-    parts.push(title('At the walk-away ceiling — ' + fmt(sc.walkAway)));
+    parts.push(title('At the walk-away price — ' + fmt(sc.walkAway)));
     parts.push(scenarioRows(sc.atWalkAway));
   }
   parts.push(title('Your numbers vs DealFit'));
   parts.push(row('Your Min Profit Target', fmt(sc.target)));
   parts.push(row('DealFit suggested project profit', fmt(g.low) + '–' + fmt(g.high) + ' (est.)'));
   if (g.laborAllowance > 0) parts.push(row('Owner-labor allowance (est.)', fmt(Math.round(g.laborAllowance))));
+  // Audit 2026-12-10, item 6: where the strong-deal bar comes from, and how it differs from the investor's target.
+  parts.push('<p style="margin:10px 0 0;font-size:12.5px">Your target sets your prices. The grade is separate: DealFit calls a flip a strong signal only at ' + fmt(sc.strongBar) + ' profit or more ($50,000 or your target, whichever is higher), at least 15% ROI, and a stress test that stays positive.</p>');
   parts.push('<p style="margin:10px 0 0;font-size:11px">DealFit estimate only. Not a guarantee, an offer, or a lender requirement — sellers accept or reject on their own terms.</p>');
   return parts.join('');
 }
@@ -2626,6 +2642,7 @@ Object.assign(window, {
   manageSubscription,
   calcRepair,
   useRepairEstimate: (...a) => { const r = useRepairEstimate(...a); refreshStale('flip'); return r; },
+  undoRepairEstimate: (...a) => { const r = undoRepairEstimate(...a); refreshStale('flip'); return r; },
   updateSelfReno,
   // pipeline
   saveDeal,
@@ -2880,6 +2897,7 @@ if (repField) {
   repField.addEventListener('input', () => {
     repField.dataset.userEdited = '1';
     delete repField.dataset.autoFilled;
+    refreshUseEstimateLabel(+(document.getElementById('repair-est')?.dataset?.mid || 0));   // audit 2026-12-10: the button names what it would replace
   });
   // P2-1: while the value on screen is still the estimator's, focusing the field
   // offers it up for replacement instead of parking a caret mid-number. A pointer
@@ -2900,6 +2918,51 @@ if (repField) {
   });
   repField.addEventListener('blur', () => { selectOnRelease = false; });
 }
+
+// ─── Underwriting audit 2026-12-10 · prefilled numbers are replaced, not appended to ─
+// A phone tap parks the caret wherever the finger lands, so a digit typed into a prefilled "5" became 65 or 56 (the
+// Rock Hill hold). While a field still holds the value DealFit put there (the investor has not typed in it), focusing
+// it selects the whole value so the next keystroke replaces it — the same law as Repair Costs above (P2-1). Once the
+// investor has typed in a field, focusing it never selects; their caret stays where they put it.
+for (const id of ['f-hold', 'f-carry', 'f-target', 'f-rate', 'f-points', 'f-cc1', 'f-cc2']) {
+  const el = document.getElementById(id);
+  if (!el) continue;
+  let selectOnRelease = false;
+  el.addEventListener('focus', () => {
+    if (el.dataset.userEdited || String(el.value).trim() === '') return;
+    selectOnRelease = true;
+    try { el.select(); } catch { /* older engines: caret stays put */ }
+  });
+  el.addEventListener('mouseup', e => { if (!selectOnRelease) return; selectOnRelease = false; e.preventDefault(); });
+  el.addEventListener('blur', () => { selectOnRelease = false; });
+}
+// Financing: rate and points are only used once a loan amount is entered — say so beside them, and dim them until then.
+// Percentage financing (audit 2026-12-10): while either percentage box holds a value, the loan amount is DERIVED from the
+// price and rehab on screen — shown in the loan box, read-only, with the formula beside it. Clearing both returns the box
+// to a typed dollar amount.
+function refreshFinNote() {
+  const loan = document.getElementById('f-loan'), note = document.getElementById('f-fin-note');
+  if (!loan || !note) return;
+  const lp = document.getElementById('f-lev-p'), lr = document.getElementById('f-lev-r'), out = document.getElementById('f-lev-out');
+  const pct = !!(lp && lr) && (String(lp.value).trim() !== '' || String(lr.value).trim() !== '');
+  if (pct) {
+    const ask = parseComma(document.getElementById('f-ask')?.value || '') || 0, rep = parseComma(document.getElementById('f-rep')?.value || '') || 0;
+    const p = +lp.value || 0, r = +lr.value || 0, l = Math.round((ask * p + rep * r) / 100);
+    loan.value = l > 0 ? l.toLocaleString('en-US') : '';
+    loan.readOnly = true; if (loan.classList) loan.classList.add('lev-derived');
+    if (out) { out.hidden = false; out.textContent = 'Loan (est.) ' + (l > 0 ? '$' + l.toLocaleString('en-US') : '$0') + ' = ' + p + '% of the price + ' + r + '% of the rehab. In your negotiation plan it moves with the price.'; }
+  } else {
+    if (loan.readOnly) { loan.readOnly = false; loan.value = ''; }
+    if (loan.classList) loan.classList.remove('lev-derived');
+    if (out) out.hidden = true;
+  }
+  const none = String(loan.value).trim() === '' || !(parseComma(loan.value) > 0);
+  note.hidden = !none;
+  for (const id of ['f-rate', 'f-points']) { const f = document.getElementById(id); const fld = f && typeof f.closest === 'function' ? f.closest('.field') : null; if (fld && fld.classList) fld.classList.toggle('fin-unused', none); }
+}
+for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep']) document.getElementById(id)?.addEventListener('input', refreshFinNote);
+document.getElementById('page-flip')?.addEventListener('change', refreshFinNote);
+refreshFinNote();
 
 // ─── Multifamily band sync (LTR + BRRR) ───────────────────────────────────────
 // Unit count drives the financing band: 1–4 standard DSCR, 5–8 small-multifamily

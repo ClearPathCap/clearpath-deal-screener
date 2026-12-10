@@ -497,12 +497,14 @@ export function liveFlipVerdict(data) {
       cc1: (data.cc1 ?? 2) / 100, cc2: (data.cc2 ?? 5) / 100, carry: data.carry,
       loan: data.loan || 0, rate: data.rate ?? 0.10, points: data.points ?? 0.03,
       self: !!data.self, target: data.target,
+      // Audit 2026-12-10: a deal saved with percentage financing re-derives exactly as the analyzer analyzed it.
+      levPurchase: Number.isFinite(data.levPurchase) ? data.levPurchase : null, levRehab: Number.isFinite(data.levRehab) ? data.levRehab : null,
     };
     if (![eng.ask, eng.arv, eng.rep, eng.hold, eng.carry].every(Number.isFinite)) return null;
     const nego = flipNegotiationGuidance(eng);
     if (!nego) return null;
     const e = computeFlip(eng);
-    const s = computeFlipStress({ ...eng, financed: eng.loan > 0, target: nego.target });
+    const s = computeFlipStress({ ...eng, loan: e.loan, financed: e.loan > 0, target: nego.target });
     return flipVerdict({
       profit: e.profit, roi: e.roi, target: nego.target, maxOffer: e.maxOffer,
       marginOfSafety: s.marginOfSafety, stressedProfit: s.stressedProfit,
@@ -947,6 +949,9 @@ export async function saveDealEdits(id) {
     marginOfSafety, stressedProfit, verdict, cls, hot: cls === 'hot',
   };
   if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale
+  // Audit 2026-12-10: the editor models a dollar loan (the amount on its form), so an edited deal saves that dollar loan
+  // and no longer claims percentage financing it did not compute with.
+  delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab;
   const updatedDeal = {
     ...deal, name, notes,
     verdict, cls,
@@ -1001,7 +1006,7 @@ function buildFlipDetail(d, deal) {
       cls: d.profit != null ? flipProfitClass(d.profit, d.target) : null },
     // P2-2: same figure, same formula — named precisely on the expanded surface too.
     { l: 'Cash-on-Cash ROI',       v: d.roi      != null ? pct(d.roi)      : '—' },
-    { l: 'Max offer (your number)',v: d.maxOffer != null ? fmt(d.maxOffer) : '—' },
+    { l: (d.self ? '75' : '70') + '% rule price', v: d.maxOffer != null ? fmt(d.maxOffer) : '—' },
     { l: 'LTV at asking',          v: d.ltv      != null ? pct(d.ltv)      : '—' },
     // UX wave finding 7: this row ADDS selling costs to totalIn (which excludes
     // them), while the analyzer's cash row excludes them — the two looked

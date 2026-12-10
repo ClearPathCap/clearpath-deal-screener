@@ -100,17 +100,56 @@ export function calcRepair() {
   const rLow  = Math.round(sqft * low  / 1000) * 1000;
   const rHigh = Math.round(sqft * high / 1000) * 1000;
   document.getElementById('repair-est').textContent = '$' + rLow.toLocaleString() + ' – $' + rHigh.toLocaleString();
+  document.getElementById('repair-est').dataset.mid = String(Math.round((sqft * (low + high) / 2) / 1000) * 1000);
   document.getElementById('repair-result').style.display = 'flex';
   document.getElementById('use-est-btn').style.display   = 'block';
 
   // Auto-fill repair costs field with midpoint (unless user-edited)
   const repField = document.getElementById('f-rep');
+  const mid = Math.round((sqft * (low + high) / 2) / 1000) * 1000;
   if (repField && !repField.dataset.userEdited) {
-    const mid = Math.round((sqft * (low + high) / 2) / 1000) * 1000;
+    const was = repField.value;
     repField.value = mid.toLocaleString();
     repField.dataset.autoFilled = '1';
     repField.classList.add('auto-filled');
+    // Underwriting audit 2026-12-10: Repair costs sits in Quick Look, off screen from here — say when this changed it.
+    if (was !== repField.value) showRepairNote('Repair costs ' + (String(was).trim() ? 'changed from $' + was + ' to $' : 'set to $') + repField.value + ' (planning midpoint).', null);
   }
+  refreshUseEstimateLabel(mid);
+}
+
+// ─── Underwriting audit 2026-12-10 · visible, undoable estimator writes ─────
+// The estimator writes Repair costs, which sits in Quick Look above this card. Every write it makes is now confirmed
+// here in words, and the one the investor asks for ("Use midpoint estimate") can be undone back to the exact value and
+// ownership it replaced. The button says what it will replace when the field holds the investor's own figure.
+let _repUndo = null;
+function showRepairNote(text, undo) {
+  const box = document.getElementById('rep-change-note');
+  const msg = document.getElementById('rep-change-text');
+  const btn = document.getElementById('rep-undo');
+  _repUndo = undo;
+  if (!box || !msg) return;
+  msg.textContent = text;
+  if (btn) btn.hidden = !undo;
+  box.hidden = false;
+}
+export function refreshUseEstimateLabel(mid) {
+  const btn = document.getElementById('use-est-btn');
+  const rep = document.getElementById('f-rep');
+  if (!btn || !rep) return;
+  const own = !!rep.dataset.userEdited && String(rep.value).trim() !== '';
+  btn.textContent = own ? 'Replace your $' + rep.value + ' with the $' + mid.toLocaleString() + ' midpoint' : '\u2191 Use midpoint estimate in calculator';
+}
+export function undoRepairEstimate() {
+  const u = _repUndo;
+  const repField = document.getElementById('f-rep');
+  if (!u || !repField) return;
+  repField.value = u.value;
+  for (const k of ['userEdited', 'autoFilled']) { if (u.flags[k] === undefined) delete repField.dataset[k]; else repField.dataset[k] = u.flags[k]; }
+  if (repField.classList) { if (u.flags.autoFilled === '1') repField.classList.add('auto-filled'); else repField.classList.remove('auto-filled'); }
+  repField.dataset.repUndone = '1';   // the success signal Rapid Fire's investor-action protection reads (rapidFireView.js)
+  showRepairNote('Repair costs restored to ' + (String(u.value).trim() ? '$' + u.value : 'blank') + '.', null);
+  refreshUseEstimateLabel(+String(document.getElementById('repair-est')?.dataset?.mid || 0) || 0);
 }
 
 // Called when self-reno toggle changes
@@ -189,6 +228,7 @@ export function useRepairEstimate() {
   const mid  = Math.round((sqft * (low + high) / 2) / 1000) * 1000;
   const repField = document.getElementById('f-rep');
   if (!repField) return;
+  const prior = { value: repField.value, flags: { userEdited: repField.dataset.userEdited, autoFilled: repField.dataset.autoFilled } };
   repField.value = mid.toLocaleString();
   repField.dataset.autoFilled = '1';
   repField.classList.add('auto-filled');
@@ -196,4 +236,8 @@ export function useRepairEstimate() {
     repField.classList.remove('auto-filled');
     delete repField.dataset.autoFilled;
   }, { once: true });
+  showRepairNote(String(prior.value).trim() && prior.value !== repField.value
+    ? 'Repair costs changed from $' + prior.value + ' to $' + repField.value + ' (planning midpoint).'
+    : 'Repair costs set to $' + repField.value + ' (planning midpoint).', prior);
+  if (repField.classList) { repField.classList.remove('rep-flash'); void repField.offsetWidth; repField.classList.add('rep-flash'); }
 }

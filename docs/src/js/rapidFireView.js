@@ -109,7 +109,7 @@ function markInvestor(e) {
 // funding hand-offs, market presets and the repair scope cards are not edits and are not listed
 // (action-to-field audit: tests/rapidfire.test.mjs §M, M19–M25).
 export const RF_FIELD_ACTIONS = Object.freeze({
-  flip: Object.freeze({ 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep' }),   // "Use DealFit midpoint", "Use midpoint estimate"
+  flip: Object.freeze({ 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep', 'rep-undo': 'f-rep' }),   // "Use DealFit midpoint", "Use midpoint estimate", its Undo (audit 2026-12-10)
   ltr: Object.freeze({}),
   brrr: Object.freeze({}),
 });
@@ -119,7 +119,7 @@ export const RF_FIELD_ACTIONS = Object.freeze({
 // capture listener) and read just after it (the form's bubble listener, settleAction), so a hidden, disabled or
 // unavailable button, or an action that returns without writing, marks nothing and leaves the field as it was, while
 // a successful selection that happens to equal the value already there still counts.
-const RF_ACTION_SIGNAL = Object.freeze({ 'fg-adopt': 'dfAdopted', 'use-est-btn': 'autoFilled' });
+const RF_ACTION_SIGNAL = Object.freeze({ 'fg-adopt': 'dfAdopted', 'use-est-btn': 'autoFilled', 'rep-undo': 'repUndone' });
 let _pendingAction = null;
 function actionAvailable(n) {
   if (n.disabled || n.hidden || (n.getAttribute && n.getAttribute('aria-disabled') === 'true')) return false;

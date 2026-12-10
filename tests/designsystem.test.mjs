@@ -11,6 +11,7 @@
 //      sheets, Back, Escape, required sheets, close-then-open in one tick) and
 //      the keyboard helpers;
 //   §E what this wave must NOT touch (engines, sign-in, tier law).
+import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -400,6 +401,8 @@ let base = null;
 const PROD_BASE = 'dfb7a4d086a16b9b340201ea7c30810c760c9262';
 try { execFileSync('git', ['-C', root, 'cat-file', '-e', PROD_BASE + '^{commit}'], { stdio: 'ignore' }); base = PROD_BASE; } catch {}
 if (base) {
+  const uw1Read = (p) => { const t = readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n'); const u = uw1Undo(p, t);
+    return u == null ? '\u0000C1 edits not found exactly once in ' + p : u; };
   const changed = execFileSync('git', ['-C', root, 'diff', '--name-only', base, '--', 'docs', 'supabase'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   // Native-readiness wave (merged onto Commercial C1): supabaseClient.js gains ONLY the secure
   // session-storage option, empty on the web — that additive-only diff and the identical web
@@ -426,7 +429,7 @@ if (base) {
     if (!/\/clearpath\.js$/.test(f)) return false;
     const norm = (t) => t.replace(/\r\n/g, '\n');
     const prod = norm(execFileSync('git', ['-C', root, 'show', base + ':' + f], { encoding: 'utf8' }));
-    let cur = norm(readFileSync(join(root, f), 'utf8'));
+    let cur = norm(uw1Read(f));
     cur = cur.split(C1_INSERTS[0]).join('');
     cur = cur.split(C1_INSERTS[1]).join('\',');
     cur = cur.split(C1_INSERTS[2]).join('');
@@ -471,7 +474,7 @@ if (base) {
     if (!/\/(ltr|brrr)\.js$/.test(f)) return false;
     const norm = (t) => t.replace(/\r\n/g, '\n');
     const prod = norm(execFileSync('git', ['-C', root, 'show', base + ':' + f], { encoding: 'utf8' }));
-    const cur = RFP2_UNDO(f, norm(readFileSync(join(root, f), 'utf8')));
+    const cur = RFP2_UNDO(f, norm(uw1Read(f)));
     if (cur == null) return false;
     if (cur.split(REFERRAL_LINE).length !== 2) return false;   // exactly one insertion per engine file
     return cur.split(REFERRAL_LINE).join("';") === prod;
@@ -488,12 +491,16 @@ if (base) {
   const rfLoanOnly = (f, ref) => {
     if (!/\/flip\.js$/.test(f)) return false;
     const n = (t) => t.replace(/\r\n/g, '\n');
-    let cur = RFP1_UNDO(f, n(readFileSync(join(root, f), 'utf8'))); cur = cur == null ? null : RFP2_UNDO(f, cur);   // RF-P1 first, then RF-P2
+    let cur = RFP1_UNDO(f, n(uw1Read(f))); cur = cur == null ? null : RFP2_UNDO(f, cur);   // RF-P1 first, then RF-P2
     if (cur == null) return false;
     for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
     return cur === n(execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8' }));
   };
-  const forbiddenNow = forbidden.filter(f => !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base));
+  // RE-PINNED 2026-12-10 (underwriting audit candidate C1): the engines, repair estimator, editor and share texts may ALSO
+  // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
+  // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
+  const uw1Only = (f) => UW1_FILES.includes(f) && uw1Read(f) === execFileSync('git', ['-C', root, 'show', base + ':' + f], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
+  const forbiddenNow = forbidden.filter(f => !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f));
   ok(forbiddenNow.length === 0, 'E1 engines, sign-in, Supabase, vendor, tier/storage and legal files are byte-identical to production (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', base + ':docs/index.html'], { encoding: 'utf8' });

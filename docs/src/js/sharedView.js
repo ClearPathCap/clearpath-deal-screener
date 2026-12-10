@@ -34,7 +34,7 @@ export function buildSharedDealHTML(deal) {
     // Track C: same presentation helper as the app — signal, not new math.
     ['Net profit (est.)', `<span class="${flipProfitClass(d.profit, d.target)}">${money(d.profit)}</span>`],
     ['Cash-on-Cash ROI (est.)', perc(d.roi)],
-    ['Max offer', money(d.maxOffer)],
+    ['Max offer (' + (d.self ? '75' : '70') + '% rule)', money(d.maxOffer)],
     ['Total project cost incl. selling costs (est.)',
       (d.totalIn != null && d.sellCost != null) ? fmt(d.totalIn + d.sellCost) : '—'],
   ] : [

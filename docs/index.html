@@ -222,6 +222,7 @@
       <span class="rval" id="repair-est">—</span>
     </div>
     <button class="use-estimate" id="use-est-btn" style="display:none" onclick="useRepairEstimate()">↑ Use midpoint estimate in calculator</button>
+    <div class="rep-change" id="rep-change-note" role="status" hidden><span id="rep-change-text"></span> <button type="button" class="rep-undo" id="rep-undo" hidden onclick="undoRepairEstimate()">Undo</button></div>
   </div>
     </div>
   </details>
@@ -237,6 +238,19 @@
       <div class="field-hint beginner-only">Leave blank for an all-cash view. Enter a loan to see true LTV/LTC and financing cost.</div>
     </div>
   </div>
+  <div class="field-row">
+    <div class="field">
+      <label for="f-lev-p">Or finance: % of price</label>
+      <div class="input-wrap"><input type="number" id="f-lev-p" class="has-sfx" step="1" min="0" max="100" inputmode="decimal" placeholder="e.g. 85"><span class="sfx">%</span></div>
+    </div>
+    <div class="field">
+      <label for="f-lev-r">% of rehab</label>
+      <div class="input-wrap"><input type="number" id="f-lev-r" class="has-sfx" step="1" min="0" max="100" inputmode="decimal" placeholder="e.g. 100"><span class="sfx">%</span></div>
+    </div>
+  </div>
+  <div class="field-hint lev-out" id="f-lev-out" hidden></div>
+  <div class="field-hint beginner-only">A dollar loan stays the same at every price in your negotiation plan. Percentages re-figure the loan at each price, the way purchase and rehab financing usually works.</div>
+  <div class="field-hint fin-note" id="f-fin-note">All-cash view: the rate and points below are not used until you enter a loan amount or percentages.</div>
   <div class="field-row">
     <div class="field">
       <label for="f-rate">Interest rate</label>
@@ -266,6 +280,7 @@
       <label for="f-carry">Monthly hold cost</label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="f-carry" class="has-pfx" value="900" placeholder="900" data-currency oninput="updateCarryTotal()"></div>
       <div class="field-hint beginner-only">Monthly costs while you own it — taxes, insurance, utilities (excludes loan — modeled in Financing above)</div>
+      <div class="field-hint">A market figure here is a broad estimate from that market&#8217;s typical home value, not this property. Replace it with this property&#8217;s taxes, insurance and utilities.</div>
     </div>
   </div>
   <div class="field-row">
@@ -281,7 +296,7 @@
     <div class="field">
       <label for="f-cc2">Selling costs %</label>
       <div class="input-wrap"><input type="number" id="f-cc2" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
-      <div class="field-hint beginner-only">Resale (disposition) costs — agent commissions, seller closing costs, concessions. We use 5% as a conservative market estimate.</div>
+      <div class="field-hint beginner-only">Resale (disposition) costs — agent commissions, seller closing costs, concessions. DealFit starts at 5%; commissions alone are often 5–6%, so total selling costs are commonly higher. Use your own figure.</div>
     </div>
   </div>
   <!-- item 10: TOTAL HOLD COST label + carry total — moved here from above -->
@@ -338,6 +353,8 @@
 
   <div class="results" id="flip-results">
     <div class="stale-notice" id="flip-stale" style="display:none">Inputs changed — re-analyze to update this result</div>
+    <!-- Underwriting audit 2026-12-10: inputs that may be making this result misleading (flip.js flipResultChecks) -->
+    <div class="flip-checks" id="flip-checks" role="status" style="display:none"></div>
     <div class="verdict" id="flip-verdict">
       <div class="vtag" id="fvtag"></div>
       <div class="vlabel" id="fvlabel"></div>
@@ -1104,7 +1121,7 @@
       </div>
       <div class="guide-item">
         <div class="gi-label">The 70% Rule</div>
-        <div class="gi-val">Max Offer = (ARV × 0.70) − Repairs</div>
+        <div class="gi-val">70% rule price = (ARV × 0.70) − Repairs</div>
         <div class="gi-note">The rule of thumb DealFit uses for flips. With Self-Renovating turned on, DealFit uses 75% instead.</div>
       </div>
     </div>

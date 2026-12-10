@@ -15,6 +15,7 @@
 //      (even offline) and account switch leave no token behind;
 //   §E .nojekyll: what changes on GitHub Pages (pinned so a new file cannot
 //      silently change it), and the files this wave must not touch.
+import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { register } from 'node:module';
@@ -472,6 +473,8 @@ ok(refs.length === 0, 'E6 nothing links to the Jekyll-generated /assets/css/styl
 const DESIGN_BASE = '49ec36a';
 let haveBase = false; try { execFileSync('git', ['-C', root, 'cat-file', '-e', DESIGN_BASE + '^{commit}'], { stdio: 'ignore' }); haveBase = true; } catch {}
 if (haveBase) {
+  const uw1Read = (p) => { const t = readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n'); const u = uw1Undo(p, t);
+    return u == null ? '\u0000C1 edits not found exactly once in ' + p : u; };
   const changed = execFileSync('git', ['-C', root, 'diff', '--name-only', DESIGN_BASE, '--', 'docs', 'supabase'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   const forbidden = changed.filter(f => /\/(finance|flip|ltr|brrr|strFinance|rental|repair|auth|signinCode|tiers|storage|marketSync|clearpath|funding)\.js$/.test(f) || /^supabase\//.test(f) || /^docs\/vendor\//.test(f) || /(privacy|terms)\.html$/.test(f));
   // RE-PINNED at each integration (same-commit law). This branch sits on the commercial head INTEGRATION_BASE,
@@ -512,7 +515,7 @@ if (haveBase) {
     for (const [now, was] of swaps) { const k = typeof now === 'string' ? t.split(now).length - 1 : (t.match(now) || []).length; if (k > 1) return null; if (k === 1) t = t.replace(now, was); }
     return t;
   };
-  const fromBase = (p) => { if (!haveInt) return false; try { const n = (x) => x.replace(/\r\n/g, '\n'); return n(execFileSync('git', ['-C', root, 'show', INTEGRATION_BASE + ':' + p], { encoding: 'utf8' })) === RFP2_UNDO(p, n(readFileSync(join(root, p), 'utf8'))); } catch { return false; } };
+  const fromBase = (p) => { if (!haveInt) return false; try { const n = (x) => x.replace(/\r\n/g, '\n'); return n(execFileSync('git', ['-C', root, 'show', INTEGRATION_BASE + ':' + p], { encoding: 'utf8' })) === RFP2_UNDO(p, n(uw1Read(p))); } catch { return false; } };
   // RE-PINNED 2026-11-29 (Rapid Fire corrective pass, Dan; flag for owner confirmation at release): flip.js may differ
   // from its base ONLY by the Quick look's loan SOURCE label — a loan Rapid Fire carried from its default percent reads
   // "DealFit default", never "Your entry". Display only: no calculation, verdict, record or handler changes. Swap exactly
@@ -525,12 +528,17 @@ if (haveBase) {
   const rfLoanOnly = (f, ref) => {
     if (!/\/flip\.js$/.test(f)) return false;
     const n = (t) => t.replace(/\r\n/g, '\n');
-    let cur = RFP1_UNDO(f, n(readFileSync(join(root, f), 'utf8'))); cur = cur == null ? null : RFP2_UNDO(f, cur);   // RF-P1 first, then RF-P2
+    let cur = RFP1_UNDO(f, n(uw1Read(f))); cur = cur == null ? null : RFP2_UNDO(f, cur);   // RF-P1 first, then RF-P2
     if (cur == null) return false;
     for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
     return cur === n(execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8' }));
   };
-  const forbiddenNow = forbidden.filter(p => !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE));   // only the base's own named changes are exempt (review R1-8)
+  // RE-PINNED 2026-12-10 (underwriting audit candidate C1): the engines, repair estimator, editor and share texts may ALSO
+  // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
+  // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
+  const uw1Only = (p) => { if (!UW1_FILES.includes(p)) return false; const n = (x) => x.replace(/\r\n/g, '\n'); const cur = uw1Read(p);
+    for (const ref of [DESIGN_BASE].concat(haveInt ? [INTEGRATION_BASE] : [])) { try { if (cur === n(execFileSync('git', ['-C', root, 'show', ref + ':' + p], { encoding: 'utf8' }))) return true; } catch { /* absent */ } } return false; };
+  const forbiddenNow = forbidden.filter(p => !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE) && !uw1Only(p));   // only the base's own named changes are exempt (review R1-8)
   ok(forbiddenNow.length === 0, 'E7 engines, sign-in, tier, storage, hand-off, Supabase, vendor and legal files are byte-identical to 49ec36a, or to the integration base ' + INTEGRATION_BASE + ' where it changed them (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)).replace(/\r/g, ''); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', DESIGN_BASE + ':docs/index.html'], { encoding: 'utf8' });

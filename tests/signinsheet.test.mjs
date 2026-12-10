@@ -5,6 +5,7 @@
 // "Compare paid plans" control while signed out; the phone sheet presentation every other sheet uses;
 // the sheet joins the focus law (sheetfocus.js). What must NOT change: sign-in, the emailed code, session
 // persistence, account isolation, the pending save, checkout confirmation, prices, plan copy, tier law.
+import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -124,6 +125,8 @@ const BASE = '66bfeec';
 let have = false; try { execFileSync('git', ['-C', root, 'cat-file', '-e', BASE + '^{commit}'], { stdio: 'ignore' }); have = true; } catch {}
 if (have) {
   const show = (p) => execFileSync('git', ['-C', root, 'show', BASE + ':' + p], { encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n');
+  const uw1Read = (p) => { const t = readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n'); const u = uw1Undo(p, t);
+    return u == null ? '\u0000C1 edits not found exactly once in ' + p : u; };
   const changed = execFileSync('git', ['-C', root, 'diff', '--name-only', BASE, '--', 'docs', 'supabase', 'native'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   // RE-PINNED 2026-11-30 (Rapid Fire §4A corrective F3, Dan): the ORIGINAL scope is restored — every file under
   // docs/, supabase/ and native/ other than the sheet's own four must be byte-identical to 66bfeec (pipeline.js,
@@ -167,19 +170,23 @@ if (have) {
   const absentAtBase = (f) => { try { execFileSync('git', ['-C', root, 'cat-file', '-e', BASE + ':' + f], { stdio: 'ignore' }); return false; } catch { return true; } };
   const rfLoanOnly = (f) => {
     if (f !== 'docs/src/js/flip.js') return false;
-    let cur = RFP1_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')); cur = cur == null ? null : RFP2_UNDO(f, cur);   // RF-P1 first, then RF-P2
+    let cur = RFP1_UNDO(f, uw1Read(f)); cur = cur == null ? null : RFP2_UNDO(f, cur);   // RF-P1 first, then RF-P2
     if (cur == null) return false;
     for (const [now, was] of RF_LOAN_SWAPS) { if (cur.split(now).length !== 2) return false; cur = cur.split(now).join(was); }
     return cur === show(f);
   };
-  const rfp2Only = (f) => f === 'docs/src/js/ltr.js' && RFP2_UNDO(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')) === show(f);
+  const rfp2Only = (f) => f === 'docs/src/js/ltr.js' && RFP2_UNDO(f, uw1Read(f)) === show(f);
   // RE-PINNED 2026-12-04 (RF-P3, Quinn / GPT; r3 Low 2): pipeline.js may ALSO differ by exactly one edit in each of the editor's five
   // zero-valid fields — the typed-zero mark is set only on a TRUSTED input event. Undo exactly those five attributes first (each must
   // occur exactly once), then RF-P1's swaps; the result must still equal 66bfeec byte for byte. No other pipeline.js change is allowed.
   const RFP3_EDITOR = ['cc1', 'cc2', 'carry', 'rate', 'points'].map((k) => ['data-pe="' + k + '" oninput="if (event.isTrusted) this.dataset.zeroTyped=\'1\'"', 'data-pe="' + k + '" oninput="this.dataset.zeroTyped=\'1\'"']);
   const RFP3_UNDO = (t) => { for (const [now, was] of RFP3_EDITOR) { if (t.split(now).length !== 2) return null; t = t.replace(now, () => was); } return t; };
-  const rfp1Only = (f) => { if (f !== 'docs/src/js/pipeline.js') return false; const t = RFP3_UNDO(readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')); return t != null && RFP1_UNDO(f, t) === show(f); };   // RF-P1: the editor's $0 rule; RF-P3: its trusted-only mark
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f);
+  const rfp1Only = (f) => { if (f !== 'docs/src/js/pipeline.js') return false; const t = RFP3_UNDO(uw1Read(f)); return t != null && RFP1_UNDO(f, t) === show(f); };   // RF-P1: the editor's $0 rule; RF-P3: its trusted-only mark
+  // RE-PINNED 2026-12-10 (underwriting audit candidate C1): the engines, repair estimator, editor and share texts may ALSO
+  // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
+  // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
+  const uw1Only = (f) => UW1_FILES.includes(f) && uw1Read(f) === show(f);
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f);
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

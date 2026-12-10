@@ -160,7 +160,7 @@ export function buildDealSummaryText(d) {
     lines.push('Asking: ' + money(data.ask) + '  |  ARV: ' + money(data.arv));
     lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : ''));
     lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));
-    lines.push('Max offer: ' + money(data.maxOffer));
+    lines.push('Max offer (' + (data.self ? '75' : '70') + '% rule): ' + money(data.maxOffer));
   } else if (d.type === 'ltr') {
     // Every LTR headline stat is insurance-dependent (matches pendingDealStats).
     lines.push('LONG-TERM RENTAL (DSCR) ANALYSIS');

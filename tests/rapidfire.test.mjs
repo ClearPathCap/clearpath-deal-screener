@@ -556,7 +556,7 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   // a role="button" row, an onclick or an id-less checkbox), keyed by its id or else its onclick, and what it
   // does to deal fields. "FIELD <id>" = writes that deal field in code. A control added later without a line here fails M19.
   const AUDIT = {
-    flip: { '#fg-adopt': 'FIELD f-target', '#use-est-btn': 'FIELD f-rep',
+    flip: { '#fg-adopt': 'FIELD f-target', '#use-est-btn': 'FIELD f-rep', '#rep-undo': 'FIELD f-rep',   // audit 2026-12-10: Undo restores the replaced repair figure
       'toggleGuideMode(this.checked)': 'display preference (Guide mode help text)', 'openRapidFire()': 'navigation (opens Rapid Fire)',
       'analyzeFlip()': 'ordinary analysis', "setRepairTier('light',this)": 'estimator display preference (scope card)',
       "setRepairTier('mid',this)": 'estimator display preference (scope card)', "setRepairTier('full',this)": 'estimator display preference (scope card)',
@@ -583,7 +583,7 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
     }
     ok(miss.length === 0, 'M19 action-to-field audit: every clickable control in all three analyzers is classified, and exactly the field-writing ones (Fix & Flip “Use DealFit midpoint” → Min Profit Target, “Use midpoint estimate” → Repair Costs) are protected (' + miss.join('; ') + ')'); }
 
-  const { useRepairEstimate } = await import('../docs/src/js/repair.js');
+  const { useRepairEstimate, undoRepairEstimate } = await import('../docs/src/js/repair.js');
   const flipRoot = els['page-flip'];
   // The two actions, each wired as the app wires it: flip.js already registered the real adoptDealFitTarget on
   // #fg-adopt at import (it only writes after an analysis produced guidance, so the stand-in below performs its
@@ -594,6 +594,9 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   const ACTS = [
     { id: 'fg-adopt', field: 'f-target', name: '“Use DealFit midpoint”', run: () => { if (!guide) return; els['f-target'].value = '52,500'; els['f-target'].dataset.dfAdopted = '1'; } },
     { id: 'use-est-btn', field: 'f-rep', name: '“Use midpoint estimate”', run: useRepairEstimate, prep: () => { els['sqft'].value = '1400'; } },
+    // C1 (2026-12-10): Undo after a midpoint replaced the investor's own figure restores it — an investor field write.
+    { id: 'rep-undo', field: 'f-rep', name: '“Undo” (repair estimate)', run: undoRepairEstimate,
+      prep: () => { els['sqft'].value = '1400'; els['f-rep'].value = '40,000'; els['f-rep'].dataset.userEdited = '1'; useRepairEstimate(); delete els['f-rep'].dataset.rfInvestor; } },
   ];
   for (const a of ACTS) { const b = getEl(a.id); Object.assign(b, { tagName: 'BUTTON', type: 'button', _root: flipRoot }); b.addEventListener('click', a.run); }
   // A touch tap, a mouse click and Enter / Space on a <button> all reach the page as one trusted 'click'.
@@ -643,7 +646,9 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
     els['f-rep'].value = '78,000'; els['f-rep'].dataset.autoFilled = '1';                // calcRepair's auto-fill (not the investor's)
     modal = []; const st = V.rfOpenFullAnalyzer().status; if (st === 'confirm') V.rfCancelReplace();
     ok(st === 'opened' && modal.length === 0, 'M26 automatic defaults (a preset target, the estimator’s auto-filled repair figure) never ask'); }
-  ok(JSON.stringify(RFA) === JSON.stringify({ flip: { 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep' }, ltr: {}, brrr: {} }) && Object.isFrozen(RFA)
+  // RE-PINNED 2026-12-10 (underwriting audit candidate C1): the repair estimate's Undo is a third investor field write (it
+  // restores the Repair costs figure the midpoint replaced); M20–M22 now exercise it like the other two.
+  ok(JSON.stringify(RFA) === JSON.stringify({ flip: { 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep', 'rep-undo': 'f-rep' }, ltr: {}, brrr: {} }) && Object.isFrozen(RFA)
      && /root\.addEventListener\('click', \(e\) => markAction\(type, root, e\), true\);/.test(viewSrc) && /if \(!e \|\| !e\.isTrusted\) return;/.test(viewSrc)
      && /t\.value = _lastGuide\.mid\.toLocaleString\(\);/.test(rd('docs/src/js/flip.js')) && /repField\.value = mid\.toLocaleString\(\);/.test(rd('docs/src/js/repair.js')),
      'M27 the mechanism is pinned: one trusted delegated click listener per analyzer form marks exactly the audited fields; flip.js and repair.js still write them in code');
@@ -683,7 +688,8 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   const kept31c = !els['f-rep'].dataset.rfInvestor && els['f-rep'].dataset.autoFilled === '1';
   modal = []; const st31c = V.rfOpenFullAnalyzer().status; if (st31c === 'confirm') V.rfCancelReplace();
   ok(kept31c && st31c === 'opened', 'M31c a hidden “Use midpoint estimate” marks nothing and keeps the estimator’s mark; the transfer stays frictionless');
-  ok(/const RF_ACTION_SIGNAL = Object\.freeze\(\{ 'fg-adopt': 'dfAdopted', 'use-est-btn': 'autoFilled' \}\);/.test(viewSrc)
+  ok(/const RF_ACTION_SIGNAL = Object\.freeze\(\{ 'fg-adopt': 'dfAdopted', 'use-est-btn': 'autoFilled', 'rep-undo': 'repUndone' \}\);/.test(viewSrc)   // RE-PINNED 2026-12-10 (C1: Undo's signal)
+     && /repField\.dataset\.repUndone = '1';/.test(rd('docs/src/js/repair.js'))
      && /root\.addEventListener\('click', settleAction\);/.test(viewSrc) && /t\.dataset\.dfAdopted = '1';/.test(rd('docs/src/js/flip.js'))
      && /repField\.dataset\.autoFilled = '1';/.test(rd('docs/src/js/repair.js')),
      'M32 the H2 mechanism is pinned: each action’s own success signal, cleared before it runs and read after it (bubble), on every analyzer form');

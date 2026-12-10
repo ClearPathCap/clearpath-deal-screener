@@ -58,9 +58,9 @@ const NAN_FIELD_IDS = {
   ltr:  { units:'l-units', down:'l-down', vac:'l-vac', pm:'l-pm', maint:'l-maint', capex:'l-capex', rate:'l-rate', amort:'l-amort', points:'l-points', cc:'l-cc', target:'l-target' },
   brrr: { units:'b-units', contingency:'b-contingency', cc:'b-cc', hold:'b-hold', acqRate:'b-acqrate', acqPoints:'b-acqpoints', refiLtv:'b-refiltv', refiRate:'b-refirate', refiAmort:'b-refiamort', reficost:'b-reficost', season:'b-season', vac:'b-vac', maint:'b-maint', pm:'b-pm', capex:'b-capex', targetDscr:'b-targetdscr' },
   str:  { down:'v-down', occ:'v-occ', mgmt:'v-mgmt', pm:'v-pm', rate:'v-interest-rate', tgtCoc:'v-target', units:'v-units' },
-  flip: { hold:'f-hold', cc1:'f-cc1', cc2:'f-cc2', rate:'f-rate', points:'f-points', sqft:'sqft', units:'f-units' },
+  flip: { hold:'f-hold', cc1:'f-cc1', cc2:'f-cc2', rate:'f-rate', points:'f-points', sqft:'sqft', units:'f-units', levPurchase:'f-lev-p', levRehab:'f-lev-r' },
 };
-const NAN_FIELD_LABELS = { units:'Units', down:'Down payment', vac:'Vacancy', pm:'Property mgmt', maint:'Maintenance', capex:'CapEx reserve', rate:'Interest rate', amort:'Amortization', points:'Points', cc:'Closing costs', target:'Target CoC', contingency:'Contingency', hold:'Hold period', acqRate:'Bridge rate', acqPoints:'Bridge points', refiLtv:'Refi LTV', refiRate:'Refi rate', refiAmort:'Refi amortization', reficost:'Refi costs', season:'Seasoning', targetDscr:'Target DSCR', occ:'Occupancy', mgmt:'Platform fee', tgtCoc:'Target CoC', cc1:'Buying costs', cc2:'Selling costs', sqft:'Square footage' };
+const NAN_FIELD_LABELS = { units:'Units', down:'Down payment', vac:'Vacancy', pm:'Property mgmt', maint:'Maintenance', capex:'CapEx reserve', rate:'Interest rate', amort:'Amortization', points:'Points', cc:'Closing costs', target:'Target CoC', contingency:'Contingency', hold:'Hold period', acqRate:'Bridge rate', acqPoints:'Bridge points', refiLtv:'Refi LTV', refiRate:'Refi rate', refiAmort:'Refi amortization', reficost:'Refi costs', season:'Seasoning', targetDscr:'Target DSCR', occ:'Occupancy', mgmt:'Platform fee', tgtCoc:'Target CoC', cc1:'Buying costs', cc2:'Selling costs', sqft:'Square footage', levPurchase:'Purchase financed', levRehab:'Rehab financed' };
 
 // type: 'flip' | 'ltr' | 'brrr' | 'str'. raw = the same whole-number/$ values the analyzer read.
 export function validateInputs(type, raw) {
@@ -117,9 +117,19 @@ export function validateInputs(type, raw) {
     if (oob(raw.cc2, RANGE.pct)) err('f-cc2','Selling costs','must be between 0% and 100%.');
     if (oob(raw.rate, RANGE.rate)) err('f-rate','Loan rate','must be between 0% and 30%.');
     if (oob(raw.points, RANGE.points)) err('f-points','Points','must be between 0 and 15.');
+    if (oob(raw.levPurchase, RANGE.pct)) err('f-lev-p','Purchase financed','must be between 0% and 100%.');
+    if (oob(raw.levRehab, RANGE.pct)) err('f-lev-r','Rehab financed','must be between 0% and 100%.');
     const cost = (+raw.ask || 0) + (+raw.rep || 0);
     if (raw.loan !== undefined && cost > 0 && +raw.loan > cost)
       err('f-loan','Loan amount','can\'t exceed purchase + rehab (' + Math.round(cost).toLocaleString() + ') — that makes cash invested negative.');
+    // Underwriting audit 2026-12-10 (Rock Hill): soft checks. The analysis still runs and the result carries the note;
+    // a long hold or a large monthly cost can be real, so neither blocks.
+    const hold = +raw.hold, carry = +raw.carry, arv = +raw.arv;
+    if (Number.isFinite(hold) && hold > 18)
+      warn('f-hold', 'Hold period', hold + ' months is ' + (hold >= 24 ? 'more than ' + Math.floor(hold / 12) + ' years' : 'more than a year and a half')
+        + ' — most flips sell within 3–12 months. Check the number: on a phone, a tap can add a digit to the value already in the box.');
+    if (Number.isFinite(carry) && Number.isFinite(arv) && arv > 0 && carry > 0.01 * arv)
+      warn('f-carry', 'Monthly hold cost', money(carry) + ' a month is more than 1% of ARV — high for taxes, insurance and utilities alone. Check that it does not include loan payments; Financing models those.');
   }
 
   // ── Soft, non-blocking plausibility warnings (compute still runs) ──
@@ -176,7 +186,19 @@ export function mosLabel(mos) {
 //   saved-deal schema must convert: saved cc1/cc2 are whole numbers, saved
 //   rate/points are already fractions.
 //   loan 0 or absent = all-cash view; self toggles the 75%/70% max-offer rule.
-export function computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan = 0, rate = 0.10, points = 0.03, self = false }) {
+// Underwriting audit 2026-12-10 (Aaron's Rock Hill negotiation finding): financing can be a FIXED dollar loan (`loan`, the
+// only form before this change, and every saved deal's form) or a PERCENTAGE of the purchase price and of the rehab
+// (`levPurchase`, `levRehab`, whole percents). In percentage form the loan is derived from THIS price and rehab, so a
+// negotiation solve at a lower price borrows less — interest, points, equity, LTC, cash invested and ROI all follow.
+// Absent percentages = the fixed loan exactly as before (no saved deal changes).
+export function flipLoanFor({ ask, rep, loan = 0, levPurchase = null, levRehab = null }) {
+  const lp = Number.isFinite(levPurchase) ? levPurchase : null, lr = Number.isFinite(levRehab) ? levRehab : null;
+  if (lp === null && lr === null) return { loan: loan > 0 ? loan : 0, loanMode: loan > 0 ? 'fixed' : 'cash' };
+  const l = (ask > 0 ? ask : 0) * (lp || 0) / 100 + (rep > 0 ? rep : 0) * (lr || 0) / 100;
+  return { loan: l, loanMode: 'pct' };
+}
+export function computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan: loanIn = 0, rate = 0.10, points = 0.03, self = false, levPurchase = null, levRehab = null }) {
+  const { loan, loanMode } = flipLoanFor({ ask, rep, loan: loanIn, levPurchase, levRehab });
   const financed = loan > 0;
   const cost     = ask + rep;
   const buyCost  = ask * cc1;
@@ -197,7 +219,7 @@ export function computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan = 0, ra
   const ltc      = financed && cost > 0 ? (loan / cost) * 100 : 0;
 
   return { financed, cost, buyCost, sellCost, holdCost, loanInt, loanFees, finCost,
-           cashIn, totalIn, profit, roi, maxOffer, ltvVal, ltvLabel, ltc };
+           cashIn, totalIn, profit, roi, maxOffer, ltvVal, ltvLabel, ltc, loan, loanMode };
 }
 
 // ── Fix & Flip profit visual law (Track C — flip ONLY; display, not verdict) ─
@@ -273,6 +295,7 @@ export function solveMaxPriceForProfit(d, threshold) {
     arv: d.arv, rep: d.rep, hold: d.hold, cc1: d.cc1, cc2: d.cc2,
     carry: d.carry, loan: d.loan || 0, rate: d.rate ?? 0.10,
     points: d.points ?? 0.03, self: !!d.self, ask: P,
+    levPurchase: d.levPurchase ?? null, levRehab: d.levRehab ?? null,   // audit 2026-12-10: a percentage loan moves with P
   }).profit;
   if (!(profitAt(1) >= threshold)) return null;
   let lo = 1, hi = 2;
@@ -359,15 +382,17 @@ export function computeNegotiationScenario(d) {
     carry: d.carry, loan: d.loan || 0,
     rate: d.rate ?? 0.10, points: d.points ?? 0.03,
     self: !!d.self, target: d.target,
+    levPurchase: Number.isFinite(d.levPurchase) ? d.levPurchase : null, levRehab: Number.isFinite(d.levRehab) ? d.levRehab : null,
   };
   const nego = flipNegotiationGuidance(eng);
   if (!nego) return null;
   const at = (price) => {
     if (!(price > 0)) return null;
     const e = computeFlip({ ...eng, ask: price });
+    // The stress test keeps the loan made at this price (a rehab overrun is not assumed to be financed).
     const s = computeFlipStress({ ask: price, arv: eng.arv, rep: eng.rep,
       cc1: eng.cc1, cc2: eng.cc2, carry: eng.carry, hold: eng.hold,
-      financed: eng.loan > 0, loan: eng.loan, rate: eng.rate, points: eng.points,
+      financed: e.loan > 0, loan: e.loan, rate: eng.rate, points: eng.points,
       target: nego.target });
     const g = nego.guidance;
     return {
@@ -376,10 +401,14 @@ export function computeNegotiationScenario(d) {
       targetMet: e.profit >= nego.target,
       rangeStatus: e.profit < g.low ? 'below' : e.profit > g.high ? 'above' : 'in',
       stressedProfit: s.stressedProfit, marginOfSafety: s.marginOfSafety,
+      loan: e.loan, ltc: e.ltc, loanExceedsCost: e.loan > price + (eng.rep || 0),
     };
   };
+  const base = computeFlip({ ...eng });
   return {
     originalAsk: d.ask, ...nego,
+    loanMode: base.loanMode, loanAtAsk: base.loan, levPurchase: eng.levPurchase, levRehab: eng.levRehab,
+    strongBar: Math.max(50000, nego.target || 0),
     atCounter: nego.counter !== null ? at(nego.counter) : null,
     atWalkAway: nego.walkAway !== null ? at(nego.walkAway) : null,
   };
@@ -389,6 +418,17 @@ export function computeNegotiationScenario(d) {
 // Inputs are flip base numbers (cc1/cc2/rate/points as FRACTIONS). Pure so flip.js
 // and the tests share it. The stressed profit is the canonical engine run on the
 // haircut inputs — one formula set, not a second copy.
+// Underwriting audit 2026-12-10 · decision figures shown with every Fix & Flip result. Pure display arithmetic on the
+// canonical computeFlip output; nothing here feeds the verdict or a saved deal.
+//   totalProjectCost = purchase + repairs + buying + holding + loan interest + points (before selling costs)
+//   breakEvenResale  = the resale price at which profit is $0: R − R × sell% = totalProjectCost
+//   returnOnCost     = profit ÷ totalProjectCost
+export function flipDecisionFigures({ totalIn, profit, cc2 }) {
+  const t = +totalIn, p = +profit, s = +cc2;
+  const breakEvenResale = Number.isFinite(t) && Number.isFinite(s) && s < 1 ? t / (1 - s) : null;
+  return { totalProjectCost: t, breakEvenResale, returnOnCost: t > 0 && Number.isFinite(p) ? (p / t) * 100 : null };
+}
+
 export function computeFlipStress({ ask, arv, rep, cc1, cc2, carry, hold, financed, loan, rate, points, target }) {
   const stressedProfit = computeFlip({
     ask, arv: arv * 0.95, rep: rep * 1.1, hold: hold + 1,
@@ -445,17 +485,27 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
         + (nego.ruleBound ? 'your ceiling under the ' + (self ? '75' : '70') + '% acquisition rule.'
                           : 'the highest price that still clears your own profit target.');
     } else {
-      vsub = 'Net profit ' + money(profit) + ' is below the $25K floor where a flip\'s risk is worth it. Max offer ' + money(Math.max(0, maxOffer)) + ' — counter hard or walk.';
+      vsub = 'Net profit ' + money(profit) + ' is below the $25K floor where a flip\'s risk is worth it. ' + (self ? '75' : '70') + '% rule price ' + money(Math.max(0, maxOffer)) + ' — counter hard or walk.';
     }
   } else {
     cls = 'warm';
     verdict = 'Dig Deeper & Negotiate';
     const miss = profit < hotDollar
-      ? 'profit ' + money(profit) + ' is under the ' + money(hotDollar) + ' strong bar'
+      ? 'profit ' + money(profit) + ' is under DealFit\u2019s ' + money(hotDollar) + ' strong-deal bar' + (target > 0 && target < hotDollar ? ' (your own target is ' + money(target) + ')' : '')
       : roi < 15
         ? 'ROI ' + (Math.round(roi * 10) / 10) + '% is under the 15% bar'
         : 'the stress-test margin is thin';
-    vsub = 'Workable, but ' + miss + '. Counter at ' + money(Math.max(0, maxOffer)) + ' max offer' + (self ? ' — your labor advantage could close the gap.' : '.');
+    // Underwriting audit 2026-12-10: the price instruction names the SAME ceiling the negotiation plan uses (the lower of
+    // the acquisition rule and the price that still clears the user's target), never the rule figure alone.
+    const why = nego && !nego.noWorkablePrice && nego.walkAway > 0
+      ? (nego.ruleBound ? 'the ' + (self ? '75' : '70') + '% rule price' : 'the highest price that still clears your ' + money(nego.target) + ' target')
+      : null;
+    const priceLine = !why
+      ? 'Counter at or below the ' + (self ? '75' : '70') + '% rule price of ' + money(Math.max(0, maxOffer)) + '.'
+      : Number.isFinite(ask) && ask > nego.walkAway
+        ? (nego.counter !== null ? 'Open near ' + money(nego.counter) + ' and walk above ' : 'Walk above ') + money(nego.walkAway) + ' — ' + why + '.'
+        : 'The ask is at or below your walk-away price of ' + money(nego.walkAway) + ' — ' + why + '.';
+    vsub = 'Workable, but ' + miss + '. ' + priceLine + (self ? ' Your labor advantage could close the gap.' : '');
   }
 
   // §G1 (GPT review ruling on 3336faa): when required inputs are valid and the

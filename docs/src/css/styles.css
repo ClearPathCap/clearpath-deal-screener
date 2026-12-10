@@ -141,6 +141,34 @@ body.kb-open .tabbar{transform:translate(-50%,100%);visibility:hidden;transition
 .input-errors{margin:8px 0;display:none}
 .input-error{color:var(--danger);font-size:13px;line-height:1.5;font-weight:600}
 .input-warn{color:#caa400;font-size:13px;line-height:1.5}
+/* Underwriting audit 2026-12-10 */
+.flip-checks{border:1px solid rgba(202,164,0,.45);background:rgba(202,164,0,.08);border-radius:12px;padding:10px 12px;margin:0 0 12px}
+.flip-checks .fc-title{font-weight:700;font-size:13px;color:#caa400;margin-bottom:4px}
+.flip-checks ul{margin:0;padding-left:18px}.flip-checks li{font-size:13px;line-height:1.5;margin:2px 0}
+.rep-change{margin-top:8px;font-size:13px;line-height:1.45;color:var(--text)}
+.rep-undo{border:none;background:transparent;color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:var(--tap,44px);padding:0 4px}
+.fin-note{margin:-2px 0 8px}
+.field.fin-unused .input-wrap{opacity:.55}
+.lev-derived{opacity:.8;font-style:italic}
+.lev-out{margin:-2px 0 8px;color:var(--text)}
+/* Negotiation plan sheet on a phone (audit 2026-12-10): readable hierarchy, the price ladder first, and the sheet scrolls inside itself */
+#modal-maxoffer .modal{display:flex;flex-direction:column}
+#maxoffer-body{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#maxoffer-body .detail-row{gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--border)}
+#maxoffer-body .detail-row .dl{flex:1 1 50%;min-width:40%}
+#maxoffer-body .detail-row .dv{flex:0 1 auto;max-width:60%;white-space:normal;overflow-wrap:anywhere}
+.plan-ladder{display:grid;gap:8px;margin:4px 0 6px}
+.plan-price{border:1px solid var(--border-strong);border-radius:12px;padding:10px 12px}
+.plan-price .pp-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.plan-price .pp-name{font-weight:700;font-size:14px}
+.plan-price .pp-val{font-family:var(--mono);font-weight:700;font-size:17px}
+.plan-price .pp-why{font-size:12.5px;color:var(--muted);line-height:1.45;margin-top:3px}
+.plan-price.pp-key{border-color:var(--accent)}
+.plan-flag{border-left:3px solid #caa400;background:rgba(202,164,0,.08);padding:8px 10px;border-radius:6px;font-size:13px;line-height:1.45;margin:8px 0}
+.plan-flag.bad{border-left-color:var(--danger);background:rgba(220,60,60,.08)}
+#modal-maxoffer .modal-actions{position:sticky;bottom:0;background:var(--surface);padding-top:10px;margin-top:10px}
+@keyframes repFlash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+.rep-flash{animation:repFlash 1.6s ease-out 1}
 
 /* PAGES */
 .page{display:none;padding:4px 20px 0}

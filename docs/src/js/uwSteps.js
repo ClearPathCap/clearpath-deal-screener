@@ -40,6 +40,12 @@ export function touchSelects(el) {
   return numeric && !!(el.closest && el.closest('#page-flip, #page-rental, #page-rapid, .deal-edit-form'));
 }
 
+// Final review L-2: the live result's gate, pure so it is tested — no profit while the repair budget is blank; a typed 0 counts.
+export function liveBlockedBy(raw) {
+  const rep = String((raw && raw['f-rep']) ?? '').trim();
+  return rep === '' ? 'repairs' : null;
+}
+
 export const UW_STEPS = Object.freeze([
   { n: 1, title: 'Property & market' },
   { n: 2, title: 'Price & ARV' },
@@ -132,6 +138,7 @@ function renderNav() {
       + (s.n === _active ? ' aria-current="step"' : '') + ' aria-label="Step ' + s.n + ': ' + s.title + (done ? ' (done)' : '') + '"><span class="uw-num">' + s.n + '</span><span class="uw-t">' + s.title + '</span>'
       + (sum[s.n] ? '<span class="uw-sum">' + escapeText(sum[s.n]) + '</span>' : '') + '</button></li>';
   }).join('');
+  { const curBtn = list.querySelector('.uw-cur'); if (curBtn && list.scrollWidth > list.clientWidth) list.scrollLeft = Math.max(0, curBtn.offsetLeft - (list.clientWidth - curBtn.offsetWidth) / 2); }   // final review D2
   const prev = UW_STEPS[_active - 2], next = UW_STEPS[_active];
   bar.innerHTML = (prev ? '<button type="button" class="uw-back" data-uw-go="' + prev.n + '">‹ ' + prev.title + '</button>' : '<span></span>')
     + '<span class="uw-pos">Step ' + _active + ' of 7</span>'
@@ -145,7 +152,7 @@ export function renderLive() {
   try { p = flipPreview(readRaw(), (id) => flipZeroEntered(id)); } catch { p = null; }
   if (!p) { box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">Enter the price and ARV to see the deal take shape.</div>'; return; }
   // Owner UX item 3: no profit or return while the repair budget is unknown. A typed $0 is an answer; a blank is not.
-  if (String((($('f-rep') || {}).value) || '').trim() === '') {
+  if (liveBlockedBy({ 'f-rep': (($('f-rep') || {}).value) }) === 'repairs') {
     box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">Add the repair budget (step 3) to see profit \u2014 enter 0 if the property needs no work.</div>';
     return;
   }
@@ -189,6 +196,14 @@ export function initUwSteps({ analyze } = {}) {
     if (!b) return;
     const n = +b.dataset.uwGo;
     if (n === 7 && typeof analyze === 'function') { try { analyze(); } catch { /* the analyzer reports its own errors */ } }
+    // Final review D1: if Analyze was refused, show the step holding the first field that needs attention (its message is there).
+    const bad = n === 7 ? page.querySelector('[aria-invalid="true"], .field-error') : null;
+    const holder = bad && bad.closest ? bad.closest('[data-uw-step]') : null;
+    if (holder && String(holder.dataset.uwStep) !== '7' && String(holder.dataset.uwStep) !== '0') {
+      uwGoTo(+String(holder.dataset.uwStep).split(' ')[0]);
+      try { bad.focus({ preventScroll: false }); } catch { /* older engines */ }
+      return;
+    }
     uwGoTo(n);
     const top = $('uw-nav'); if (top && top.scrollIntoView) top.scrollIntoView({ block: 'start' });
   });

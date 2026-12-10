@@ -44,5 +44,14 @@ ok((page.match(/id="f-ask"/g) || []).length === 1 && !/data-uw-step|uw-anchor/.t
 }
 // S7 Rapid Fire stays its own single screen: the layer never touches the Rapid Fire page or its card.
 ok(!/rf-entry[^>]*data-uw-step/.test(page) && !/page-rapid[^>]*uw-/.test(page), 'S7 Rapid Fire untouched (its card shows on every step)');
+// S8 (final review L-2) the live result is withheld while repairs are blank; a typed 0 is an answer.
+ok(S.liveBlockedBy({ 'f-rep': '' }) === 'repairs' && S.liveBlockedBy({ 'f-rep': '  ' }) === 'repairs' && S.liveBlockedBy({ 'f-rep': '0' }) === null && S.liveBlockedBy({ 'f-rep': '50,000' }) === null,
+   'S8 no live profit while the repair budget is blank; "0" and a figure are answers');
+// S9 (final review D1) Analyze accepts a typed $0 repair budget, and a refused Analyze on Results shows the step that needs attention.
+{ const mainSrc = readFileSync(join(here, '..', 'docs', 'src', 'js', 'main.js'), 'utf8'), stepsSrc = readFileSync(join(here, '..', 'docs', 'src', 'js', 'uwSteps.js'), 'utf8');
+  const zeroRe = /^\$?\s*0+(?:\.0+)?$/;
+  ok(/const zeroRepairs = f\.id === 'f-rep' && \/\^\\\$\?\\s\*0\+\(\?:\\\.0\+\)\?\$\/\.test\(val\.replace\(\/,\/g, ''\)\);/.test(mainSrc) && /\(parseComma\(val\) === 0 && !zeroRepairs\)/.test(mainSrc)
+     && ['0', '$0', '0.00', '0,000'.replace(/,/g, '')].every(v => zeroRe.test(v)) && !zeroRe.test('') && !zeroRe.test('10')
+     && /querySelector\('\[aria-invalid="true"\], \.field-error'\)/.test(stepsSrc), 'S9 a typed $0 repair budget passes the required check; a refused Analyze jumps to the blocking step'); }
 console.log(`uwsteps: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

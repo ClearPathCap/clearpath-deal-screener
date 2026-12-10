@@ -1319,7 +1319,9 @@ function validateRequiredFields(type) {
       wrap.appendChild(msg);
     }
     if (msg && !msg.id) msg.id = f.id + '-error';
-    if (!val || parseComma(val) === 0) {
+    // Final review D1: a typed $0 repair budget is an answer (the property needs no work), not a missing figure.
+    const zeroRepairs = f.id === 'f-rep' && /^\$?\s*0+(?:\.0+)?$/.test(val.replace(/,/g, ''));
+    if (!val || (parseComma(val) === 0 && !zeroRepairs)) {
       el.classList.add('field-error');
       if (msg) msg.textContent = 'Required — enter ' + f.label;
       noteBlocking(el, 'Required — enter ' + f.label);

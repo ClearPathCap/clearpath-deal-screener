@@ -290,6 +290,12 @@ for (const f of FIXTURES) {
   ok(el('flip-firstlook').style.display === '' && el('fl-lead').textContent.length > 0, `D ${f.name}: the quick read rendered`);
   if (r) { seenCls.add(r.cls); seenMos.add(r.marginOfSafety); }
 }
+// 5059abf §4A N5: the analyzer itself puts the fixed-loan leverage check on the result (not only flipResultChecks in isolation).
+{ runFlip({ ask: '135,000', arv: '230,000', rep: '50,000', hold: '8', cc2: '8', carry: '715', loan: '164,750', rate: '11', target: '30,000' });
+  const fx = el('flip-checks').innerHTML;
+  runFlip({ ask: '135,000', arv: '230,000', rep: '50,000', hold: '8', cc2: '8', carry: '715', loan: '100,000', rate: '11', target: '30,000' });
+  const ok2 = el('flip-checks').innerHTML;
+  ok(/fixed \$164,750 loan/.test(fx) && /not a realistic loan/.test(fx) && !/not a realistic loan/.test(ok2), 'D-N5 the analyzer flags a fixed loan above cost at its suggested prices on the result; a smaller loan is not flagged'); }
 ok(seenCls.has('hot') && seenCls.has('warm') && seenCls.has('pass'), 'D* fixtures cover all three verdicts (' + [...seenCls].join(',') + ')');
 ok(seenMos.has('fails') && seenMos.has('strong'), 'D* fixtures cover stress failure and strong margin (' + [...seenMos].join(',') + ')');
 {

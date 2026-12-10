@@ -153,9 +153,9 @@ export function undoRepairEstimate() {
   const repField = document.getElementById('f-rep');
   if (!u || !repField) return;
   repField.value = u.value;
-  for (const k of ['userEdited', 'autoFilled']) { if (u.flags[k] === undefined) delete repField.dataset[k]; else repField.dataset[k] = u.flags[k]; }
+  for (const k of ['userEdited', 'autoFilled', 'rfCarried', 'rfInvestor']) { if (u.flags[k] === undefined) delete repField.dataset[k]; else repField.dataset[k] = u.flags[k]; }   // 5059abf §4A N4: every mark exactly as it was
   if (repField.classList) { if (u.flags.autoFilled === '1') repField.classList.add('auto-filled'); else repField.classList.remove('auto-filled'); }
-  if (u.flags.userEdited === '1') repField.dataset.repUndone = '1';
+  if (u.flags.userEdited === '1' && (u.flags.rfCarried !== '1' || u.flags.rfInvestor === '1')) repField.dataset.repUndone = '1';   // N4: a figure Rapid Fire carried (and the investor never touched) is not their edit
   else if (u.flags.autoFilled === '1') delete repField.dataset.rfInvestor;   // C2 §4A L3: the figure is the estimator's again, not the investor's   // Rapid Fire's success signal: only giving back the investor's OWN figure is their edit (review r1 L5)
   showRepairNote('Repair costs restored to ' + (String(u.value).trim() ? '$' + u.value : 'blank') + '.', null);
   refreshUseEstimateLabel(+String(document.getElementById('repair-est')?.dataset?.mid || 0) || 0);
@@ -240,7 +240,7 @@ export function useRepairEstimate() {
   // C1 §4A M1: Rapid Fire's capture listener lifts `autoFilled` before this runs; its record of the prior flag is used then.
   const rfPrior = String(repField.dataset.rfPriorSignal || '');
   const priorAuto = repField.dataset.autoFilled !== undefined ? repField.dataset.autoFilled : (rfPrior.startsWith('autoFilled:') ? rfPrior.slice(11) : undefined);
-  const prior = { value: repField.value, flags: { userEdited: repField.dataset.userEdited, autoFilled: priorAuto } };
+  const prior = { value: repField.value, flags: { userEdited: repField.dataset.userEdited, autoFilled: priorAuto, rfCarried: repField.dataset.rfCarried, rfInvestor: repField.dataset.rfInvestor } };   // N4: Rapid Fire's marks too
   repField.value = mid.toLocaleString();
   repField.dataset.autoFilled = '1';
   delete repField.dataset.userEdited;   // review r1 L6: the figure is now the estimator's (Undo gives the investor's back)

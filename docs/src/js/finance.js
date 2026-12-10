@@ -140,6 +140,9 @@ export function validateInputs(type, raw) {
       warn('f-ask', 'Asking price', money(+raw.ask) + ' is more than the ARV (' + money(arv) + ') — check both numbers.');
     if (Number.isFinite(+raw.rep) && Number.isFinite(arv) && arv > 0 && +raw.rep > arv)
       warn('f-rep', 'Repair costs', money(+raw.rep) + ' is more than the ARV (' + money(arv) + ') — check the number.');
+    // 5059abf §4A N1: an ARV far above the whole cost is usually a joined or extra digit ($250,000 → $2,350,000).
+    if (Number.isFinite(arv) && arv > 0 && Number.isFinite(+raw.ask) && +raw.ask > 0 && arv > 3 * (+raw.ask + (Number.isFinite(+raw.rep) ? +raw.rep : 0)))
+      warn('f-arv', 'ARV', money(arv) + ' is more than three times the purchase price plus repairs — check the number.');
     if (Number.isFinite(+raw.cc1) && +raw.cc1 > 10)
       warn('f-cc1', 'Buying costs', raw.cc1 + '% of the price is unusually high for closing costs — check the number.');
   }

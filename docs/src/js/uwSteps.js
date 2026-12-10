@@ -31,6 +31,15 @@ function tagBlocks(page) {
   for (const l of page.querySelectorAll('.slabel')) { for (const [t, n] of Object.entries(UW_STEP_MAP.labels)) if (String(l.textContent).trim().startsWith(t)) set(l, n); }
 }
 
+// Touch screens (owner's "prevent accidental numeric concatenation"): which inputs a tap selects. Pure, so it is tested
+// (5059abf §4A N5). A filled number field — numeric/decimal keypad, type=number or a currency mask — inside an analyzer,
+// Rapid Fire or the Pipeline editor.
+export function touchSelects(el) {
+  if (!el || el.tagName !== 'INPUT' || String(el.value ?? '').trim() === '') return false;
+  const numeric = el.type === 'number' || /numeric|decimal/.test((el.getAttribute && el.getAttribute('inputmode')) || '') || !!(el.hasAttribute && el.hasAttribute('data-currency'));
+  return numeric && !!(el.closest && el.closest('#page-flip, #page-rental, #page-rapid, .deal-edit-form'));
+}
+
 export const UW_STEPS = Object.freeze([
   { n: 1, title: 'Property & market' },
   { n: 2, title: 'Price & ARV' },
@@ -152,6 +161,10 @@ export function renderLive() {
     + (p.loan > 0 ? row('Loan', fmt(p.loan) + (p.ltc ? ' · ' + Math.round(p.ltc) + '% LTC' : '')) : row('Financing', 'All cash'))
     + row('Holding (excl. loan)', fmt(p.holdCost)) + row('Loan interest & points', fmt(p.finCost || 0)) + row('Selling costs', fmt(p.sellCost))
     + (p.walkAway ? row('Walk-away price', fmt(p.walkAway)) : row('Walk-away price', 'No workable price'))
+    // 5059abf §4A N2: the analyzer's leverage check, here too — a FIXED loan above purchase plus repairs at the suggested prices.
+    + (() => { const rep = parseComma(String((($('f-rep') || {}).value) || '')) || 0, pct = String((($('f-lev-p') || {}).value) || '').trim() !== '' || String((($('f-lev-r') || {}).value) || '').trim() !== '';
+        const at = pct || !(p.loan > 0) ? [] : [p.counter, p.walkAway].filter(P => P > 0 && p.loan > P + rep);
+        return at.length ? '<div class="uw-live-flag">Your fixed ' + fmt(p.loan) + ' loan would exceed purchase plus repairs at these prices \u2014 not a realistic loan.</div>' : ''; })()
     + '<div class="uw-live-note">A preview through DealFit’s engine. Tap “See results” for the full analysis, checks and negotiation plan.</div>';
 }
 

@@ -65,7 +65,7 @@ import { pendingSave, createPlanIntent, saveResumeDecision,
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
 import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate } from './flip.js';
 import { suggestMarket, dealMarketPlan } from './dealMarket.js';
-import { initUwSteps } from './uwSteps.js';
+import { initUwSteps, touchSelects } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
@@ -2994,15 +2994,20 @@ for (const id of ['f-hold', 'f-carry', 'f-target', 'f-rate', 'f-points', 'f-cc1'
 // 1,350,007). With a mouse the investor's caret stays where they put it.
 if (typeof document !== 'undefined' && document.addEventListener) {
   let releaseFor = null;
+  const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   document.addEventListener('focusin', (e) => {
     const el = e.target;
-    if (!el || el.tagName !== 'INPUT' || String(el.value).trim() === '') return;
-    if (!(el.type === 'number' || /numeric|decimal/.test(el.getAttribute('inputmode') || '') || el.hasAttribute('data-currency'))) return;
-    if (!(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) return;
-    if (!el.closest || !el.closest('#page-flip, #page-rental, #page-rapid, .deal-edit-form')) return;
+    if (!coarse() || !touchSelects(el)) return;
     releaseFor = el;
     try { el.select(); } catch { /* number inputs in older engines */ }
   });
+  // 5059abf §4A N1: a tap on a field that already has focus selects it too (a phone cannot place the caret precisely).
+  document.addEventListener('touchend', (e) => {
+    const el = e.target;
+    if (!coarse() || el !== document.activeElement || !touchSelects(el)) return;
+    e.preventDefault();   // keep the selection the tap would otherwise collapse
+    try { el.select(); } catch { /* number inputs in older engines */ }
+  }, { passive: false });
   document.addEventListener('mouseup', (e) => { if (releaseFor && e.target === releaseFor) { e.preventDefault(); releaseFor = null; } }, true);
   document.addEventListener('focusout', () => { releaseFor = null; });
 }

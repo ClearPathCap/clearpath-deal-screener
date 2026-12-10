@@ -1242,3 +1242,5 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
   .uw-current{display:none}
 }
 .hold-rows{margin:4px 0}.hold-row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.hold-row b{font-variant-numeric:tabular-nums}.hold-total{border-top:1px solid var(--line,rgba(255,255,255,.14));margin-top:4px;padding-top:6px;font-weight:700}.hold-flag-line{margin:4px 0;font-size:12px}.hold-src{margin-top:4px;font-size:12px;opacity:.85}
+.uw-live-flag{margin-top:6px;font-size:12px;color:#f59e0b}
+@media (max-width:1023px){html{scroll-padding-bottom:calc(var(--tabbar-h) + var(--safe-bottom) + var(--sp-4) + 72px)}}

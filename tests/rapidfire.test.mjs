@@ -606,7 +606,8 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
     { id: 'use-est-btn', field: 'f-rep', name: '“Use midpoint estimate”', run: useRepairEstimate, prep: () => { els['sqft'].value = '1400'; } },
     // C1 (2026-12-10): Undo after a midpoint replaced the investor's own figure restores it — an investor field write.
     { id: 'rep-undo', field: 'f-rep', name: '“Undo” (repair estimate)', run: undoRepairEstimate,
-      prep: () => { els['sqft'].value = '1400'; els['f-rep'].value = '40,000'; els['f-rep'].dataset.userEdited = '1'; useRepairEstimate(); delete els['f-rep'].dataset.rfInvestor; } },
+      // 5059abf §4A N4: the investor's typing leaves the trusted-input mark (rfInvestor) a real keystroke sets; Undo restores it.
+      prep: () => { els['sqft'].value = '1400'; els['f-rep'].value = '40,000'; els['f-rep'].dataset.userEdited = '1'; els['f-rep'].dataset.rfInvestor = '1'; useRepairEstimate(); delete els['f-rep'].dataset.rfInvestor; } },
   ];
   for (const a of ACTS) { const b = getEl(a.id); Object.assign(b, { tagName: 'BUTTON', type: 'button', _root: flipRoot }); b.addEventListener('click', a.run); }
   // A touch tap, a mouse click and Enter / Space on a <button> all reach the page as one trusted 'click'.

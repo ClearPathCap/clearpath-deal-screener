@@ -273,8 +273,16 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(/f-ask/.test(w) && /f-rep/.test(w), 'X4 (F1) a price or repairs above the ARV is called out (' + w + ')');
   const page = readFileSync(join(here, '..', 'docs', 'index.html'), 'utf8'), mainSrc = readFileSync(join(here, '..', 'docs', 'src', 'js', 'main.js'), 'utf8');
   ok(/Market data for 4 markets, not 2/.test(page) && !/Analyze deals in 4 markets/.test(page + mainSrc), 'X5 (F3) the Investor plan says "Market data for 4 markets, not 2"');
-  ok(/document\.addEventListener\('focusin'/.test(mainSrc) && /hasAttribute\('data-currency'\)/.test(mainSrc) && /\(pointer: coarse\)/.test(mainSrc) && /#page-flip, #page-rental, #page-rapid, \.deal-edit-form/.test(mainSrc),
-     'X6 (F1) every filled number field in the analyzers, Rapid Fire and the editor is selected on a touch focus');
+  // RE-PINNED (5059abf §4A N5): the touch-select rule itself, exercised — not only its source text.
+  const US = await import('../docs/src/js/uwSteps.js');
+  const inp = (o) => ({ tagName: 'INPUT', type: 'text', value: '135,000', getAttribute: (k) => (o.attrs || {})[k] ?? null, hasAttribute: (k) => k in (o.attrs || {}),
+    closest: (sel) => (o.inside && sel.includes(o.inside) ? {} : null), ...o });
+  ok(US.touchSelects(inp({ attrs: { 'data-currency': '' }, inside: '#page-flip' })) && US.touchSelects(inp({ type: 'number', value: '5', inside: '#page-rental' }))
+     && US.touchSelects(inp({ attrs: { inputmode: 'decimal' }, value: '85', inside: '.deal-edit-form' })) && US.touchSelects(inp({ attrs: { inputmode: 'numeric' }, inside: '#page-rapid' }))
+     && !US.touchSelects(inp({ attrs: {}, value: '121 N Jones', inside: '#page-flip' })) && !US.touchSelects(inp({ attrs: { 'data-currency': '' }, value: '', inside: '#page-flip' }))
+     && !US.touchSelects(inp({ attrs: { 'data-currency': '' }, inside: '#page-guide' })) && !US.touchSelects({ tagName: 'SELECT', value: 'x' })
+     && /touchSelects\(el\)/.test(mainSrc) && /addEventListener\('touchend'/.test(mainSrc),
+     'X6 (F1, N1, N5) a tap selects every filled number field (price, %, rents, editor) on first focus and on a re-tap; text, empty and non-analyzer fields are left alone');
 }
 
 // ── Y. Texas and Florida jurisdictions (owner item 6): every row's components add to its total; year and source shown ──
@@ -306,6 +314,13 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   const st = 230000 * 0.95 * 0.92 - (135000 + 55000 + 2700 + 715 * 9 + 164750 * 0.11 / 12 * 9 + 164750 * 0.03);
   ok(Math.round(e.profit) === 1156 && near(e.profit, i.profit) && Math.round(s.stressedProfit) === -16649 && near(s.stressedProfit, st),
      'Z1 Rock Hill, $715 holding, 11%: profit $' + Math.round(e.profit) + ' (owner: ~$1,156), stressed $' + Math.round(s.stressedProfit) + ' (owner: ~-$16,649); both match the hand model');
+}
+
+// ── AA. Corrections from the independent §4A review of 5059abf ────────────────────────────────────────────────────────
+{
+  const w = F.validateInputs('flip', { ask: 135000, rep: 50000, loan: 0, price: 135000, cc1: 2, cc2: 6, rate: 10, points: 3, hold: 5, carry: 500, arv: 2350000 }).warnings.map(x => x.field);
+  const ok1 = F.validateInputs('flip', { ask: 135000, rep: 50000, loan: 0, price: 135000, cc1: 2, cc2: 6, rate: 10, points: 3, hold: 5, carry: 500, arv: 250000 }).warnings.map(x => x.field);
+  ok(w.includes('f-arv') && !ok1.includes('f-arv'), 'AA1 (N1) an ARV over three times price plus repairs ($2,350,000 vs $185,000) is called out; a normal ARV is not');
 }
 
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);

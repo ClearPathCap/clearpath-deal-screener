@@ -241,5 +241,18 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(w === 'f-cc1,f-cc2,f-hold', 'V4 (L7) a 0-month hold, 0% selling costs and 25% buying costs each get a soft check (' + w + ')');
 }
 
+// ── W. Per-deal market on the rental analyzers (owner item 5): a locked market supplies its REGION's rent and vacancy ──
+{
+  const LT = await import('../docs/src/js/ltr.js');
+  const store = new Map(); const stub = (id) => { if (!store.has(id)) store.set(id, { id, value: '', dataset: {}, classList: { add() {}, remove() {} }, style: {} }); return store.get(id); };
+  const hadDoc = 'document' in globalThis, oldDoc = globalThis.document;
+  globalThis.document = { getElementById: stub, querySelector: () => null, querySelectorAll: () => [] };
+  LT.setLtrPreset('charlotte-nc', null, { regionalOnly: true }); const reg = [stub('l-rent').value, String(stub('l-vac').value)];
+  stub('l-rent').value = ''; stub('l-vac').value = ''; LT.setLtrPreset('charlotte-nc', null); const own = [stub('l-rent').value, String(stub('l-vac').value)];
+  if (hadDoc) globalThis.document = oldDoc; else delete globalThis.document;
+  ok(reg[0] === '1,500' && reg[1] === '6' && own[0] !== reg[0] && LT.ltrRegionalFor('charlotte-nc').rent2br === 1500,
+     'W1 Long-Term, locked Charlotte: Southeast regional rent $1,500 / 6% vacancy, not Charlotte\'s own (' + own.join(' / ') + ')');
+}
+
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

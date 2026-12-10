@@ -945,7 +945,8 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   ok(/export function flipHoldingFor\(/.test(flipSrc) && /holdingEstimate\(\{ state, city, value: price, market: flipHoldMarket\(slug\), fallbackPct: RF_TAX_FALLBACK_PCT \}\)/.test(flipSrc)
      && /  refreshFlipHolding\(\);   \/\/ owner direction 2026-12-10/.test(flipSrc) && !/carryEl\.value = carry\.toLocaleString\(\)/.test(flipSrc)
      && (ltrSrc.match(/vacancyRate \* 100/g) || []).length === 1
-     && /const vacPct = ltrVacancyPct\(slug\);\n  if \(vacEl && vacPct != null && !vacEl\.dataset\.userEdited\) vacEl\.value = vacPct;/.test(ltrSrc)
+     // RE-PINNED 2026-12-10 (owner item 5, per-deal market on rentals): the one vacancy rule may take the market's region.
+     && /const vacPct = ltrVacancyPct\(slug(?:, \{ regionalOnly \})?\);\n  if \(vacEl && vacPct != null && !vacEl\.dataset\.userEdited\) vacEl\.value = vacPct;/.test(ltrSrc)
      && !/holdPct|medianArv|vacancyRate|r50|getFlipMarket|getLtrMarket/.test(rfCode) && !/from '\.\/(flip|ltr|markets)\.js'/.test(src + viewSrc),
      'P5 one formula: setFlipPreset writes the property estimate (flip.js flipHoldingFor → propertyTax.js), not the market median; Rapid Fire has no copy and imports neither flip.js nor markets.js');
   // 6. Aaron's example, equal to the full analyzer's engine with the same holding cost (selling 6%).

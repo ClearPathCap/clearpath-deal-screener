@@ -31,8 +31,8 @@ export function getLtrMarket(slug) {
 // RF-P2 (Dan, 2026-12-01): the vacancy this analyzer starts from for a market, as the whole-number percent
 // setLtrPreset has always written (regional fallback included). One rule, used by setLtrPreset and by Rapid
 // Fire. null = no vacancy data.
-export function ltrVacancyPct(slug) {
-  const m = getLtrMarket(slug);
+export function ltrVacancyPct(slug, { regionalOnly = false } = {}) {   // 2026-12-10: or the market's region (per-deal market without plan data)
+  const m = regionalOnly ? ltrRegionalFor(slug) : getLtrMarket(slug);
   return m && m.vacancyRate != null ? Math.round(m.vacancyRate * 100) : null;
 }
 
@@ -47,15 +47,20 @@ const elv = id => document.getElementById(id);
 function numOpt(id) { const el = elv(id); if (!el) return undefined; if (inputIsIncomplete(el)) return NaN; return parseNumOpt(el.value); }
 function moneyOpt(id) { return numOpt(id); }
 
-export function setLtrPreset(slug, el) {
+// 2026-12-10 owner direction (per-deal market): a market the plan has no data for supplies its REGION's figures.
+export function ltrRegionalFor(slug) {
+  const entry = ALL_MARKETS.find(m => m.id === slug);
+  return LTR_REGIONAL_DEFAULTS[(entry && entry.region) || 'Southeast'] || LTR_NATIONAL_DEFAULT;
+}
+export function setLtrPreset(slug, el, { regionalOnly = false } = {}) {
   if (el) el.classList.add('slot-active');
-  const m = getLtrMarket(slug);
+  const m = regionalOnly ? ltrRegionalFor(slug) : getLtrMarket(slug);
   const rentEl = elv('l-rent');
   const vacEl  = elv('l-vac');
   const taxEl  = elv('l-tax');
   // Prefill only when the field is empty or the user hasn't edited it this session.
   if (rentEl && m.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.rent2br).toLocaleString();
-  const vacPct = ltrVacancyPct(slug);
+  const vacPct = ltrVacancyPct(slug, { regionalOnly });
   if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;
   // 2026-12-10 owner direction: property tax is no longer the market's average rate here. main.js refreshes it
   // from the property's own jurisdiction (investment-property treatment) after every preset and price/address change.

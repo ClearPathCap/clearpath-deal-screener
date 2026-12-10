@@ -481,6 +481,11 @@ function reviewDeal(id) {
     { const c = document.getElementById('f-carry'); if (c && String(c.value).trim() === '') c.value = '900'; }   // a record with no holding cost keeps the $900 it always had (the old form default), never an estimate
     refreshFlipHolding();
   }
+  if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof rentalDM === 'function' && typeof dealMarketPlan === 'function') {   // 2026-12-10: the deal's own market choice comes back with it
+    const dmk = data && data.dealMarket, s = document.getElementById({ ltr: 'l', brrr: 'b', rental: 'v' }[type] + '-deal-market');
+    rentalDM()[type] = dmk && dmk.id ? dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && isMarketUnlocked(dmk.id) }) : null;
+    if (s) s.value = dmk && dmk.id ? dmk.id : '';
+  }
   if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof refreshRentalTax === 'function') { try { refreshRentalTax(type); } catch { /* sliced test pages */ } }   // notes say the saved figures are the deal's own
   if (type === 'ltr' || type === 'brrr') {
     // One band sync from the SAVED unit count: property-type select (stored
@@ -697,6 +702,7 @@ function clearForeignAnalyzer(type) {
 
 function clearNewDeal(type) {
   rfForgetCarry(type);        // Rapid Fire: a cleared form drops its "from Rapid Fire" line
+  if (typeof rentalDM === 'function' && type in rentalDM()) { rentalDM()[type] = null; const s = document.getElementById({ ltr: 'l', brrr: 'b', rental: 'v' }[type] + '-deal-market'); if (s) s.value = ''; }   // 2026-12-10: a new deal starts on the selected region
   analyzerOwner[type] = '';   // B: a cleared form holds no account's saved deal
   // Saved-deal review: clearing the form ends a pending review for THIS
   // analyzer (the snapshot was never touched) and releases the prefill
@@ -894,14 +900,14 @@ function renderMarketSlots(containerId, tabType) {
       { const dm = typeof getFlipDealMarket === 'function' ? getFlipDealMarket() : null;   // 2026-12-10: a market chosen for this deal wins over the slot
         if (dm) setFlipPreset(dm.id, el, { regionalOnly: dm.regionalOnly }); else setFlipPreset(activeId, el); }
     } else if (tabType === 'ltr') {
-      setLtrPreset(activeId, el);
+      { const dm = typeof rentalDM === 'function' ? rentalDM().ltr : null; if (dm) setLtrPreset(dm.id, el, { regionalOnly: dm.regionalOnly }); else setLtrPreset(activeId, el); }   // 2026-12-10 per-deal market
       if (typeof refreshRentalTax === 'function') refreshRentalTax('ltr');
     } else if (tabType === 'brrr') {
-      setBrrrPreset(activeId, el);
+      { const dm = typeof rentalDM === 'function' ? rentalDM().brrr : null; if (dm) setBrrrPreset(dm.id, el, { regionalOnly: dm.regionalOnly }); else setBrrrPreset(activeId, el); }   // 2026-12-10 per-deal market
       if (typeof refreshRentalTax === 'function') refreshRentalTax('brrr');
     } else {
-      setRentalPreset(activeId, el);
-      updateRentRangeHint(activeId);
+      { const dm = typeof rentalDM === 'function' ? rentalDM().rental : null;   // 2026-12-10 per-deal market: a market without plan data keeps DealFit's defaults (STR has no regional figures)
+        if (!(dm && dm.regionalOnly)) { setRentalPreset(dm ? dm.id : activeId, el); updateRentRangeHint(dm ? dm.id : activeId); } }
     }
   } else if (tabType === 'flip') {
     // M-1: the repair estimator's ranges are module state in repair.js, and the
@@ -2683,7 +2689,7 @@ Object.assign(window, {
   undoRepairEstimate: (...a) => { const r = undoRepairEstimate(...a); refreshStale('flip'); refreshFinNote(); return r; },
   updateSelfReno,
   // pipeline
-  saveDeal,
+  saveDeal: (type, ...a) => { attachRentalDealMarket(type); return saveDeal(type, ...a); },   // 2026-12-10: a rental deal keeps the market chosen for it
   renderPipeline,
   filterPipeline,
   toggleDeal,
@@ -3050,6 +3056,53 @@ function applyDealMarket(id) {
   if (sel) sel.addEventListener('change', () => applyDealMarket(sel.value));
   for (const id of ['f-addr', 'f-city', 'f-state']) { const el = document.getElementById(id); if (el) { el.addEventListener('input', () => { try { refreshDealMarketNote(); } catch {} }); el.addEventListener('change', () => { try { refreshDealMarketNote(); } catch {} }); } }
 }
+// ─── 2026-12-10 owner direction · per-deal market on the rental analyzers (Long-Term, BRRRR, Short-Term) ─────────────
+// Same law as Fix & Flip: the property suggests the nearest supported market; the investor chooses; a market the plan has
+// no data for supplies its region's figures (Short-Term: DealFit's defaults), never another market's. Tax follows the property.
+var _rdm;   // var: renderMarketSlots runs at start-up before this part of the module is reached
+function rentalDM() { return _rdm || (_rdm = { ltr: null, brrr: null, rental: null }); }
+const RENTAL_DM_P = { ltr: 'l', brrr: 'b', rental: 'v' };
+const RENTAL_DM_TYPE = { ltr: 'ltr', brrr: 'ltr', rental: 'str' };
+const RENTAL_SLOTS = { ltr: 'ltr-slots', brrr: 'brrr-slots', rental: 'rental-slots' };
+function attachRentalDealMarket(type) {
+  const dm = rentalDM()[type];
+  const r = type === 'ltr' ? getLastLtrResult() : type === 'brrr' ? getLastBrrrResult() : type === 'rental' ? getLastRentalResult() : null;
+  if (r) { if (dm) r.dealMarket = { id: dm.id, regionalOnly: !!dm.regionalOnly }; else delete r.dealMarket; }
+}
+function refreshRentalMarketNote(type) {
+  const p = RENTAL_DM_P[type], note = document.getElementById(p + '-market-note');
+  if (!note) return;
+  const v = (id) => (document.getElementById(id)?.value || '').trim();
+  const city = v(p + '-city'), st = v(p + '-state').toUpperCase();
+  const s = suggestMarket({ city, state: st, type: RENTAL_DM_TYPE[type] });
+  const dm = rentalDM()[type], slotId = getActiveMarketId(), using = dm ? dm.id : slotId;
+  const parts = [];
+  if (dm && dm.regionalOnly) parts.push(dm.name + ' market data comes with a paid plan or one of your market regions, so this deal uses ' + (type === 'rental' ? 'DealFit\u2019s defaults' : dm.region + ' regional figures') + ' \u2014 never another market\u2019s.');
+  else if (dm) parts.push('This deal uses ' + dm.name + ' figures.');
+  if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its figures for this deal.');
+  if (city || st || dm) parts.push('Property tax follows the property\u2019s own county, whatever market you choose.');
+  note.textContent = parts.join(' ');
+}
+function injectRentalMarketSelects() {
+  for (const [type, p] of Object.entries(RENTAL_DM_P)) {
+    const st = document.getElementById(p + '-state');
+    const row = st && st.closest ? st.closest('.field-row') : null;
+    if (!row || document.getElementById(p + '-deal-market')) continue;
+    const box = document.createElement('div'); box.className = 'field full';
+    const opts = PICKER_ALL.filter(m => (m.types || []).includes(RENTAL_DM_TYPE[type])).map(m => [m.id, String(m.name).replace(/\s*\u26a0.*$/, '').trim()]).sort((a, b) => a[1].localeCompare(b[1]));
+    box.innerHTML = '<label for="' + p + '-deal-market">Market for this deal</label><select id="' + p + '-deal-market"><option value="">Your selected market region</option>'
+      + opts.map(([id, name]) => '<option value="' + id + '">' + name.replace(/[&<>"]/g, '') + '</option>').join('') + '</select><div class="field-hint" id="' + p + '-market-note" aria-live="polite"></div>';
+    row.insertAdjacentElement('afterend', box);
+    const sel = box.querySelector('select');
+    sel.addEventListener('change', () => {
+      rentalDM()[type] = sel.value ? dealMarketPlan({ id: sel.value, unlocked: isMarketUnlocked(sel.value) }) : null;
+      try { renderMarketSlots(RENTAL_SLOTS[type], type); } catch { /* sliced test pages */ }
+      try { refreshRentalTax(type); refreshRentalMarketNote(type); } catch { /* sliced test pages */ }
+    });
+    for (const id of [p + '-addr', p + '-city', p + '-state']) { const el = document.getElementById(id); if (el) { el.addEventListener('input', () => { try { refreshRentalMarketNote(type); } catch {} }); el.addEventListener('change', () => { try { refreshRentalMarketNote(type); } catch {} }); } }
+  }
+}
+try { injectRentalMarketSelects(); } catch (e) { console.warn('Rental market choice unavailable:', e); }
 // ─── 2026-12-10 owner direction · investment-property tax on the rental analyzers ──────────────────────────────
 // Long-Term: annual tax on the purchase price. BRRRR: annual tax on the after-repair value (the county re-appraises the
 // finished property), and the rehab-period holding cost = tax on the purchase price + insurance, utilities and upkeep
@@ -3065,7 +3118,8 @@ function rentalTaxSpec() {   // a function (hoisted): presets run before this pa
   };
 }
 function rentalMarketFor(type) {
-  const id = _presetMarket[type] || getActiveMarketId();
+  const dm = typeof rentalDM === 'function' ? rentalDM()[type] : null;
+  const id = (dm && dm.id) || _presetMarket[type] || getActiveMarketId();
   const m = id && LTR_MARKETS[id];
   return m ? { name: m.name, taxRate: m.taxRate } : null;
 }

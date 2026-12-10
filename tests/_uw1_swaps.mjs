@@ -252,14 +252,30 @@ export const UW1_SWAPS = {
 ],
 "docs/src/js/brrr.js": [
 [
+"import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';\nimport { ltrRegionalFor } from './ltr.js';\n\n",
+"import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';\n\n"
+],
+[
+"\nexport function setBrrrPreset(slug, el, { regionalOnly = false } = {}) {\n  if (el) el.classList.add('slot-active');\n  // 2026-12-10 per-deal market: without plan data for this market, its region's rent and no market ARV (never another market's).\n  const m = regionalOnly ? { flip: null, ltr: ltrRegionalFor(slug), region: (ALL_MARKETS.find(x => x.id === slug) || {}).region || 'Southeast' } : getBrrrMarket(slug);\n  const arvEl  = elv('b-arv');\n",
+"\nexport function setBrrrPreset(slug, el) {\n  if (el) el.classList.add('slot-active');\n  const m = getBrrrMarket(slug);\n  const arvEl  = elv('b-arv');\n"
+],
+[
 "  if (rentEl && m.ltr?.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.ltr.rent2br).toLocaleString();\n  // 2026-12-10 owner direction: the rehab-period holding cost is no longer a share of the market's median value and the\n  // tax is no longer the market's average rate. main.js refreshes both from this property (investment-property tax for\n  // its own jurisdiction; holding = tax on the price + insurance, utilities, upkeep placeholders; no loan costs).\n  void carryEl; void taxEl;\n}\n",
 "  if (rentEl && m.ltr?.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.ltr.rent2br).toLocaleString();\n  if (carryEl && m.flip?.monthlyHoldLow && !carryEl.dataset.userEdited) carryEl.value = Math.round(m.flip.monthlyHoldLow).toLocaleString();\n  const arv = numOpt('b-arv');\n  if (taxEl && !taxEl.dataset.userEdited && arv && m.ltr?.taxRate != null) {\n    taxEl.value = Math.round(arv * m.ltr.taxRate).toLocaleString();\n  }\n}\n"
 ]
 ],
 "docs/src/js/ltr.js": [
 [
-"  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;\n  // 2026-12-10 owner direction: property tax is no longer the market's average rate here. main.js refreshes it\n  // from the property's own jurisdiction (investment-property treatment) after every preset and price/address change.\n  void taxEl;\n}\n",
-"  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;\n  const price = moneyOpt('l-price');\n  if (taxEl && !taxEl.dataset.userEdited && price && m.taxRate != null) {\n    taxEl.value = Math.round(price * m.taxRate).toLocaleString();\n  }\n}\n"
+"// Fire. null = no vacancy data.\nexport function ltrVacancyPct(slug, { regionalOnly = false } = {}) {   // 2026-12-10: or the market's region (per-deal market without plan data)\n  const m = regionalOnly ? ltrRegionalFor(slug) : getLtrMarket(slug);\n  return m && m.vacancyRate != null ? Math.round(m.vacancyRate * 100) : null;\n",
+"// Fire. null = no vacancy data.\nexport function ltrVacancyPct(slug) {\n  const m = getLtrMarket(slug);\n  return m && m.vacancyRate != null ? Math.round(m.vacancyRate * 100) : null;\n"
+],
+[
+"\n// 2026-12-10 owner direction (per-deal market): a market the plan has no data for supplies its REGION's figures.\nexport function ltrRegionalFor(slug) {\n  const entry = ALL_MARKETS.find(m => m.id === slug);\n  return LTR_REGIONAL_DEFAULTS[(entry && entry.region) || 'Southeast'] || LTR_NATIONAL_DEFAULT;\n}\nexport function setLtrPreset(slug, el, { regionalOnly = false } = {}) {\n  if (el) el.classList.add('slot-active');\n  const m = regionalOnly ? ltrRegionalFor(slug) : getLtrMarket(slug);\n  const rentEl = elv('l-rent');\n",
+"\nexport function setLtrPreset(slug, el) {\n  if (el) el.classList.add('slot-active');\n  const m = getLtrMarket(slug);\n  const rentEl = elv('l-rent');\n"
+],
+[
+"  if (rentEl && m.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.rent2br).toLocaleString();\n  const vacPct = ltrVacancyPct(slug, { regionalOnly });\n  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;\n  // 2026-12-10 owner direction: property tax is no longer the market's average rate here. main.js refreshes it\n  // from the property's own jurisdiction (investment-property treatment) after every preset and price/address change.\n  void taxEl;\n}\n",
+"  if (rentEl && m.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.rent2br).toLocaleString();\n  const vacPct = ltrVacancyPct(slug);\n  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;\n  const price = moneyOpt('l-price');\n  if (taxEl && !taxEl.dataset.userEdited && price && m.taxRate != null) {\n    taxEl.value = Math.round(price * m.taxRate).toLocaleString();\n  }\n}\n"
 ]
 ]
 };

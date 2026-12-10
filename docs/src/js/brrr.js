@@ -10,6 +10,7 @@ import { FLIP_MARKETS, LTR_MARKETS, BRRR_ASSUMPTIONS, ALL_MARKETS } from './mark
 import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
 import { buildCpcUrl } from './funding.js';
 import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';
+import { ltrRegionalFor } from './ltr.js';
 
 const elv = id => document.getElementById(id);
 function numOpt(id) { const el = elv(id); if (!el) return undefined; if (inputIsIncomplete(el)) return NaN; return parseNumOpt(el.value); }
@@ -30,9 +31,10 @@ export function getLastBrrrResult() { return lastBrrrResult; }
 // "Update Saved Deal" without a fresh Analyze is refused (never a stale result).
 export function clearLastBrrrResult() { lastBrrrResult = null; }
 
-export function setBrrrPreset(slug, el) {
+export function setBrrrPreset(slug, el, { regionalOnly = false } = {}) {
   if (el) el.classList.add('slot-active');
-  const m = getBrrrMarket(slug);
+  // 2026-12-10 per-deal market: without plan data for this market, its region's rent and no market ARV (never another market's).
+  const m = regionalOnly ? { flip: null, ltr: ltrRegionalFor(slug), region: (ALL_MARKETS.find(x => x.id === slug) || {}).region || 'Southeast' } : getBrrrMarket(slug);
   const arvEl  = elv('b-arv');
   const rentEl = elv('b-rent');
   const carryEl = elv('b-carry');

@@ -122,18 +122,19 @@ function renderHoldingBreakdown(est, items, total, owned) {
   if (!box) return;
   const t = est.tax;
   const typedItem = Object.values(HOLD_ITEM_IDS).some(id => { const el = document.getElementById(id); return el && el.dataset && el.dataset.userEdited; });
-  const head = owned && (carryEl0Saved() || _holdFrozen)
-    ? 'The saved deal\u2019s total is used \u2014 DealFit does not re-estimate a saved deal. Today\u2019s itemized estimate for this property: ' + fmt(total) + '/mo.'
-    : owned
-    ? 'Your total is used. DealFit\u2019s itemized estimate for this property: ' + fmt(total) + '/mo.'
-    : (typedItem ? 'Your itemized total: ' : 'DealFit estimate for this property: ') + fmt(total) + '/mo, excluding loan interest and points (Financing adds those).';
-  const lines = Object.keys(HOLD_ITEM_IDS).map(k => HOLD_ITEM_LABELS[k] + ' ' + fmt(items[k]) + '/mo');
-  box.innerHTML = '<div class="hold-head">' + escapeText(head) + '</div><div class="hold-items">' + escapeText(lines.join(' \u00b7 ')) + '</div>'
-    + (t ? (() => { const i = t.text.indexOf('. '); const head = i > 0 ? t.text.slice(0, i + 1) : t.text, rest = i > 0 ? t.text.slice(i + 2) : '';   // 2026-12-10: the source on request, so the step stays short on a phone
-        const basis = est.basis > 0 ? 'Taxes are on the ' + fmt(est.basis) + ' purchase price \u2014 a purchase is reassessed, so the seller\u2019s bill does not carry over. ' : '';   // C2 §4A L1
-        return '<div class="hold-tax' + (t.flag ? ' hold-flag' : '') + '">' + escapeText(basis + head)
-          + (rest ? ' <button type="button" class="hold-src-toggle" aria-expanded="false" onclick="const s=this.nextElementSibling;s.hidden=!s.hidden;this.setAttribute(\'aria-expanded\',String(!s.hidden));this.textContent=s.hidden?\'How DealFit got this\':\'Hide\'">How DealFit got this</button><span class="hold-src" hidden> ' + escapeText(rest) + '</span>' : '') + '</div>'; })() : '')
-    + '<div class="hold-plan">Insurance, utilities and upkeep are DealFit planning placeholders \u2014 replace them with your quotes.</div>';
+  // Owner UX item 4 (2026-12-10): the items and their total lead; how DealFit estimated them is one tap away.
+  const status = owned && (carryEl0Saved() || _holdFrozen)
+    ? 'The saved deal’s total is used — DealFit does not re-estimate a saved deal. Today’s estimate is below for reference.'
+    : owned ? 'Your total is used; DealFit’s estimate is below for reference.'
+    : typedItem ? 'Your itemized figures (estimates where you have not entered one).' : 'Planning estimate for this property — edit any line under “Itemize the holding cost”.';
+  const rows = Object.keys(HOLD_ITEM_IDS).map(k => '<div class="hold-row"><span>' + escapeText(HOLD_ITEM_LABELS[k]) + '</span><b>' + fmt(items[k]) + '/mo</b></div>').join('')
+    + '<div class="hold-row hold-total"><span>Total (excludes loan interest and points)</span><b>' + fmt(total) + '/mo</b></div>';
+  const basis = t && est.basis > 0 ? 'Taxes are on the ' + fmt(est.basis) + ' purchase price — a purchase is reassessed, so the seller’s bill does not carry over. ' : '';   // C2 §4A L1
+  const detail = (t ? basis + t.text + ' ' : '') + 'Insurance, utilities and upkeep are DealFit planning placeholders, not verified property expenses — replace them with your quotes.';
+  const flag = t && t.flag ? '<div class="hold-flag hold-flag-line">' + escapeText(t.method === 'market' && t.flag === 'likely-understated' ? 'The tax line may be low for an investment property here.' : 'The tax line is a placeholder — DealFit has no tax data for this place.') + '</div>' : '';
+  box.innerHTML = '<div class="hold-head">' + escapeText(status) + '</div><div class="hold-rows">' + rows + '</div>' + flag
+    + '<button type="button" class="hold-src-toggle" aria-expanded="false" onclick="const s=this.nextElementSibling;s.hidden=!s.hidden;this.setAttribute(\'aria-expanded\',String(!s.hidden));this.textContent=s.hidden?\'How DealFit estimated these\':\'Hide\'">How DealFit estimated these</button>'
+    + '<div class="hold-src" hidden>' + escapeText(detail) + '</div>';
   box.style.display = '';
 }
 // RF-P1 (Dan / GPT D2–D3, 2026-12-02): a valid explicit zero means zero for the five zero-valid inputs (holding cost,

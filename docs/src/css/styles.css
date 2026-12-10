@@ -1223,3 +1223,22 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 .hold-src-toggle{background:none;border:0;padding:0 2px;font:inherit;font-size:12px;font-weight:600;color:var(--accent,#22c55e);cursor:pointer;min-height:24px}
 @media (min-width:1024px){body.uw-wide{max-width:1240px}body.uw-wide .tabbar{max-width:1240px}}
 .deal-flag{margin-top:6px;font-size:12px;line-height:1.4;color:#f59e0b}
+
+/* Owner UX items 2, 5, 6 (2026-12-10) */
+.uw-current{font-size:15px;font-weight:700;margin:2px 0 8px}.uw-current .uw-cur-n{font-weight:400;opacity:.7;margin-right:4px}
+@media (max-width:1023px){
+  .uw-step .uw-t{display:none}
+  .uw-step.uw-cur .uw-t{display:inline}
+  .uw-steplist{gap:4px;overflow:visible;flex-wrap:nowrap}
+  .uw-step{padding:4px;min-width:40px;justify-content:center}
+  .uw-step.uw-cur{padding:4px 10px 4px 4px}
+  #page-flip.uw-steps{padding-bottom:84px}
+  body.kb-open .uw-stepbar{bottom:0}
+}
+@media (min-width:1024px){
+  #page-flip.uw-steps[data-uw-active="7"]>*:not(.uw-nav){grid-column:2/4}
+  #page-flip.uw-steps[data-uw-active="7"]>.uw-live{display:none}
+  #page-flip.uw-steps[data-uw-active="7"] .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .uw-current{display:none}
+}
+.hold-rows{margin:4px 0}.hold-row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.hold-row b{font-variant-numeric:tabular-nums}.hold-total{border-top:1px solid var(--line,rgba(255,255,255,.14));margin-top:4px;padding-top:6px;font-weight:700}.hold-flag-line{margin:4px 0;font-size:12px}.hold-src{margin-top:4px;font-size:12px;opacity:.85}

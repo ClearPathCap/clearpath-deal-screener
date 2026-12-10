@@ -114,10 +114,13 @@ function renderNav() {
   const list = $('uw-steplist'), bar = $('uw-stepbar');
   if (!list || !bar) return;
   const sum = stepSummaries();
+  const cur = UW_STEPS[_active - 1];
+  const head = $('uw-current');
+  if (head) head.innerHTML = '<span class="uw-cur-n">Step ' + _active + ' of 7</span> <span class="uw-cur-t">' + cur.title + '</span>';   // owner UX item 2: the current step, always named
   list.innerHTML = UW_STEPS.map(s => {
     const done = s.n !== 7 && stepComplete(s.n) && s.n < _active;
     return '<li><button type="button" class="uw-step' + (s.n === _active ? ' uw-cur' : '') + (done ? ' uw-done' : '') + '" data-uw-go="' + s.n + '"'
-      + (s.n === _active ? ' aria-current="step"' : '') + '><span class="uw-num">' + s.n + '</span><span class="uw-t">' + s.title + '</span>'
+      + (s.n === _active ? ' aria-current="step"' : '') + ' aria-label="Step ' + s.n + ': ' + s.title + (done ? ' (done)' : '') + '"><span class="uw-num">' + s.n + '</span><span class="uw-t">' + s.title + '</span>'
       + (sum[s.n] ? '<span class="uw-sum">' + escapeText(sum[s.n]) + '</span>' : '') + '</button></li>';
   }).join('');
   const prev = UW_STEPS[_active - 2], next = UW_STEPS[_active];
@@ -132,6 +135,11 @@ export function renderLive() {
   let p = null;
   try { p = flipPreview(readRaw(), (id) => flipZeroEntered(id)); } catch { p = null; }
   if (!p) { box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">Enter the price and ARV to see the deal take shape.</div>'; return; }
+  // Owner UX item 3: no profit or return while the repair budget is unknown. A typed $0 is an answer; a blank is not.
+  if (String((($('f-rep') || {}).value) || '').trim() === '') {
+    box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">Add the repair budget (step 3) to see profit \u2014 enter 0 if the property needs no work.</div>';
+    return;
+  }
   const row = (k, v, cls = '') => '<div class="uw-lr' + cls + '"><span>' + k + '</span><b>' + v + '</b></div>';
   const neg = (x) => (x < 0 ? ' uw-neg' : '');
   const fm = (x) => (x < 0 ? '\u2212' + fmt(-x) : fmt(x));
@@ -144,7 +152,6 @@ export function renderLive() {
     + (p.loan > 0 ? row('Loan', fmt(p.loan) + (p.ltc ? ' · ' + Math.round(p.ltc) + '% LTC' : '')) : row('Financing', 'All cash'))
     + row('Holding (excl. loan)', fmt(p.holdCost)) + row('Loan interest & points', fmt(p.finCost || 0)) + row('Selling costs', fmt(p.sellCost))
     + (p.walkAway ? row('Walk-away price', fmt(p.walkAway)) : row('Walk-away price', 'No workable price'))
-    + (String((($('f-rep') || {}).value) || '').trim() === '' ? '<div class="uw-live-empty">Repairs not entered yet \u2014 counted as $0 until step 3.</div>' : '')
     + '<div class="uw-live-note">A preview through DealFit’s engine. Tap “See results” for the full analysis, checks and negotiation plan.</div>';
 }
 
@@ -160,7 +167,7 @@ export function initUwSteps({ analyze } = {}) {
   wide(); if (typeof MutationObserver === 'function') new MutationObserver(wide).observe(page, { attributes: true, attributeFilter: ['class'] });
   const anchor = $('flip-review-banner');
   if (anchor) anchor.insertAdjacentHTML('afterend',
-    '<nav class="uw-nav" id="uw-nav" aria-label="Underwriting steps"><ol class="uw-steplist" id="uw-steplist"></ol></nav>'
+    '<nav class="uw-nav" id="uw-nav" aria-label="Underwriting steps"><div class="uw-current" id="uw-current" aria-live="polite"></div><ol class="uw-steplist" id="uw-steplist"></ol></nav>'
     + '<aside class="uw-live" id="uw-live" aria-live="polite"></aside>');
   { const bar = document.createElement('div'); bar.className = 'uw-stepbar'; bar.id = 'uw-stepbar';   // at the foot of the step, above the tab bar
     const res = $('flip-results'); if (res && res.parentNode === page) page.insertBefore(bar, res); else page.appendChild(bar); }

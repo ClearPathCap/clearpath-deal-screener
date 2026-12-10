@@ -296,5 +296,16 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(/tax year 2025/.test(j.text) && /not posted/.test(j.text), 'Y3 Jacksonville says plainly that its rates are 2025 because 2026 was not posted');
 }
 
+// ── Z. The owner's permanent Rock Hill regression (Aaron, 2026-12-10): conservative scenario, 11% fixed loan, $715 holding ──
+{
+  const RHZ = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, cc2: 0.08, carry: 715, loan: 164750, rate: 0.11, points: 0.03, self: false };
+  const e = F.computeFlip(RHZ), s = F.computeFlipStress({ ...RHZ, financed: true, target: 30000 });
+  const i = indep({ P: 135000, arv: 230000, rep: 50000, hold: 8, buyPct: 2, sellPct: 8, carry: 715, ratePct: 11, pointsPct: 3, loan: 164750 });
+  // stress by hand: ARV -5%, rehab +10%, one more month (loan held)
+  const st = 230000 * 0.95 * 0.92 - (135000 + 55000 + 2700 + 715 * 9 + 164750 * 0.11 / 12 * 9 + 164750 * 0.03);
+  ok(Math.round(e.profit) === 1156 && near(e.profit, i.profit) && Math.round(s.stressedProfit) === -16649 && near(s.stressedProfit, st),
+     'Z1 Rock Hill, $715 holding, 11%: profit $' + Math.round(e.profit) + ' (owner: ~$1,156), stressed $' + Math.round(s.stressedProfit) + ' (owner: ~-$16,649); both match the hand model');
+}
+
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

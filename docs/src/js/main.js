@@ -471,7 +471,7 @@ function reviewDeal(id) {
     }
     { const dmk = data && data.dealMarket, s = document.getElementById('f-deal-market');   // 2026-12-10: the deal's own market choice comes back with it
       if (typeof setFlipDealMarket === 'function') setFlipDealMarket(dmk && dmk.id && typeof dealMarketPlan === 'function' ? dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && isMarketUnlocked(dmk.id) }) : null);
-      if (s) s.value = dmk && dmk.id ? dmk.id : ''; }
+      if (s) { s.value = dmk && dmk.id ? dmk.id : ''; s.dataset.chosen = '1'; } }   // a reviewed deal keeps its own market (or the region it was saved with)
     if (data && data.loanMode === 'pct' && typeof pctConsistent === 'function' && !pctConsistent(data)) {   // C1 §4A L5: a mixed record is its fixed loan
       for (const id of ['f-lev-p', 'f-lev-r']) { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.reviewPrefill; } }
       { const l = document.getElementById('f-loan'); if (l && +data.loan > 0) l.value = Math.round(+data.loan).toLocaleString('en-US'); }
@@ -484,7 +484,7 @@ function reviewDeal(id) {
   if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof rentalDM === 'function' && typeof dealMarketPlan === 'function') {   // 2026-12-10: the deal's own market choice comes back with it
     const dmk = data && data.dealMarket, s = document.getElementById({ ltr: 'l', brrr: 'b', rental: 'v' }[type] + '-deal-market');
     rentalDM()[type] = dmk && dmk.id ? dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && isMarketUnlocked(dmk.id) }) : null;
-    if (s) s.value = dmk && dmk.id ? dmk.id : '';
+    if (s) { s.value = dmk && dmk.id ? dmk.id : ''; s.dataset.chosen = '1'; }
   }
   if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof refreshRentalTax === 'function') { try { refreshRentalTax(type); } catch { /* sliced test pages */ } }   // notes say the saved figures are the deal's own
   if (type === 'ltr' || type === 'brrr') {
@@ -565,8 +565,10 @@ const STALE_FIELDS = Object.fromEntries(Object.entries(REVIEW_FIELDS).map(([t, r
   [t, rows.map(r => r[0]).concat(SELF_ID[t] ? [SELF_ID[t]] : [])]));   // address included: the saved record + handoff carry it
 const staleSignature = { flip: null, rental: null, ltr: null, brrr: null };   // null = no watch armed
 const _presetMarket = { flip: null, rental: null, ltr: null, brrr: null };    // C2 T1: the market whose preset each analyzer last applied
+const DEAL_MARKET_SELECT = { flip: 'f-deal-market', rental: 'v-deal-market', ltr: 'l-deal-market', brrr: 'b-deal-market' };   // owner UX item 8: changing the deal's market stales its result
 function formSignature(type) {
-  return (STALE_FIELDS[type] || []).map(id => {
+  const dmSel = typeof DEAL_MARKET_SELECT !== 'undefined' ? DEAL_MARKET_SELECT[type] : null;   // sliced test pages lack it
+  return (STALE_FIELDS[type] || []).concat(dmSel ? [dmSel] : []).map(id => {
     const e = document.getElementById(id);
     if (!e) return '';
     // value AND checked for every field — toggles count, and a stub without a
@@ -702,7 +704,7 @@ function clearForeignAnalyzer(type) {
 
 function clearNewDeal(type) {
   rfForgetCarry(type);        // Rapid Fire: a cleared form drops its "from Rapid Fire" line
-  if (typeof rentalDM === 'function' && type in rentalDM()) { rentalDM()[type] = null; const s = document.getElementById({ ltr: 'l', brrr: 'b', rental: 'v' }[type] + '-deal-market'); if (s) s.value = ''; }   // 2026-12-10: a new deal starts on the selected region
+  if (typeof rentalDM === 'function' && type in rentalDM()) { rentalDM()[type] = null; const s = document.getElementById({ ltr: 'l', brrr: 'b', rental: 'v' }[type] + '-deal-market'); if (s) { s.value = ''; delete s.dataset.chosen; } }   // 2026-12-10: a new deal starts on the selected region
   analyzerOwner[type] = '';   // B: a cleared form holds no account's saved deal
   // Saved-deal review: clearing the form ends a pending review for THIS
   // analyzer (the snapshot was never touched) and releases the prefill
@@ -729,7 +731,7 @@ function clearNewDeal(type) {
     { const s = document.getElementById('self-reno'); if (s.dataset) delete s.dataset.reviewPrefill; }   // DF-P1
     { const s = document.getElementById('f-ptype'); if (s) s.value = ''; const u = document.getElementById('f-units'); if (u) u.value = ''; }   // A4: unknown again
     resetFlip();
-    { const s = document.getElementById('f-deal-market'); if (s) s.value = ''; if (typeof setFlipDealMarket === 'function') setFlipDealMarket(null); }   // 2026-12-10: a new deal starts on the selected region
+    { const s = document.getElementById('f-deal-market'); if (s) { s.value = ''; delete s.dataset.chosen; } if (typeof setFlipDealMarket === 'function') setFlipDealMarket(null); }   // 2026-12-10: a new deal starts on the selected region
     renderMarketSlots('flip-slots', 'flip');
     if (typeof refreshDealMarketNote === 'function') { try { refreshDealMarketNote(); } catch { /* sliced test pages */ } }
     const btn = document.getElementById('flip-save-btn');
@@ -3047,12 +3049,20 @@ function refreshDealMarketNote() {
   const v = (id) => (document.getElementById(id)?.value || '').trim();
   const city = v('f-city'), st = v('f-state').toUpperCase();
   const s = suggestMarket({ city, state: st, type: 'flip' });
+  // Owner UX item 7 (2026-12-10): the property's own market is the default for THIS deal — applied automatically until the
+  // investor picks one in "Market for this deal" (and never during a saved-deal review, whose market is the deal's own).
+  if (sel && sel.dataset.chosen !== '1' && !(typeof getReviewingDealId === 'function' && getReviewingDealId() != null)) {
+    const cur = getFlipDealMarket();
+    const want = s ? s.id : null;
+    if ((cur ? cur.id : null) !== want && (want || (cur && cur.auto))) { sel.value = want || ''; applyDealMarket(want, { auto: true }); return; }
+  }
   const dm = getFlipDealMarket();
   const slotId = getActiveMarketId();
   const using = dm ? dm.id : slotId;
   const parts = [];
+  if (dm && dm.auto) parts.push('Using ' + dm.name + (s && s.how === 'metro' ? ', the nearest supported market to ' + city + ', ' + st : '') + ' for this deal \u2014 change it above if you prefer.');
   if (dm && dm.regionalOnly) parts.push(dm.name + ' market data comes with a paid plan or one of your market regions, so this deal uses ' + dm.region + ' regional figures \u2014 never another market\u2019s.');
-  else if (dm) parts.push('This deal uses ' + dm.name + ' benchmarks.');
+  else if (dm && !dm.auto) parts.push('This deal uses ' + dm.name + ' benchmarks.');
   if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its benchmarks for this deal.');
   else if (!s && city && st && slotId && !dm) {
     const slotName = getMarketLabel(slotId);
@@ -3062,15 +3072,17 @@ function refreshDealMarketNote() {
   note.textContent = parts.join(' ');
   if (sel && !dm && sel.value) sel.value = '';
 }
-function applyDealMarket(id) {
-  setFlipDealMarket(id ? dealMarketPlan({ id, unlocked: isMarketUnlocked(id) }) : null);
+function applyDealMarket(id, { auto = false } = {}) {
+  const plan = id ? dealMarketPlan({ id, unlocked: isMarketUnlocked(id) }) : null;
+  if (plan && auto) plan.auto = true;
+  setFlipDealMarket(plan);
   try { renderMarketSlots('flip-slots', 'flip'); } catch { /* sliced test pages */ }
   try { refreshFlipHolding(); updateCarryTotal(); refreshDealMarketNote(); } catch { /* sliced test pages */ }
 }
 {
   fillDealMarketSelect();
   const sel = document.getElementById('f-deal-market');
-  if (sel) sel.addEventListener('change', () => applyDealMarket(sel.value));
+  if (sel) sel.addEventListener('change', () => { sel.dataset.chosen = '1'; applyDealMarket(sel.value); });   // the investor's own choice stops the automatic default
   for (const id of ['f-addr', 'f-city', 'f-state']) { const el = document.getElementById(id); if (el) { el.addEventListener('input', () => { try { refreshDealMarketNote(); } catch {} }); el.addEventListener('change', () => { try { refreshDealMarketNote(); } catch {} }); } }
 }
 // ─── 2026-12-10 owner direction · per-deal market on the rental analyzers (Long-Term, BRRRR, Short-Term) ─────────────
@@ -3092,13 +3104,26 @@ function refreshRentalMarketNote(type) {
   const v = (id) => (document.getElementById(id)?.value || '').trim();
   const city = v(p + '-city'), st = v(p + '-state').toUpperCase();
   const s = suggestMarket({ city, state: st, type: RENTAL_DM_TYPE[type] });
+  const sel = document.getElementById(p + '-deal-market');
+  if (sel && sel.dataset.chosen !== '1' && !(typeof getReviewingDealId === 'function' && getReviewingDealId() != null)) {   // owner UX item 7: the property's market by default
+    const cur = rentalDM()[type], want = s ? s.id : null;
+    if ((cur ? cur.id : null) !== want && (want || (cur && cur.auto))) { sel.value = want || ''; setRentalDealMarket(type, want, true); return; }
+  }
   const dm = rentalDM()[type], slotId = getActiveMarketId(), using = dm ? dm.id : slotId;
   const parts = [];
+  if (dm && dm.auto) parts.push('Using ' + dm.name + ' for this deal \u2014 change it above if you prefer.');
   if (dm && dm.regionalOnly) parts.push(dm.name + ' market data comes with a paid plan or one of your market regions, so this deal uses ' + (type === 'rental' ? 'DealFit\u2019s defaults' : dm.region + ' regional figures') + ' \u2014 never another market\u2019s.');
-  else if (dm) parts.push('This deal uses ' + dm.name + ' figures.');
+  else if (dm && !dm.auto) parts.push('This deal uses ' + dm.name + ' figures.');
   if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its figures for this deal.');
   if (city || st || dm) parts.push('Property tax follows the property\u2019s own county, whatever market you choose.');
   note.textContent = parts.join(' ');
+}
+function setRentalDealMarket(type, id, auto) {
+  const plan = id ? dealMarketPlan({ id, unlocked: isMarketUnlocked(id) }) : null;
+  if (plan && auto) plan.auto = true;
+  rentalDM()[type] = plan;
+  try { renderMarketSlots(RENTAL_SLOTS[type], type); } catch { /* sliced test pages */ }
+  try { refreshRentalTax(type); refreshRentalMarketNote(type); } catch { /* sliced test pages */ }
 }
 function injectRentalMarketSelects() {
   for (const [type, p] of Object.entries(RENTAL_DM_P)) {
@@ -3111,11 +3136,7 @@ function injectRentalMarketSelects() {
       + opts.map(([id, name]) => '<option value="' + id + '">' + name.replace(/[&<>"]/g, '') + '</option>').join('') + '</select><div class="field-hint" id="' + p + '-market-note" aria-live="polite"></div>';
     row.insertAdjacentElement('afterend', box);
     const sel = box.querySelector('select');
-    sel.addEventListener('change', () => {
-      rentalDM()[type] = sel.value ? dealMarketPlan({ id: sel.value, unlocked: isMarketUnlocked(sel.value) }) : null;
-      try { renderMarketSlots(RENTAL_SLOTS[type], type); } catch { /* sliced test pages */ }
-      try { refreshRentalTax(type); refreshRentalMarketNote(type); } catch { /* sliced test pages */ }
-    });
+    sel.addEventListener('change', () => { sel.dataset.chosen = '1'; setRentalDealMarket(type, sel.value, false); });
     for (const id of [p + '-addr', p + '-city', p + '-state']) { const el = document.getElementById(id); if (el) { el.addEventListener('input', () => { try { refreshRentalMarketNote(type); } catch {} }); el.addEventListener('change', () => { try { refreshRentalMarketNote(type); } catch {} }); } }
   }
 }

@@ -213,7 +213,9 @@ if (have) {
     ok(tag(bh, 'signin-code') === tag(html, 'signin-code') && tag(bh, 'redeem-code-input') === tag(html, 'redeem-code-input'),
        'F6 the code field (autocomplete="one-time-code", numeric) and the redeem field are byte-identical');
     const cmp = (h) => h.slice(h.indexOf('id="upgrade-compare"'), h.indexOf('id="upgrade-toptier-note"'));
-    ok(cmp(bh) === cmp(html), 'F7 prices, plan lines, the BEST VALUE badge and both Subscribe actions are byte-identical'); }
+    // RE-PINNED 2026-12-10: the ONE owner-approved plan line (Aaron, "Market data for 4 markets") — every other byte identical.
+    const plan = (h) => cmp(h).replace('<li>Analyze deals in 4 markets, not 2</li>', '<li>Market data for 4 markets, not 2</li>');
+    ok(plan(bh) === cmp(html), 'F7 prices, plan lines, the BEST VALUE badge and both Subscribe actions are byte-identical (except the approved "Market data for 4 markets" line)'); }
   { const bsf = show('docs/src/js/sheetfocus.js');
     const code = (s) => s.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
     ok(code(bsf).replace("new Set(['modal-upgrade'])", 'new Set()') === code(sf), 'F8 sheetfocus.js changes only the exclusion list (now empty) and its comment'); }

@@ -155,7 +155,8 @@ export function undoRepairEstimate() {
   repField.value = u.value;
   for (const k of ['userEdited', 'autoFilled']) { if (u.flags[k] === undefined) delete repField.dataset[k]; else repField.dataset[k] = u.flags[k]; }
   if (repField.classList) { if (u.flags.autoFilled === '1') repField.classList.add('auto-filled'); else repField.classList.remove('auto-filled'); }
-  if (u.flags.userEdited === '1') repField.dataset.repUndone = '1';   // Rapid Fire's success signal: only giving back the investor's OWN figure is their edit (review r1 L5)
+  if (u.flags.userEdited === '1') repField.dataset.repUndone = '1';
+  else if (u.flags.autoFilled === '1') delete repField.dataset.rfInvestor;   // C2 §4A L3: the figure is the estimator's again, not the investor's   // Rapid Fire's success signal: only giving back the investor's OWN figure is their edit (review r1 L5)
   showRepairNote('Repair costs restored to ' + (String(u.value).trim() ? '$' + u.value : 'blank') + '.', null);
   refreshUseEstimateLabel(+String(document.getElementById('repair-est')?.dataset?.mid || 0) || 0);
 }

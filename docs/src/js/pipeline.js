@@ -491,6 +491,22 @@ function buildBrrrDetail(d) {
 // back to the record (stored text remains underwriting history); legacy or
 // incomplete data falls back to the stored text unchanged. No second finance
 // formula exists here. Exported for the Node suites.
+// C2 §4A M2 (residual): the same leverage check the analyzer shows, for the Pipeline card. A FIXED dollar loan larger than
+// purchase plus repairs at the suggested opening offer or walk-away price is not a realistic loan; percentage deals re-figure
+// their loan at each price and are never flagged here. Returns the sentence, or ''.
+export function fixedLoanFlag(data) {
+  try {
+    if (!data || data.type !== 'flip' || !(+data.loan > 0) || pctConsistent(data)) return '';
+    const eng = { ask: data.ask, arv: data.arv, rep: data.rep || 0, hold: data.hold, cc1: (data.cc1 ?? 2) / 100, cc2: (data.cc2 ?? 5) / 100, carry: data.carry,
+      loan: data.loan, rate: data.rate ?? 0.10, points: data.points ?? 0.03, self: !!data.self, target: data.target };
+    const nego = flipNegotiationGuidance(eng);
+    if (!nego) return '';
+    const at = [['opening offer', nego.counter], ['walk-away price', nego.walkAway]].filter(([, P]) => P > 0 && data.loan > P + (data.rep || 0));
+    if (!at.length) return '';
+    return 'Fixed ' + fmt(data.loan) + ' loan: at the ' + at.map(([w, P]) => w + ' (' + fmt(P) + ', ' + Math.round(data.loan / (P + (data.rep || 0)) * 100) + '% of cost)').join(' and the ')
+      + ' it would exceed purchase plus repairs \u2014 not a realistic loan.';
+  } catch { return ''; }
+}
 export function liveFlipVerdict(data) {
   try {
     const eng = {
@@ -563,6 +579,7 @@ function buildDealCard(d) {
                  title="${d.type === 'ltr' ? 'See what to dig into' : 'See this deal at DealFit&#8217;s max offer'}"
                  onclick="event.stopPropagation();showMaxOfferScenario(${d.id})">${badgeText}</button>`
             : `<div class="deal-badge ${badgeCls}">${badgeText}</div>`}
+          ${(() => { const fl = d.type === 'flip' ? fixedLoanFlag(data) : ''; return fl ? `<div class="deal-flag" role="note">${escapeHtml(fl)}</div>` : ''; })()}
         </div>
         <div class="deal-stats">
           ${shownStats.map(s => `<div class="deal-stat"><div class="dsl">${s.l}</div><div class="dsv${s.cls ? ' ' + s.cls : ''}">${s.v}</div></div>`).join('')}

@@ -135,6 +135,11 @@ export function validateInputs(type, raw) {
       warn('f-hold', 'Hold period', '0 months is not a hold — DealFit used 5 months. Enter how long you expect to own it.');
     if (Number.isFinite(+raw.cc2) && raw.cc2 !== '' && +raw.cc2 === 0)
       warn('f-cc2', 'Selling costs', '0% leaves out commissions and closing costs, which are usually several percent of the sale price.');
+    // C2 §4A F1: a joined digit on a phone turns $135,000 into $1,350,007 — say so when the price or repairs exceed the ARV.
+    if (Number.isFinite(+raw.ask) && Number.isFinite(arv) && arv > 0 && +raw.ask > arv)
+      warn('f-ask', 'Asking price', money(+raw.ask) + ' is more than the ARV (' + money(arv) + ') — check both numbers.');
+    if (Number.isFinite(+raw.rep) && Number.isFinite(arv) && arv > 0 && +raw.rep > arv)
+      warn('f-rep', 'Repair costs', money(+raw.rep) + ' is more than the ARV (' + money(arv) + ') — check the number.');
     if (Number.isFinite(+raw.cc1) && +raw.cc1 > 10)
       warn('f-cc1', 'Buying costs', raw.cc1 + '% of the price is unusually high for closing costs — check the number.');
   }

@@ -36,7 +36,7 @@ ok(/<li>Share any saved deal as a read-only link<\/li>/.test(features)
 for (const f of ['docs/index.html', 'docs/shared.html', 'docs/privacy.html', 'docs/terms.html']) {
   ok(!/unlimited (pipeline )?saves/i.test(src(f)), 'P12 no "unlimited saves" claim in ' + f + ' (the SEO pages are Organic Growth\'s and are fixed there)');
 }
-ok(/Analyze deals in 4 markets, not 2/.test(features) && /All 6 of your markets, fully unlocked/.test(features), 'P7 the market counts stay as before');
+ok(/Market data for 4 markets, not 2/.test(features)   /* RE-PINNED 2026-12-10: owner-approved wording (Aaron, "market data for 4 markets") */ && /All 6 of your markets, fully unlocked/.test(features), 'P7 the market counts stay as before');
 ok(/\$14<span class="tc-per">\/mo/.test(app) && /\$29<span class="tc-per">\/mo/.test(app), 'P8 prices unchanged ($14 / $29)');
 
 // N — a blank deal name never stops the save with a browser alert.

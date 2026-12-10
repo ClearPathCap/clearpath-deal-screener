@@ -1222,3 +1222,4 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 }
 .hold-src-toggle{background:none;border:0;padding:0 2px;font:inherit;font-size:12px;font-weight:600;color:var(--accent,#22c55e);cursor:pointer;min-height:24px}
 @media (min-width:1024px){body.uw-wide{max-width:1240px}body.uw-wide .tabbar{max-width:1240px}}
+.deal-flag{margin-top:6px;font-size:12px;line-height:1.4;color:#f59e0b}

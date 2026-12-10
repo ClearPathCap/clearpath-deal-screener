@@ -8,7 +8,7 @@
 import { supabase } from './supabaseClient.js';
 import { isNetworkFailure } from './connectivity.js';
 import { fmt, pct, escapeHtml } from './format.js';
-import { flipProfitClass } from './finance.js';
+import { flipProfitClass, flipNegotiationGuidance } from './finance.js';
 import { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too
 import { AUTH_LINK_PARAMS } from './signinCode.js';
 
@@ -31,6 +31,7 @@ export function buildSharedDealHTML(deal) {
     ['Hold period', d.hold ? d.hold + ' months' : '—'],
     ['Buying costs / Selling costs', (d.cc1 ?? '?') + '% / ' + (d.cc2 ?? '?') + '%'],
     ['Carrying cost/mo', money(d.carry)],
+    ...(sharedFixedLoanFlag(d) ? [['Leverage check', '<span class="neg">' + sharedFixedLoanFlag(d) + '</span>']] : []),   // C2 §4A M2: the analyzer's flag travels with the deal
     ['Financing', (d.loanMode === 'pct' && d.loan > 0) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)'
       : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash'],   // 2026-12-10: the deal's financing mode travels with it
     // Track C: same presentation helper as the app — signal, not new math.
@@ -98,4 +99,17 @@ async function load() {
 if (typeof document !== 'undefined' && document.getElementById('shared-loading')) {
   try { initPlatform({ canStepBack: () => false, requiredSheetOpen: () => false, authParams: AUTH_LINK_PARAMS }); } catch {}
   load();
+}
+
+// C2 §4A M2 (residual): the fixed-loan leverage check for a shared Fix & Flip deal (same rule as the analyzer and Pipeline card).
+function sharedFixedLoanFlag(d) {
+  try {
+    if (!d || !(+d.loan > 0)) return '';
+    const derived = (+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100;
+    if (d.loanMode === 'pct' && Math.abs(derived - d.loan) < 1) return '';
+    const nego = flipNegotiationGuidance({ ask: d.ask, arv: d.arv, rep: d.rep || 0, hold: d.hold, cc1: (d.cc1 ?? 2) / 100, cc2: (d.cc2 ?? 5) / 100, carry: d.carry, loan: d.loan, rate: d.rate ?? 0.10, points: d.points ?? 0.03, self: !!d.self, target: d.target });
+    if (!nego) return '';
+    const at = [['opening offer', nego.counter], ['walk-away price', nego.walkAway]].filter(([, P]) => P > 0 && d.loan > P + (d.rep || 0));
+    return at.length ? 'The fixed loan would exceed purchase plus repairs at the ' + at.map(([w]) => w).join(' and the ') + ' \u2014 not a realistic loan (est.).' : '';
+  } catch { return ''; }
 }

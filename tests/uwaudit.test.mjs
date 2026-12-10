@@ -254,5 +254,47 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
      'W1 Long-Term, locked Charlotte: Southeast regional rent $1,500 / 6% vacancy, not Charlotte\'s own (' + own.join(' / ') + ')');
 }
 
+// ── X. Corrections from the independent §4A review of eaac26d ───────────────────────────────────────────────────────
+{
+  const PL = await import('../docs/src/js/pipeline.js');
+  const SV = await import('../docs/src/js/sharedView.js');
+  const FLP = await import('../docs/src/js/flip.js');
+  const fixed = { type: 'flip', ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 2, cc2: 8, carry: 500, target: 30000, self: false, loan: 164750, rate: 0.11, points: 0.03 };
+  const pctD = { ...fixed, loanMode: 'pct', levPurchase: 85, levRehab: 100 };
+  ok(/opening offer \(\$100,000, 110% of cost\)/.test(PL.fixedLoanFlag(fixed)) && PL.fixedLoanFlag(pctD) === '' && PL.fixedLoanFlag({ ...fixed, loan: 0 }) === '',
+     'X1 (M2) the Pipeline card flags a fixed loan above cost at the suggested prices; percentage and cash deals are not flagged');
+  const html = SV.buildSharedDealHTML({ name: 'x', type: 'flip', data: fixed });
+  ok(/Leverage check/.test(html) && /not a realistic loan/.test(html) && !/Leverage check/.test(SV.buildSharedDealHTML({ name: 'x', type: 'flip', data: pctD })),
+     'X2 (M2) the shared view carries the same leverage check');
+  const lockedTax = FLP.flipHoldingFor({ slug: 'charlotte-nc', price: 200000, city: 'Matthews', state: 'NC', regionalOnly: true }).tax;
+  ok(lockedTax.method === 'fallback' && !/0\.83%/.test(lockedTax.text), 'X3 (L2) a locked market\'s own tax rate is not used or shown');
+  const w = F.validateInputs('flip', { ask: 1350007, rep: 500007, loan: 0, price: 1350007, cc1: 2, cc2: 6, rate: 10, points: 3, hold: 5, carry: 500, arv: 230000 }).warnings.map(x => x.field).sort().join();
+  ok(/f-ask/.test(w) && /f-rep/.test(w), 'X4 (F1) a price or repairs above the ARV is called out (' + w + ')');
+  const page = readFileSync(join(here, '..', 'docs', 'index.html'), 'utf8'), mainSrc = readFileSync(join(here, '..', 'docs', 'src', 'js', 'main.js'), 'utf8');
+  ok(/Market data for 4 markets, not 2/.test(page) && !/Analyze deals in 4 markets/.test(page + mainSrc), 'X5 (F3) the Investor plan says "Market data for 4 markets, not 2"');
+  ok(/document\.addEventListener\('focusin'/.test(mainSrc) && /hasAttribute\('data-currency'\)/.test(mainSrc) && /\(pointer: coarse\)/.test(mainSrc) && /#page-flip, #page-rental, #page-rapid, \.deal-edit-form/.test(mainSrc),
+     'X6 (F1) every filled number field in the analyzers, Rapid Fire and the editor is selected on a touch focus');
+}
+
+// ── Y. Texas and Florida jurisdictions (owner item 6): every row's components add to its total; year and source shown ──
+{
+  const PT = await import('../docs/src/js/propertyTax.js');
+  const rows = PT.TAX_JURISDICTIONS.filter(j => j.state === 'TX' || j.state === 'FL');
+  const bad = rows.filter(j => {
+    const [lhs, rhs] = j.parts.split(' = ');
+    const sum = (lhs.match(/\d+\.\d+/g) || []).map(Number).reduce((a, b) => a + b, 0);
+    const total = +(rhs.match(/\d+\.\d+/) || [0])[0];
+    const rate = j.state === 'TX' ? total / 100 : total / 1000;
+    return Math.abs(sum - total) > 1e-6 || Math.abs(rate - j.mills) > 1e-9 || !(j.year >= 2025) || !j.source;
+  });
+  ok(bad.length === 0 && rows.filter(j => j.state === 'TX').length === 10 && rows.filter(j => j.state === 'FL').length === 7,
+     'Y1 10 Texas and 7 Florida cities: components add to each total, rate = total ÷ 100 (TX) or ÷ 1,000 (FL), year and source carried (' + (bad.map(j => j.key).join(', ') || 'none differ') + ')');
+  const d = PT.estimateInvestmentTax({ state: 'TX', city: 'Dallas', value: 200000, market: { name: 'Dallas TX', taxRate: 0.0192 }, fallbackPct: 1.25 });
+  ok(d.method === 'jurisdiction' && d.annual === Math.round(200000 * 0.0222676) && /tax year 2026/.test(d.text) && /first year is at market/.test(d.text),
+     'Y2 Dallas: $4,454 a year on $200,000 (2.2268%), not the 1.92% market average; tax year and first-year market value stated');
+  const j = PT.estimateInvestmentTax({ state: 'FL', city: 'Jacksonville', value: 200000, market: null, fallbackPct: 1.25 });
+  ok(/tax year 2025/.test(j.text) && /not posted/.test(j.text), 'Y3 Jacksonville says plainly that its rates are 2025 because 2026 was not posted');
+}
+
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -1733,7 +1733,7 @@ export function upgradeModalLayout(signedIn, trigger) {
   // Wave 5: the 'cap' trigger is gone — pipeline capacity is a uniform
   // allowance on every tier (§18-1), never a reason to upsell.
   const headlines = {
-    region: 'Analyze deals in 4 markets, not 2',
+    region: 'Market data for 4 markets, not 2',   // owner-approved wording 2026-12-10 (every plan can analyze a deal in any market)
     save:   'Never lose a deal you\'ve already found',
     general:'Upgrade Your Plan',
   };
@@ -2987,6 +2987,23 @@ for (const id of ['f-hold', 'f-carry', 'f-target', 'f-rate', 'f-points', 'f-cc1'
   el.addEventListener('mouseup', e => { if (!selectOnRelease) return; selectOnRelease = false; e.preventDefault(); });
   el.addEventListener('blur', () => { selectOnRelease = false; });
 }
+// C2 §4A F1: on a touch screen EVERY filled number field (price, ARV, repairs, square feet, loan, percentages, rents — every
+// analyzer and Rapid Fire) is selected when tapped, so the next digit replaces it and can never join it ("135,000" + 7 was
+// 1,350,007). With a mouse the investor's caret stays where they put it.
+if (typeof document !== 'undefined' && document.addEventListener) {
+  let releaseFor = null;
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || String(el.value).trim() === '') return;
+    if (!(el.type === 'number' || /numeric|decimal/.test(el.getAttribute('inputmode') || '') || el.hasAttribute('data-currency'))) return;
+    if (!(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) return;
+    if (!el.closest || !el.closest('#page-flip, #page-rental, #page-rapid, .deal-edit-form')) return;
+    releaseFor = el;
+    try { el.select(); } catch { /* number inputs in older engines */ }
+  });
+  document.addEventListener('mouseup', (e) => { if (releaseFor && e.target === releaseFor) { e.preventDefault(); releaseFor = null; } }, true);
+  document.addEventListener('focusout', () => { releaseFor = null; });
+}
 // ─── 2026-12-10 owner direction · the Flip holding cost follows THIS property ────────────────────────────────────
 // Price, address, city or state change → the itemized estimate (investment-property tax for the property's own
 // jurisdiction + insurance, utilities, upkeep placeholders) is recomputed; the total is written only while the
@@ -3112,16 +3129,16 @@ try { injectRentalMarketSelects(); } catch (e) { console.warn('Rental market cho
 // property's own city / state; the market only supplies a fallback rate in the same state.
 function rentalTaxSpec() {   // a function (hoisted): presets run before this part of the module is reached
   return {
-    ltr:  { p: 'l', tax: 'l-tax', basis: ['l-price'], basisLabel: 'purchase price' },
-    brrr: { p: 'b', tax: 'b-tax', basis: ['b-arv', 'b-price'], basisLabel: 'after-repair value', carry: 'b-carry' },
-    rental: { p: 'v', tax: null, basis: ['v-price'], basisLabel: 'purchase price', noteOnly: 'v-tax' },
+    ltr:  { p: 'l', tax: 'l-tax', basis: ['l-price'], basisLabel: 'purchase price (a purchase is reassessed; the seller\u2019s bill does not carry over)' },
+    brrr: { p: 'b', tax: 'b-tax', basis: ['b-arv', 'b-price'], basisLabel: 'after-repair value (the finished property is reassessed)', carry: 'b-carry' },
+    rental: { p: 'v', tax: null, basis: ['v-price'], basisLabel: 'purchase price (a purchase is reassessed; the seller\u2019s bill does not carry over)', noteOnly: 'v-tax' },
   };
 }
 function rentalMarketFor(type) {
   const dm = typeof rentalDM === 'function' ? rentalDM()[type] : null;
   const id = (dm && dm.id) || _presetMarket[type] || getActiveMarketId();
   const m = id && LTR_MARKETS[id];
-  return m ? { name: m.name, taxRate: m.taxRate } : null;
+  return m ? { name: m.name, taxRate: dm && dm.regionalOnly ? null : m.taxRate } : null;   // C2 §4A L2: a locked market's own rate is not shown
 }
 function refreshRentalTax(type) {
   const f = rentalTaxSpec()[type];
@@ -3147,9 +3164,15 @@ function refreshRentalTax(type) {
       show(f.tax + '-note', owned, !!el.dataset.reviewPrefill, t ? t.annual : null, '/yr');
     }
   } else if (f.noteOnly) {
-    const note = document.getElementById(f.noteOnly + '-note');
-    if (note) note.textContent = t && t.annual != null ? 'Property tax alone for this property is estimated at $' + t.annual.toLocaleString('en-US') + '/yr (investment property; include it with insurance above). ' + t.text : '';
-    if (note) note.classList.toggle('hold-flag', !!(t && t.flag));
+    // C2 §4A F2: Short-Term's one "Taxes + insurance" field now takes this property's investment-property tax plus DealFit's
+    // preliminary insurance (1% of the price a year, Rapid Fire's own assumption) while the investor has not entered their own.
+    const el = document.getElementById(f.noteOnly), note = document.getElementById(f.noteOnly + '-note');
+    const insPct = 1.0, ins = value > 0 ? Math.round(value * insPct / 100) : 0;
+    const owned = !!(el && el.dataset.userEdited);
+    if (el && !owned && t && t.annual != null && value > 0) { el.value = (t.annual + ins).toLocaleString('en-US'); refreshMask(el); }
+    if (note) note.textContent = t && t.annual != null ? (owned ? (el.dataset.reviewPrefill ? 'From your saved deal \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + 'DealFit\u2019s estimate: ' : 'Estimated: ')
+      + 'property tax $' + t.annual.toLocaleString('en-US') + '/yr on the ' + f.basisLabel + ' + insurance $' + ins.toLocaleString('en-US') + '/yr (preliminary, ' + insPct + '% of the price \u2014 get a quote). ' + t.text : '';
+    if (note) note.classList.toggle('hold-flag', !owned && !!(t && t.flag));
   }
   if (f.carry) {
     const el = document.getElementById(f.carry);
@@ -3169,7 +3192,7 @@ function refreshRentalTax(type) {
   }
 }
 for (const [type, f] of Object.entries(rentalTaxSpec())) {
-  const ids = [f.p + '-addr', f.p + '-city', f.p + '-state', ...f.basis, ...(f.carry ? ['b-price'] : []), ...(f.tax ? [f.tax] : []), ...(f.carry ? [f.carry] : [])];
+  const ids = [f.p + '-addr', f.p + '-city', f.p + '-state', ...f.basis, ...(f.carry ? ['b-price'] : []), ...(f.tax ? [f.tax] : []), ...(f.carry ? [f.carry] : []), ...(f.noteOnly ? [f.noteOnly] : [])];
   for (const id of new Set(ids)) {
     const el = document.getElementById(id);
     if (el) { el.addEventListener('input', () => { try { refreshRentalTax(type); } catch {} }); el.addEventListener('change', () => { try { refreshRentalTax(type); } catch {} }); }

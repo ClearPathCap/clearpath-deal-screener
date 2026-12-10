@@ -52,8 +52,9 @@ export function flipHoldMarket(slug) {
   const name = String((entry && entry.name) || (FLIP_MARKETS[slug] && FLIP_MARKETS[slug].name) || '').trim();
   return name ? { name, taxRate: LTR_MARKETS[slug] ? LTR_MARKETS[slug].taxRate : null } : null;
 }
-export function flipHoldingFor({ slug = null, price = 0, city = '', state = '' } = {}) {
-  return holdingEstimate({ state, city, value: price, market: flipHoldMarket(slug), fallbackPct: RF_TAX_FALLBACK_PCT });
+export function flipHoldingFor({ slug = null, price = 0, city = '', state = '', regionalOnly = false } = {}) {
+  const mk = flipHoldMarket(slug);
+  return holdingEstimate({ state, city, value: price, market: mk && regionalOnly ? { ...mk, taxRate: null } : mk, fallbackPct: RF_TAX_FALLBACK_PCT });   // C2 §4A L2: a locked market's own rate is not used
 }
 // The four itemized inputs. Each holds DealFit's estimate until the investor types in it; the total in Monthly hold
 // cost is their sum while the investor has not typed a total of their own.
@@ -85,7 +86,8 @@ export function refreshFlipHolding() {
   const carryEl = document.getElementById('f-carry');
   if (!carryEl) return null;
   const v = (id) => (document.getElementById(id)?.value || '').trim();
-  const est = flipHoldingFor({ slug: _presetMarket ? _presetMarket.slug : null, price: parseComma(v('f-ask')) || 0, city: v('f-city'), state: v('f-state') });
+  const est = flipHoldingFor({ slug: _presetMarket ? _presetMarket.slug : null, price: parseComma(v('f-ask')) || 0, city: v('f-city'), state: v('f-state'), regionalOnly: !!(_dealMarket && _dealMarket.regionalOnly) });
+  est.basis = parseComma(v('f-ask')) || 0;
   _holdEst = est;
   const items = holdItemsNow(est);
   const total = items.tax + items.ins + items.util + items.misc;
@@ -128,7 +130,8 @@ function renderHoldingBreakdown(est, items, total, owned) {
   const lines = Object.keys(HOLD_ITEM_IDS).map(k => HOLD_ITEM_LABELS[k] + ' ' + fmt(items[k]) + '/mo');
   box.innerHTML = '<div class="hold-head">' + escapeText(head) + '</div><div class="hold-items">' + escapeText(lines.join(' \u00b7 ')) + '</div>'
     + (t ? (() => { const i = t.text.indexOf('. '); const head = i > 0 ? t.text.slice(0, i + 1) : t.text, rest = i > 0 ? t.text.slice(i + 2) : '';   // 2026-12-10: the source on request, so the step stays short on a phone
-        return '<div class="hold-tax' + (t.flag ? ' hold-flag' : '') + '">' + escapeText(head)
+        const basis = est.basis > 0 ? 'Taxes are on the ' + fmt(est.basis) + ' purchase price \u2014 a purchase is reassessed, so the seller\u2019s bill does not carry over. ' : '';   // C2 §4A L1
+        return '<div class="hold-tax' + (t.flag ? ' hold-flag' : '') + '">' + escapeText(basis + head)
           + (rest ? ' <button type="button" class="hold-src-toggle" aria-expanded="false" onclick="const s=this.nextElementSibling;s.hidden=!s.hidden;this.setAttribute(\'aria-expanded\',String(!s.hidden));this.textContent=s.hidden?\'How DealFit got this\':\'Hide\'">How DealFit got this</button><span class="hold-src" hidden> ' + escapeText(rest) + '</span>' : '') + '</div>'; })() : '')
     + '<div class="hold-plan">Insurance, utilities and upkeep are DealFit planning placeholders \u2014 replace them with your quotes.</div>';
   box.style.display = '';

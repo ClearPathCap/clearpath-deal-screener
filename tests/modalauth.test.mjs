@@ -146,7 +146,7 @@ for (const t of TRIGGERS) {
   const inn = layoutOf(true, t);
   ok(`[PRESERVATION] signed-in (${t}) keeps plans first`, inn.accountFirst === false);
   ok(`[PRESERVATION] signed-in (${t}) keeps the trigger headline`,
-     inn.title === ({ region: 'Analyze deals in 4 markets, not 2', save: "Never lose a deal you've already found" }[t] || 'Upgrade Your Plan'));
+     inn.title === ({ region: 'Market data for 4 markets, not 2', save: "Never lose a deal you've already found" }[t] || 'Upgrade Your Plan'));
   ok(`[PRESERVATION] signed-in (${t}) keeps the paid subhead`, /funding stays free on every tier/.test(inn.subhead));
   ok(`[PRESERVATION] signed-in (${t}) shows no duplicate plans lead`, inn.plansLead === '');
 }
@@ -235,7 +235,7 @@ ok("[PRESERVATION] signed-in Upgrade hides the duplicate plans lead-in", el('upg
 ok("[PRESERVATION] signed-in Upgrade still offers both purchases", el('upgrade-compare').style.display === '');
 globalThis.openUpgrade('region');
 ok("[PRESERVATION] signed-in trigger headlines still apply",
-   el('upgrade-modal-title').textContent === 'Analyze deals in 4 markets, not 2');
+   el('upgrade-modal-title').textContent === 'Market data for 4 markets, not 2');
 ok("[PRESERVATION] signed-in ordering is stable across repeat opens", at('upgrade-compare') < at('account-block'));
 
 await signIn('investor');

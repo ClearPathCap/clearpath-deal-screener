@@ -1,0 +1,195 @@
+// ─── Property tax for INVESTMENT property, and itemized non-loan holding costs ─────────────────────────────
+// Owner direction (Aaron, 2026-12-10): DealFit is a business-purpose investment app, so property tax defaults to
+// NON-owner-occupied treatment. The market region (benchmarks) and the taxing jurisdiction (where the property
+// actually is) are separate: Rock Hill, SC may use Charlotte market assumptions but never North Carolina tax rules.
+// Every figure here is an ESTIMATE with a named source; the investor's own (verified) figure always wins.
+//
+// Pure module: no DOM, no storage. Callers pass the property's city / state, the value the tax is assessed on and
+// the market row (if any). Nothing here re-underwrites a saved deal: callers only prefill fields the investor has
+// not entered and never touch a reviewed record's saved figures.
+
+// South Carolina (S.C. Code §12-43-220; SC Association of Counties, "2025 South Carolina Property Tax Rates by
+// County", revised February 2026, tax year 2025). Non-owner-occupied residential property — rentals, second homes,
+// flips — is assessed at 6% of fair market value (owner-occupied legal residence: 4%) and is NOT exempt from school
+// operating millage (Act 388 exempts only owner-occupied homes). A sale is an assessable transfer of interest, so the
+// county re-appraises at market value: the seller's bill does not carry over.
+// mills = county base + municipal + every school millage (+ special districts the report ties to the place).
+// ownerMills = the same less school OPERATING millage (school bonds stay), for comparison only.
+const SC_SRC = 'SC Association of Counties, 2025 Property Tax Rates by County (tax year 2025)';
+const sc = (key, city, county, school, mills, ownerMills, parts, note) =>
+  ({ key, state: 'SC', city, county, school, ratio: 0.06, ownerRatio: 0.04, mills, ownerMills, parts, note: note || '', source: SC_SRC, year: 2025 });
+export const TAX_JURISDICTIONS = Object.freeze([
+  sc('sc-rock-hill', 'Rock Hill', 'York County', 'Rock Hill School District 3', 0.4300, 0.2149,
+     'county 68.2 + city 94.7 + school countywide 30.0 + school bonds 52.0 + special school 185.1',
+     'Inside the Rock Hill landscape district add 5.8 mills.'),
+  sc('sc-fort-mill', 'Fort Mill', 'York County', 'Fort Mill School District 4', 0.5738, 0.2372,
+     'county 68.2 + town 83.0 + school countywide 30.0 + school bonds 86.0 + special school 306.6', 'Plus a $72 stormwater fee per unit.'),
+  sc('sc-tega-cay', 'Tega Cay', 'York County', 'Fort Mill School District 4', 0.5768, 0.2402,
+     'county 68.2 + city 86.0 + school countywide 30.0 + school bonds 86.0 + special school 306.6', 'Plus a $204 stormwater fee.'),
+  sc('sc-clover', 'Clover', 'York County', 'Clover School District 2', 0.5241, 0.2487,
+     'county 68.2 + town 134.5 + school countywide 30.0 + school bonds 46.0 + special school 245.4'),
+  sc('sc-york', 'York', 'York County', 'York School District 1', 0.5337, 0.2719,
+     'county 68.2 + city 110.7 + school countywide 30.0 + school bonds 93.0 + special school 231.8'),
+  sc('sc-indian-land', 'Indian Land', 'Lancaster County', 'Lancaster County School District', 0.3382, 0.1622,
+     'county 92.6 + school debt 65.0 + school operating 176.0 + USC-Lancaster 4.6 (unincorporated)', 'Plus a $240 Indian Land fire fee.'),
+  sc('sc-lancaster', 'Lancaster', 'Lancaster County', 'Lancaster County School District', 0.5480, 0.3720,
+     'county 92.6 + city 209.8 + school debt 65.0 + school operating 176.0 + USC-Lancaster 4.6'),
+  sc('sc-greenville', 'Greenville', 'Greenville County', 'Greenville County Schools', 0.3241, 0.1829,
+     'county 53.0 + city 81.4 + school debt 48.5 + school operations 141.2'),
+  sc('sc-simpsonville', 'Simpsonville', 'Greenville County', 'Greenville County Schools', 0.2961, 0.1549,
+     'county 53.0 + city 53.4 + school debt 48.5 + school operations 141.2'),
+  sc('sc-mauldin', 'Mauldin', 'Greenville County', 'Greenville County Schools', 0.2964, 0.1552,
+     'county 53.0 + city 53.7 + school debt 48.5 + school operations 141.2'),
+  sc('sc-spartanburg', 'Spartanburg', 'Spartanburg County', 'Spartanburg School District 7', 0.4915, 0.2718,
+     'county 85.6 + city 103.2 + school 302.7 (current 176.9, bonds 83.0, other school levies 42.8)'),
+  sc('sc-columbia', 'Columbia', 'Richland County', 'Richland School District One', 0.5309, 0.2766,
+     'county 132.0 + city 89.6 + school bonds 55.0 + school operations 254.3', 'Richland County part of Columbia.'),
+  sc('sc-charleston', 'Charleston', 'Charleston County', 'Charleston County School District', 0.2981, 0.1556,
+     'county 50.6 + city 82.0 + school bonds 23.0 + school operating 142.5'),
+  sc('sc-north-charleston', 'North Charleston', 'Charleston County', 'Charleston County School District', 0.3076, 0.1651,
+     'county 50.6 + city 91.5 + school bonds 23.0 + school operating 142.5', 'Charleston County part.'),
+  sc('sc-mount-pleasant', 'Mount Pleasant', 'Charleston County', 'Charleston County School District', 0.2604, 0.1179,
+     'county 50.6 + town 44.3 + school bonds 23.0 + school operating 142.5'),
+  sc('sc-myrtle-beach', 'Myrtle Beach', 'Horry County', 'Horry County Schools', 0.2546, 0.1455,
+     'county 52.1 + city 83.4 + school debt 10.0 + school operation 109.1'),
+  sc('sc-north-myrtle-beach', 'North Myrtle Beach', 'Horry County', 'Horry County Schools', 0.2162, 0.1071,
+     'county 52.1 + city 45.0 + school debt 10.0 + school operation 109.1'),
+  sc('sc-conway', 'Conway', 'Horry County', 'Horry County Schools', 0.2693, 0.1602,
+     'county 52.1 + city 98.1 + school debt 10.0 + school operation 109.1'),
+  sc('sc-hilton-head-island', 'Hilton Head Island', 'Beaufort County', 'Beaufort County School District', 0.2413, 0.1152,
+     'county 59.5 + town 19.4 + school debt 36.3 + school operations 126.1', 'Hilton Head PSD water/sewer millage may add up to 7.8 mills.'),
+  sc('sc-bluffton', 'Bluffton', 'Beaufort County', 'Beaufort County School District', 0.2838, 0.1577,
+     'county 59.5 + town 36.0 + school debt 36.3 + school operations 126.1 + Bluffton fire 25.9'),
+  sc('sc-beaufort', 'Beaufort', 'Beaufort County', 'Beaufort County School District', 0.2958, 0.1697,
+     'county 59.5 + city 73.9 + school debt 36.3 + school operations 126.1'),
+  // North Carolina taxes investment and owner-occupied homes alike (no general homestead exemption); the rate is
+  // per $100 of assessed (full) value. Mecklenburg 49.27¢ (NC Dept. of Revenue, 2025-26 county rates; held for
+  // 2026-27) + City of Charlotte 29.30¢ (27.41¢ plus the 1.89¢ increase adopted June 2026 for FY2027).
+  { key: 'nc-charlotte', state: 'NC', city: 'Charlotte', county: 'Mecklenburg County', school: '', ratio: 1, ownerRatio: 1,
+    mills: 0.007857, ownerMills: 0.007857, parts: 'county 49.27¢ + city 29.30¢ per $100 of value', note: '',
+    source: 'NC Dept. of Revenue 2025-26 county rates; City of Charlotte FY2027 adopted budget', year: 2026 },
+]);
+
+// How each state taxes investment property compared with an owner's home. 'same' = no material difference on the
+// bill; 'higher' = investment property loses an owner-only exemption, cap or lower ratio, so a market-average rate
+// (which mostly reflects owner-occupied homes) likely UNDERSTATES it. A state not listed is not reviewed.
+const H = 'higher', S = 'same';
+export const STATE_TAX_RULES = Object.freeze({
+  SC: [H, 'Investment property is assessed at 6% (an owner’s home 4%) and pays school operating millage that owner-occupied homes are exempt from.'],
+  NC: [S, 'North Carolina taxes investment and owner-occupied homes at the same rate.'],
+  TX: [H, 'Homestead exemptions and the 10% homestead appraisal cap apply only to an owner’s home.'],
+  FL: [H, 'The homestead exemption and the 3% Save Our Homes cap apply only to an owner’s home; a sale resets the assessed value to market.'],
+  GA: [H, 'Homestead exemptions (some counties freeze or float them) apply only to an owner’s home.'],
+  AL: [H, 'Rental residential property is Class II, assessed at 20%; an owner-occupied home is Class III at 10%.'],
+  MS: [H, 'Non-homestead residential property is assessed at 15%; a homestead at 10%, with a homestead exemption.'],
+  MI: [H, 'Only a principal residence is exempt from up to 18 school operating mills, and a sale uncaps the taxable value.'],
+  OH: [H, 'The 2.5% owner-occupancy credit applies only to an owner’s home.'],
+  IN: [H, 'Homestead deductions apply only to an owner’s home, and rentals sit under the 2% tax cap instead of 1%.'],
+  IL: [H, 'The general homestead exemption applies only to an owner’s home.'],
+  LA: [H, 'The homestead exemption ($75,000 of value) applies only to an owner’s home.'],
+  ID: [H, 'The homeowner’s exemption (half the value, up to a cap) applies only to an owner’s home.'],
+  MN: [H, 'Homesteads get a lower class rate and a market value exclusion that rentals do not.'],
+  NY: [H, 'STAR school-tax relief applies only to an owner’s primary residence.'],
+  AZ: [H, 'Rentals are Class 4 and do not get the homeowner rebate on school primary taxes that owner-occupied homes receive.'],
+  UT: [H, 'The 45% primary-residential exemption covers homes used as a primary residence, including long-term rentals, but not short-term rentals or second homes.'],
+  NV: [H, 'The 3% tax-increase cap applies to an owner’s home; other property can rise up to 8% a year.'],
+  OK: [H, 'The homestead exemption and the 5% valuation cap for homesteads apply only to an owner’s home.'],
+  AR: [H, 'The homestead credit applies only to an owner’s home.'],
+  PA: [H, 'Homestead exclusions (including Philadelphia’s and Pittsburgh-area school districts’) apply only to an owner’s home.'],
+  MD: [H, 'The homestead credit that caps assessment increases applies only to an owner’s home.'],
+  CA: [H, 'The $7,000 homeowners’ exemption applies only to an owner’s home; a purchase resets the assessed value for every buyer.'],
+  WI: [H, 'The lottery and gaming credit applies only to an owner’s primary residence.'],
+  IA: [H, 'The homestead credit applies only to an owner’s home.'],
+  NM: [H, 'The head-of-household exemption applies only to an owner’s home.'],
+  TN: [S, 'Tennessee assesses residential property at 25% whether or not the owner lives there.'],
+  VA: [S, 'Virginia taxes investment and owner-occupied homes at the same rate.'],
+  CO: [S, 'Colorado applies the residential assessment rate to rentals and owner-occupied homes alike.'],
+  MO: [S, 'Missouri assesses residential property at 19% whether or not the owner lives there.'],
+  KS: [S, 'Kansas assesses residential property at 11.5% whether or not the owner lives there.'],
+  KY: [S, 'Kentucky’s homestead exemption is only for owners 65 and older or disabled.'],
+  NE: [S, 'Nebraska’s homestead exemption is only for qualifying older or disabled owners.'],
+  WA: [S, 'Washington taxes investment and owner-occupied homes at the same rate (relief is for qualifying seniors).'],
+  OR: [S, 'Oregon taxes them alike, and a sale does not reset the assessed value (Measure 50).'],
+  WY: [S, 'Wyoming taxes investment and owner-occupied homes at the same rate.'],
+  CT: [S, 'Connecticut taxes investment and owner-occupied homes at the same mill rate.'],
+  NJ: [S, 'New Jersey bills them alike; owner relief programs are paid separately.'],
+  MA: [H, 'Some Massachusetts cities give owner-occupied homes a residential exemption.'],
+});
+
+const norm = (s) => String(s || '').toLowerCase().replace(/^city of\s+|^town of\s+/, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+export function normState(s) { const t = String(s || '').trim().toUpperCase(); return /^[A-Z]{2}$/.test(t) ? t : ''; }
+// "Charlotte NC" / "Asheville NC ⚠️" → 'NC'.
+export function marketState(name) { const m = String(name || '').replace(/[^A-Za-z ]/g, ' ').trim().match(/\b([A-Z]{2})$/); return m ? m[1] : ''; }
+export function findJurisdiction(state, city) {
+  const st = normState(state), c = norm(city);
+  if (!st || !c) return null;
+  return TAX_JURISDICTIONS.find(j => j.state === st && norm(j.city) === c) || null;
+}
+const pct = (r) => (Math.round(r * 10000) / 100).toFixed(2) + '%';
+
+// The annual investment-property tax estimate for a value, with where it came from.
+// value: what the county will assess — the purchase price while a flip is held (a sale triggers re-appraisal),
+// the after-repair value once a rental's work is done. market: { name, taxRate } of the market in use, or null.
+// Returns null when there is nothing to estimate from; otherwise
+//   { annual, rate, method: 'jurisdiction'|'market'|'none', flag: null|'likely-understated'|'unreviewed', text, place }
+// fallbackPct: DealFit's single flat placeholder rate (Rapid Fire's RF_TAX_FALLBACK_PCT, passed in by the caller), used
+// only when neither the property's jurisdiction nor a same-state market has data — always flagged.
+export function estimateInvestmentTax({ state, city, value, market, fallbackPct } = {}) {
+  const v = +value;
+  const fb = Number.isFinite(+fallbackPct) && +fallbackPct > 0 ? +fallbackPct / 100 : null;
+  const flat = (why) => fb == null ? { annual: null, rate: null, method: 'none', flag: 'unreviewed', place, text: why + ' Enter the county’s figure for an investment property.' }
+    : { annual: v > 0 ? Math.round(v * fb) : null, rate: fb, method: 'fallback', flag: 'unreviewed', place,
+        text: why + ' Using DealFit’s flat ' + pct(fb) + ' placeholder — replace it with the county’s figure for an investment property.' };
+  const st = normState(state);
+  const mState = market ? marketState(market.name) : '';
+  const rule = st ? STATE_TAX_RULES[st] : null;
+  const place = [String(city || '').trim(), st].filter(Boolean).join(', ');
+  const j = findJurisdiction(st, city);
+  if (j) {
+    const rate = j.ratio * j.mills;
+    const owner = j.ownerRatio * j.ownerMills;
+    const how = j.state === 'SC'
+      ? '6% assessment × ' + (j.mills * 1000).toFixed(1) + ' mills (' + j.parts + ') = ' + pct(rate) + ' of value'
+      : j.parts + ' = ' + pct(rate) + ' of value';
+    const cmp = owner < rate * 0.98 ? ' An owner-occupied home here would pay about ' + pct(owner) + '.' : '';
+    return { annual: v > 0 ? Math.round(v * rate) : null, rate, method: 'jurisdiction', flag: null, place: j.city + ', ' + j.state,
+      text: 'Estimated investment-property tax for ' + j.city + ', ' + j.state + ' (' + j.county + (j.school ? ', ' + j.school : '') + '): '
+        + how + '.' + cmp + (j.note ? ' ' + j.note : '') + ' Source: ' + j.source + '. Excludes fees and any local sales-tax credit. Not a tax bill — verify with the county.' };
+  }
+  const mRate = market && market.taxRate != null && Number.isFinite(+market.taxRate) && +market.taxRate > 0 ? +market.taxRate : null;
+  // A property in another state than the market never borrows that market's tax rate.
+  if (st && mState && st !== mState) {
+    return flat('No DealFit tax data for ' + place + '. ' + market.name.replace(/\s*⚠.*$/, '') + '’s rate is not used: tax follows the property’s own state and county. '
+      + (rule ? rule[1] : ''));
+  }
+  if (mRate == null) {
+    return flat(st ? 'No DealFit tax data for ' + place + '. ' + (rule ? rule[1] : '') : 'No market or address selected.');
+  }
+  const flag = rule ? (rule[0] === 'higher' ? 'likely-understated' : null) : 'unreviewed';
+  const mName = market.name.replace(/\s*⚠.*$/, '');
+  const ruleText = !st ? 'Add the property’s city and state for a property-specific estimate.'
+    : rule ? (rule[0] === 'higher' ? 'Likely LOW for an investment property: ' + rule[1] : rule[1])
+    : 'DealFit has not reviewed ' + st + '’s rules for investment property.';
+  return { annual: v > 0 ? Math.round(v * mRate) : null, rate: mRate, method: 'market', flag, place,
+    text: 'Estimated from ' + mName + '’s market-average rate (' + pct(mRate) + ' of value), which mostly reflects owner-occupied homes. ' + ruleText + ' Verify with the county.' };
+}
+
+// Monthly property tax on a value at a whole-number percent a year (Rapid Fire's own default formula).
+export function monthlyTaxAt(value, pctYear) { const v = +value, p = +pctYear; return v > 0 && p > 0 ? Math.round(v * p / 100 / 12) : 0; }
+
+// Non-tax holding costs while a flip (or a BRRRR rehab) is held, per month. DealFit planning assumptions, not quotes:
+// there is no reliable public rate for vacant / renovation insurance, so it is a placeholder to replace with a quote.
+export const HOLD_PLANNING = Object.freeze({ ins: 125, util: 200, misc: 100 });
+export const HOLD_ITEM_LABELS = Object.freeze({
+  tax: 'Property taxes', ins: 'Insurance (vacant / renovation)', util: 'Utilities', misc: 'Lawn, security & misc.',
+});
+
+// The itemized monthly non-loan holding estimate: { items: {tax, ins, util, misc}, total, tax: <estimate or null> }.
+// items.tax is null when no tax can be estimated; total then leaves it out and `taxMissing` is true.
+export function holdingEstimate({ state, city, value, market, fallbackPct } = {}) {
+  const t = estimateInvestmentTax({ state, city, value, market, fallbackPct });
+  const taxMo = t && t.annual != null ? Math.round(t.annual / 12) : null;
+  const items = { tax: taxMo, ins: HOLD_PLANNING.ins, util: HOLD_PLANNING.util, misc: HOLD_PLANNING.misc };
+  const total = (taxMo || 0) + items.ins + items.util + items.misc;
+  return { items, total, tax: t, taxMissing: taxMo == null };
+}

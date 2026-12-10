@@ -137,6 +137,7 @@ function markAction(type, root, e) {
     settleAction();
     const signal = RF_ACTION_SIGNAL[n.id];
     _pendingAction = { field, signal, prior: field.dataset[signal] };
+    if (field.dataset[signal] !== undefined) field.dataset.rfPriorSignal = signal + ':' + field.dataset[signal];   // C1 §4A M1: the action may need the flag it had (Undo's provenance)
     delete field.dataset[signal];
     if (typeof setTimeout === 'function') setTimeout(settleAction, 0);   // settles even if the bubble listener never runs
     return;
@@ -146,6 +147,7 @@ function settleAction() {
   const p = _pendingAction;
   if (!p) return;
   _pendingAction = null;
+  delete p.field.dataset.rfPriorSignal;
   if (p.field.dataset[p.signal]) p.field.dataset.rfInvestor = '1';
   else if (p.prior !== undefined) p.field.dataset[p.signal] = p.prior;
 }

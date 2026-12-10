@@ -1167,3 +1167,18 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 /* Rapid Fire carry-over: what an analyzer could not take (repairs) or cleared for a new deal. */
 .rf-carried{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-label);line-height:var(--lh-snug);color:var(--text);background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--warn)}
 .rf-carried[hidden]{display:none}
+
+/* 2026-12-10 · property-based holding costs and investment-property tax notes */
+.hold-est{margin:-2px 0 8px;padding:8px 10px;border-radius:8px;background:var(--bg2,rgba(0,0,0,.03));font-size:12.5px;line-height:1.45}
+.hold-est .hold-head{font-weight:600;margin-bottom:2px}
+.hold-est .hold-items{margin-bottom:4px}
+.hold-est .hold-tax,.hold-est .hold-plan{color:var(--muted,#6b7280)}
+.hold-flag,.hold-est .hold-tax.hold-flag{color:#9a5b00}
+.hold-itemize{margin:0 0 10px}
+.hold-itemize>summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0;min-height:32px}
+.tax-note{white-space:normal;overflow-wrap:anywhere}
+.fl-glossary{margin:10px 0}
+.fl-gloss-toggle,.hold-itemize-toggle{background:none;border:0;padding:8px 0;min-height:40px;font:inherit;font-size:13px;font-weight:600;color:var(--accent,#1d4ed8);cursor:pointer;text-align:left}
+.fl-glossary dl{margin:4px 0 0;font-size:12.5px;line-height:1.45}
+.fl-glossary dt{font-weight:600;margin-top:8px}
+.fl-glossary dd{margin:2px 0 0}

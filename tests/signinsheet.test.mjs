@@ -135,6 +135,8 @@ if (have) {
   // Quick-look loan label (the same three swaps designsystem E1 / native E7 allow; pinned by rapidfire K20).
   const ALLOWED = ['docs/index.html', 'docs/src/css/styles.css', 'docs/src/js/main.js', 'docs/src/js/sheetfocus.js'];
   const RF_NEW = ['docs/src/js/rapidFire.js', 'docs/src/js/rapidFireView.js'];
+  // Underwriting C2 (2026-12-10, owner direction): ONE new pure module — investment-property tax and itemized holding costs. New at the base only.
+  const UW2_NEW = ['docs/src/js/propertyTax.js', 'docs/src/js/dealMarket.js'];
   const RF_LOAN_SWAPS = [
     ["\n    // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.\n    assumedLoan: flag('f-loan', 'rfDefault'),", ''],
     ['adoptedTarget = null, assumedLoan = false, repSource', 'adoptedTarget = null, repSource'],
@@ -186,7 +188,7 @@ if (have) {
   // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
   // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
   const uw1Only = (f) => UW1_FILES.includes(f) && uw1Read(f) === show(f);
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f);
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f);
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

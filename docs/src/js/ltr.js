@@ -57,10 +57,9 @@ export function setLtrPreset(slug, el) {
   if (rentEl && m.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.rent2br).toLocaleString();
   const vacPct = ltrVacancyPct(slug);
   if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;
-  const price = moneyOpt('l-price');
-  if (taxEl && !taxEl.dataset.userEdited && price && m.taxRate != null) {
-    taxEl.value = Math.round(price * m.taxRate).toLocaleString();
-  }
+  // 2026-12-10 owner direction: property tax is no longer the market's average rate here. main.js refreshes it
+  // from the property's own jurisdiction (investment-property treatment) after every preset and price/address change.
+  void taxEl;
 }
 
 export function analyzeLtr() {

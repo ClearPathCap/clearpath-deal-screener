@@ -130,6 +130,13 @@ export function validateInputs(type, raw) {
         + ' — most flips sell within 3–12 months. Check the number: on a phone, a tap can add a digit to the value already in the box.');
     if (Number.isFinite(carry) && Number.isFinite(arv) && arv > 0 && carry > 0.01 * arv)
       warn('f-carry', 'Monthly hold cost', money(carry) + ' a month is more than 1% of ARV — high for taxes, insurance and utilities alone. Check that it does not include loan payments; Financing models those.');
+    // C1 §4A L7: more soft checks (never block).
+    if (raw.holdTyped !== undefined && String(raw.holdTyped).trim() !== '' && +raw.holdTyped === 0)
+      warn('f-hold', 'Hold period', '0 months is not a hold — DealFit used 5 months. Enter how long you expect to own it.');
+    if (Number.isFinite(+raw.cc2) && raw.cc2 !== '' && +raw.cc2 === 0)
+      warn('f-cc2', 'Selling costs', '0% leaves out commissions and closing costs, which are usually several percent of the sale price.');
+    if (Number.isFinite(+raw.cc1) && +raw.cc1 > 10)
+      warn('f-cc1', 'Buying costs', raw.cc1 + '% of the price is unusually high for closing costs — check the number.');
   }
 
   // ── Soft, non-blocking plausibility warnings (compute still runs) ──

@@ -31,6 +31,8 @@ export function buildSharedDealHTML(deal) {
     ['Hold period', d.hold ? d.hold + ' months' : '—'],
     ['Buying costs / Selling costs', (d.cc1 ?? '?') + '% / ' + (d.cc2 ?? '?') + '%'],
     ['Carrying cost/mo', money(d.carry)],
+    ['Financing', (d.loanMode === 'pct' && d.loan > 0) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)'
+      : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash'],   // 2026-12-10: the deal's financing mode travels with it
     // Track C: same presentation helper as the app — signal, not new math.
     ['Net profit (est.)', `<span class="${flipProfitClass(d.profit, d.target)}">${money(d.profit)}</span>`],
     ['Cash-on-Cash ROI (est.)', perc(d.roi)],

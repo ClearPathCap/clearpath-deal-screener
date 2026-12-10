@@ -732,12 +732,50 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
        r.status === 'saved' && saved && saved.data.loanMode === 'pct' && live && saved.verdict === live.verdict && (!want || saved.verdict.includes(want)));
     await storage.saveDeals([...storage.getDeals().filter(d => d.id !== 4901), PCTD]);
   }
+  // RE-PINNED 2026-12-10 (owner direction §6, Aaron: "Changing acquisition price, rehabilitation or other assumptions must not
+  // silently convert percentage financing to fixed-dollar financing. Require an explicit mode change."). Was (C1 r1 L1): a price
+  // edit saved the dollar loan on the form and dropped the percentages.
   seedForm(8, 'price changed'); pe('ask').value = '130,000'; savedPayloads = [];
   await pipeline.saveDealEdits(4901);
   const conv = storage.getDeals().find(d => d.id === 4901);
-  ok('[C1 r1 L1] a price edit saves the dollar loan shown and drops the percentages; its stored verdict is the live one',
-     conv && !conv.data.loanMode && conv.data.levPurchase === undefined && conv.data.loan === 164750 && conv.verdict === pipeline.liveFlipVerdict(conv.data).verdict);
-  await storage.saveDeals(storage.getDeals().filter(d => d.id !== 4901));
+  ok('[C2 §6] a price edit keeps percentage financing: 85% of $130,000 + 100% of $50,000 = a $160,500 loan; the stored verdict is the live one',
+     conv && conv.data.loanMode === 'pct' && conv.data.levPurchase === 85 && conv.data.levRehab === 100 && conv.data.loan === 160500
+     && conv.verdict === pipeline.liveFlipVerdict(conv.data).verdict);
+  await storage.saveDeals([...storage.getDeals().filter(d => d.id !== 4901), PCTD]);
+  seedForm(8, 'rehab changed'); pe('rep').value = '40,000';
+  await pipeline.saveDealEdits(4901);
+  const conv2 = storage.getDeals().find(d => d.id === 4901);
+  ok('[C2 §6] a rehab edit keeps percentage financing: 85% of $135,000 + 100% of $40,000 = a $154,750 loan',
+     conv2 && conv2.data.loanMode === 'pct' && conv2.data.loan === 154750 && conv2.data.ltc != null && Math.abs(conv2.data.ltc - 154750 / 175000 * 100) < 0.01);
+  // The explicit switch: the editor's financing box says "fixed" → the deal becomes a dollar loan of the amount on the form.
+  await storage.saveDeals([...storage.getDeals().filter(d => d.id !== 4901), PCTD]);
+  const finBox = { dataset: { peFinmode: 'fixed' }, querySelector: () => null };
+  const q0 = card.querySelector;
+  card.querySelector = (sel) => sel === '.pe-fin' ? finBox : q0(sel);
+  seedForm(8, 'switched'); pe('loan').value = '150,000';
+  await pipeline.saveDealEdits(4901);
+  const sw = storage.getDeals().find(d => d.id === 4901);
+  ok('[C2 §6] only the explicit switch converts: a "fixed" financing box saves a $150,000 dollar loan and no percentages',
+     sw && !sw.data.loanMode && sw.data.levPurchase === undefined && sw.data.loan === 150000 && sw.verdict === pipeline.liveFlipVerdict(sw.data).verdict);
+  // And back: a dollar deal switched to percentages saves the percentages entered.
+  finBox.dataset.peFinmode = 'pct';
+  pe('levp'); // (the harness selector only matches lower-case keys; percentages then come from the record — none on a dollar deal)
+  seedForm(8, 'to pct');
+  const r4 = await pipeline.saveDealEdits(4901);
+  ok('[C2 §6] switching a dollar deal to percentages without entering any is refused, never saved as all cash',
+     r4 && r4.status === 'invalid' && storage.getDeals().find(d => d.id === 4901).data.loan === 150000);
+  card.querySelector = q0;
+  // A dollar-loan deal stays a dollar loan through a price edit (no silent conversion either way).
+  const FIX = { ...PCTD, id: 4902, data: { ...PCTD.data, loanMode: undefined, levPurchase: undefined, levRehab: undefined } };
+  delete FIX.data.loanMode; delete FIX.data.levPurchase; delete FIX.data.levRehab;
+  await storage.saveDeals([...storage.getDeals().filter(d => d.id !== 4902 && d.id !== 4901), FIX]);
+  pipeline.startDealEdit && pipeline.startDealEdit(4902);
+  seedForm(8, 'fixed price change'); pe('ask').value = '120,000';
+  await pipeline.saveDealEdits(4902);
+  const fx = storage.getDeals().find(d => d.id === 4902);
+  ok('[C2 §6] a dollar-loan deal keeps its $164,750 loan through a price edit and gains no percentages',
+     fx && !fx.data.loanMode && fx.data.loan === 164750 && fx.data.ask === 120000);
+  await storage.saveDeals(storage.getDeals().filter(d => d.id !== 4901 && d.id !== 4902));
 }
 
 console.log(`\ndealedit: ${pass} passed, ${fail} failed`);

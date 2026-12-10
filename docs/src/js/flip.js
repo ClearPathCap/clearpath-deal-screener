@@ -1,7 +1,10 @@
 // ─── Fix & Flip analyzer ──────────────────────────────────────────────────────
 
 import { fmt, pct, cClass, buildMetrics, buildRows, parseComma, renderInputIssues, inputIsIncomplete, isMalformedCurrency } from './format.js';
-import { FLIP_MARKETS, ALL_MARKETS } from './markets.js';
+import { FLIP_MARKETS, ALL_MARKETS, LTR_MARKETS } from './markets.js';
+import { holdingEstimate, HOLD_ITEM_LABELS } from './propertyTax.js';
+import { suggestMarket } from './dealMarket.js';
+import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';
 import { updateRepairRangesForMarket, repairEstimateSnapshot, clearRepairNote } from './repair.js';
 import { maybeShowFundingButton } from './clearpath.js';
 import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,
@@ -39,6 +42,95 @@ function flipCarry(m) {
 // regional fallback included, and this formula), exported once so Rapid Fire shows the same figure. It is
 // never a second copy of the formula; setFlipPreset is unchanged.
 export function flipCarryForMarket(slug) { return flipCarry(getFlipMarket(slug)); }
+// Owner direction 2026-12-10: the holding cost no longer comes from the MARKET's median value (flipCarry above stays only
+// as the formula older releases used). It is this property's own non-loan costs: investment-property tax on the price
+// (propertyTax.js — the property's jurisdiction, never the market's state) + insurance + utilities + upkeep.
+// The market only supplies a fallback tax rate when the property's own jurisdiction has no DealFit data.
+export function flipHoldMarket(slug) {
+  if (!slug) return null;
+  const entry = ALL_MARKETS.find(x => x.id === slug);
+  const name = String((entry && entry.name) || (FLIP_MARKETS[slug] && FLIP_MARKETS[slug].name) || '').trim();
+  return name ? { name, taxRate: LTR_MARKETS[slug] ? LTR_MARKETS[slug].taxRate : null } : null;
+}
+export function flipHoldingFor({ slug = null, price = 0, city = '', state = '' } = {}) {
+  return holdingEstimate({ state, city, value: price, market: flipHoldMarket(slug), fallbackPct: RF_TAX_FALLBACK_PCT });
+}
+// The four itemized inputs. Each holds DealFit's estimate until the investor types in it; the total in Monthly hold
+// cost is their sum while the investor has not typed a total of their own.
+export const HOLD_ITEM_IDS = Object.freeze({ tax: 'f-h-tax', ins: 'f-h-ins', util: 'f-h-util', misc: 'f-h-misc' });
+let _holdEst = null;
+export function getFlipHoldEstimate() { return _holdEst; }
+// While a saved deal is under review its holding cost is the deal's own — even a legacy record with no holding cost keeps
+// the fallback it always had. DealFit never re-estimates a saved deal; the estimate is shown for reference only.
+let _holdFrozen = false;
+export function setFlipHoldingFrozen(v) { _holdFrozen = !!v; }
+// True while Monthly hold cost still shows the estimate DealFit wrote (so focusing it selects it — a tap never appends).
+export function flipCarryIsEstimate() {
+  const el = document.getElementById('f-carry');
+  return !!el && !(el.dataset && (el.dataset.holdTyped || el.dataset.reviewPrefill)) && _presetText['f-carry'] != null && String(el.value).trim() === _presetText['f-carry'];
+}
+function holdItemsNow(est) {
+  const out = {};
+  for (const [k, id] of Object.entries(HOLD_ITEM_IDS)) {
+    const el = document.getElementById(id);
+    const typed = !!(el && el.dataset && el.dataset.userEdited);   // the investor's item, even cleared (blank = $0), is never rewritten
+    out[k] = typed ? (parseComma(el.value) || 0) : (est.items[k] == null ? 0 : est.items[k]);
+    if (el && !typed) el.value = est.items[k] == null ? '' : Number(est.items[k]).toLocaleString('en-US');
+  }
+  return out;
+}
+// Recompute the estimate from the price, city, state and market on screen; write the total into Monthly hold cost unless
+// the investor typed a total (or a reviewed saved deal's figure is in place); show what it is made of.
+export function refreshFlipHolding() {
+  const carryEl = document.getElementById('f-carry');
+  if (!carryEl) return null;
+  const v = (id) => (document.getElementById(id)?.value || '').trim();
+  const est = flipHoldingFor({ slug: _presetMarket ? _presetMarket.slug : null, price: parseComma(v('f-ask')) || 0, city: v('f-city'), state: v('f-state') });
+  _holdEst = est;
+  const items = holdItemsNow(est);
+  const total = items.tax + items.ins + items.util + items.misc;
+  // Written only into a field that is blank or still holds the estimate DealFit wrote last: a figure anyone else put there
+  // (the investor, a reviewed saved deal, Rapid Fire's carried entry) is never replaced.
+  const cur = String(carryEl.value).trim();
+  // Owned = a total the investor typed (holdTyped: a trusted keystroke, main.js), a reviewed saved deal's figure, Rapid Fire's
+  // carried entry, or any value DealFit did not write. A generic "user edited" scan of the field is not ownership.
+  const d = carryEl.dataset || {};
+  const owned = _holdFrozen || !!d.holdTyped || !!d.reviewPrefill || !!d.rfCarried || !(cur === '' || cur === _presetText['f-carry']);
+  if (!owned) {
+    carryEl.value = total.toLocaleString('en-US');
+    _presetText['f-carry'] = carryEl.value;
+  }
+  renderHoldingBreakdown(est, items, total, owned);
+  return est;
+}
+// The itemized holding cost the result used, saved with the deal only while Monthly hold cost IS that sum.
+function holdItemsSaved(carry) {
+  if (!_holdEst) return {};
+  const el = document.getElementById('f-carry');
+  if (!el || el.dataset.userEdited) return {};
+  const items = {};
+  for (const [k, id] of Object.entries(HOLD_ITEM_IDS)) { const x = document.getElementById(id); items[k] = x ? (parseComma(x.value) || 0) : 0; }
+  if (items.tax + items.ins + items.util + items.misc !== Math.round(carry)) return {};
+  const t = _holdEst.tax;
+  return { carryItems: { ...items, taxSource: t ? t.method : 'none', ...(t && t.place ? { taxPlace: t.place } : {}) } };
+}
+function carryEl0Saved() { const el = document.getElementById('f-carry'); return !!(el && el.dataset && el.dataset.reviewPrefill); }
+function renderHoldingBreakdown(est, items, total, owned) {
+  const box = document.getElementById('f-carry-est');
+  if (!box) return;
+  const t = est.tax;
+  const typedItem = Object.values(HOLD_ITEM_IDS).some(id => { const el = document.getElementById(id); return el && el.dataset && el.dataset.userEdited; });
+  const head = owned && (carryEl0Saved() || _holdFrozen)
+    ? 'The saved deal\u2019s total is used \u2014 DealFit does not re-estimate a saved deal. Today\u2019s itemized estimate for this property: ' + fmt(total) + '/mo.'
+    : owned
+    ? 'Your total is used. DealFit\u2019s itemized estimate for this property: ' + fmt(total) + '/mo.'
+    : (typedItem ? 'Your itemized total: ' : 'DealFit estimate for this property: ') + fmt(total) + '/mo, excluding loan interest and points (Financing adds those).';
+  const lines = Object.keys(HOLD_ITEM_IDS).map(k => HOLD_ITEM_LABELS[k] + ' ' + fmt(items[k]) + '/mo');
+  box.innerHTML = '<div class="hold-head">' + escapeText(head) + '</div><div class="hold-items">' + escapeText(lines.join(' \u00b7 ')) + '</div>'
+    + (t ? '<div class="hold-tax' + (t.flag ? ' hold-flag' : '') + '">' + escapeText(t.text) + '</div>' : '')
+    + '<div class="hold-plan">Insurance, utilities and upkeep are DealFit planning placeholders \u2014 replace them with your quotes.</div>';
+  box.style.display = '';
+}
 // RF-P1 (Dan / GPT D2–D3, 2026-12-02): a valid explicit zero means zero for the five zero-valid inputs (holding cost,
 // buying %, selling %, loan rate, points). Blank, malformed and non-zero text keep the `||` fallbacks exactly as before,
 // and hold and the Min Profit Target are unchanged. A parser's fallback 0 ("", "abc", "0a") is never an explicit zero.
@@ -80,12 +172,18 @@ export function getLastFlipResult() { return lastFlipResult; }
 // "Update Saved Deal" without a fresh Analyze is refused (never a stale result).
 export function clearLastFlipResult() { lastFlipResult = null; _adoptedTarget = null; }
 
-export function setFlipPreset(slug, el) {
+// Per-deal market (owner direction 2026-12-10): the market chosen for THIS deal, or null (the selected region slot).
+// { id, name, region, regionalOnly } from dealMarket.js dealMarketPlan; regionalOnly = the plan has no market-specific data
+// for it, so the deal uses that market's REGIONAL figures — never another market's.
+let _dealMarket = null;
+export function setFlipDealMarket(plan) { _dealMarket = plan || null; }
+export function getFlipDealMarket() { return _dealMarket; }
+
+export function setFlipPreset(slug, el, { regionalOnly = false } = {}) {
   if (el) el.classList.add('active');
-  const m      = getFlipMarket(slug);
-  const carry  = flipCarry(m);
+  const m      = regionalOnly ? (FLIP_REGIONAL_DEFAULTS[(ALL_MARKETS.find(x => x.id === slug) || {}).region] || FLIP_NATIONAL_DEFAULT) : getFlipMarket(slug);
   const target = Math.max(10000, Math.round((m.medianArv || 300000) * 0.09 / 1000) * 1000);
-  _presetText = { 'f-carry': carry.toLocaleString(), 'f-target': target.toLocaleString() };
+  _presetText = { 'f-carry': _presetText['f-carry'], 'f-target': target.toLocaleString() };   // the holding estimate's own record is refreshHolding's
   { const entry = ALL_MARKETS.find(x => x.id === slug); const nm = String((entry && entry.name) || m.name || '').replace(/\s*⚠.*$/, '').trim();
     _presetMarket = nm ? { slug, name: nm, state: (nm.match(/\b([A-Z]{2})$/) || [])[1] || null } : null; }
 
@@ -94,8 +192,7 @@ export function setFlipPreset(slug, el) {
   // market preset. Untouched fields keep following the market as before.
   const holdEl = document.getElementById('f-hold');
   if (holdEl && !holdEl.dataset.userEdited) holdEl.value = 5;
-  const carryEl = document.getElementById('f-carry');
-  if (carryEl && !carryEl.dataset.userEdited) carryEl.value = carry.toLocaleString();
+  refreshFlipHolding();   // owner direction 2026-12-10: this property's own costs, never the market median's
 
   // Task 3: only auto-update target if user hasn't manually edited it this session
   const targetEl = document.getElementById('f-target');
@@ -112,6 +209,7 @@ export function setFlipPreset(slug, el) {
 }
 
 export function analyzeFlip() {
+  try { refreshFlipHolding(); } catch { /* sliced test pages */ }   // 2026-12-10: the holding estimate follows the price / address on screen
   const addr   = document.getElementById('f-addr').value.trim();
   const ask    = parseComma(document.getElementById('f-ask').value);
   const arv    = parseComma(document.getElementById('f-arv').value);
@@ -155,7 +253,7 @@ export function analyzeFlip() {
     ask, rep, loan, price: ask,
     cc1: incomplete('f-cc1') ? NaN : cc1 * 100, cc2: incomplete('f-cc2') ? NaN : cc2 * 100,
     rate: incomplete('f-rate') ? NaN : rate * 100, points: incomplete('f-points') ? NaN : points * 100,
-    hold: incomplete('f-hold') ? NaN : hold, sqft: incomplete('sqft') ? NaN : sqft, carry, arv,
+    hold: incomplete('f-hold') ? NaN : hold, holdTyped: (document.getElementById('f-hold')?.value ?? ''), sqft: incomplete('sqft') ? NaN : sqft, carry, arv,
     ...(pctMode ? { levPurchase: incomplete('f-lev-p') ? NaN : levPurchase, levRehab: incomplete('f-lev-r') ? NaN : levRehab } : {}),
     ...(units == null && !incomplete('f-units') ? {} : { units: incomplete('f-units') ? NaN : units }),   // A4: validated only when supplied
   });
@@ -191,7 +289,9 @@ export function analyzeFlip() {
   refreshFlipGuide(nego, target);
   const carryEl0 = document.getElementById('f-carry');
   renderFlipChecks(flipResultChecks({
-    warnings: vErr.warnings, financed, carrySource: _presetText['f-carry'] != null && carryEl0 && String(carryEl0.value).trim() === _presetText['f-carry'] && !carryEl0.dataset.userEdited ? 'market' : 'other',
+    warnings: vErr.warnings, financed, carrySource: _presetText['f-carry'] != null && carryEl0 && String(carryEl0.value).trim() === _presetText['f-carry'] && !carryEl0.dataset.userEdited ? 'estimate' : 'other',
+    taxEstimate: _holdEst ? _holdEst.tax : null,
+    fixedLoanAt: financed && !pctMode && nego ? [['opening offer', nego.counter], ['walk-away price', nego.walkAway]].filter(([, P]) => P > 0 && loan > P + rep).map(([w, P]) => ({ w, P, loan, ltc: loan / (P + rep) * 100 })) : [],
     carry, market: _presetMarket, city: (document.getElementById('f-city')?.value || '').trim(), state: (document.getElementById('f-state')?.value || '').trim(),
   }));
 
@@ -281,7 +381,9 @@ export function analyzeFlip() {
     repSource: repOwnedByEstimator ? 'estimator' : 'manual',
     repEstimate: repairEstimateSnapshot(sqft),
     loan, rate, points, financed, finCost, loanInt, loanFees, cashIn, ltc,
-    ...(pctMode ? { loanMode: 'pct', levPurchase, levRehab } : {}),   // audit 2026-12-10: optional; absent = the fixed dollar loan (every older record)
+    ...(pctMode ? { loanMode: 'pct', levPurchase, levRehab } : {}),
+    ...(holdItemsSaved(carry)),
+    ...(_dealMarket ? { dealMarket: { id: _dealMarket.id, regionalOnly: !!_dealMarket.regionalOnly } } : {}),   // 2026-12-10: optional; absent = the selected region (every older record)   // 2026-12-10: optional itemized holding cost; absent when the investor typed a total (and in every older record)   // audit 2026-12-10: optional; absent = the fixed dollar loan (every older record)
     profit, roi, ltv: ltvVal, ltvLabel, maxOffer, buyCost, sellCost, holdCost, totalIn,
     marginOfSafety, stressedProfit,
     verdict, cls,
@@ -323,17 +425,24 @@ export function analyzeFlip() {
 // ─── Underwriting audit 2026-12-10 · "Check these inputs" with every result ──
 // Pure: the notes a result carries about inputs that may be making it misleading. Display only — the analysis has
 // already run with exactly the numbers on screen; nothing here changes a number, a verdict or a saved deal.
-export function flipResultChecks({ warnings = [], financed = false, carrySource = 'other', carry = 0, market = null, city = '', state = '' }) {
+export function flipResultChecks({ warnings = [], financed = false, carrySource = 'other', carry = 0, market = null, city = '', state = '', taxEstimate = null, fixedLoanAt = [] }) {
   const out = warnings.map(w => ({ field: w.field, text: w.label + ': ' + w.message }));
   if (market && market.name) {
     const st = String(state || '').trim().toUpperCase(), ct = String(city || '').trim();
     const nameLc = market.name.toLowerCase();
     const otherState = !!(st && market.state && st !== market.state);
     const otherCity = !otherState && !!ct && !nameLc.includes(ct.toLowerCase());
-    if (otherState || otherCity) out.push({ field: 'f-carry', text: 'Market: the holding cost and profit target come from ' + market.name + ', but this property is in '
-      + (ct ? ct + (st ? ', ' + st : '') : st) + '. Check both, or pick the market nearest the property.' });
+    const sug = ct && st ? suggestMarket({ city: ct, state: st, type: 'flip' }) : null;
+    const nearest = !!(sug && market.slug && sug.id === market.slug);   // 2026-12-10: the property's own metro market is the right one
+    if ((otherState || otherCity) && !nearest) out.push({ field: 'f-target', text: 'Market: the profit target and market benchmarks come from ' + market.name + ', but this property is in '
+      + (ct ? ct + (st ? ', ' + st : '') : st) + '. Check them, or pick the market nearest the property. Property tax follows the property\u2019s own location.' });
   }
-  if (financed && carrySource === 'market') out.push({ field: 'f-carry', text: 'Monthly hold cost: ' + fmt(carry) + ' is DealFit\u2019s market estimate, not this property\u2019s costs. With a loan entered, make sure it does not also cover interest, which Financing adds separately.' });
+  // C1 §4A M2: a fixed dollar loan larger than the whole cost at the suggested prices is flagged on the result itself.
+  if (fixedLoanAt.length) out.push({ field: 'f-loan', text: 'Loan: your fixed ' + fmt(fixedLoanAt[0].loan) + ' loan stays the same at every price, so at the ' + fixedLoanAt.map(x => x.w + ' (' + fmt(x.P) + ', ' + Math.round(x.ltc) + '% of cost)').join(' and the ')
+    + ' it would exceed purchase plus repairs \u2014 not a realistic loan. Use "% of price / % of rehab" financing to see the deal re-figured at each price.' });
+  if (carrySource === 'estimate' && taxEstimate && taxEstimate.flag) out.push({ field: 'f-carry', text: 'Monthly hold cost: the property-tax part is '
+    + (taxEstimate.method === 'market' && taxEstimate.flag === 'likely-understated' ? 'likely LOW for an investment property' : 'a rough placeholder')
+    + ' \u2014 ' + taxEstimate.text });
   return out;
 }
 function renderFlipChecks(list) {
@@ -370,7 +479,8 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
   if (repSource === 'estimator') add('rep', 'Repair budget', fmt(used.rep), 'estimate');
   add('target', 'Min Profit Target', fmt(used.target), sourceOf('f-target', { marketDriven: true }));
   add('hold', 'Hold period', used.hold + ' mo', sourceOf('f-hold'));
-  add('carry', 'Monthly hold cost (excl. loan)', fmt(used.carry) + '/mo', sourceOf('f-carry', { marketDriven: true }));
+  { const cs = sourceOf('f-carry', { marketDriven: true });   // 2026-12-10: the holding cost DealFit writes is this property's planning estimate
+    add('carry', 'Monthly hold cost (excl. loan)', fmt(used.carry) + '/mo', cs === 'market' ? 'estimate' : cs); }
   add('cc1', 'Buying costs', pctTxt(used.cc1), sourceOf('f-cc1'));
   add('cc2', 'Selling costs', pctTxt(used.cc2), sourceOf('f-cc2'));
   // Independent review L2: a saved deal's loan and self-renovating toggle read

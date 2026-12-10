@@ -21,7 +21,7 @@ import { pendingSave, RESUME_SAVED_MSG, sameAnalysis } from './resumeIntent.js';
 import { ALL_MARKETS } from './markets.js';
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 import { computeFlip, computeFlipStress, flipVerdict, validateInputs, flipProfitClass,
-         flipNegotiationGuidance } from './finance.js';
+         flipNegotiationGuidance, flipLoanFor } from './finance.js';
 
 // Local modal helpers — avoids circular dep with main.js
 // Track A2: modals must go through the central lock-aware helpers (body
@@ -196,7 +196,8 @@ export async function saveDeal(type, opts = {}) {
     // underwritten against AT SAVE TIME. The user's active region can change later
     // (or sync in from another device) without rewriting what this analysis meant.
     // Additive fields — legacy deals without them render fine.
-    const marketId = getActiveMarketId();
+    // 2026-12-10: a Fix & Flip deal with its own market is stamped with that market — or none when it used regional figures.
+    const marketId = result && result.dealMarket ? (result.dealMarket.regionalOnly ? null : result.dealMarket.id) : getActiveMarketId();
     const deal  = {
       id:      Date.now(),
       name,
@@ -498,7 +499,7 @@ export function liveFlipVerdict(data) {
       loan: data.loan || 0, rate: data.rate ?? 0.10, points: data.points ?? 0.03,
       self: !!data.self, target: data.target,
       // Audit 2026-12-10: a deal saved with percentage financing re-derives exactly as the analyzer analyzed it.
-      levPurchase: Number.isFinite(data.levPurchase) ? data.levPurchase : null, levRehab: Number.isFinite(data.levRehab) ? data.levRehab : null,
+      levPurchase: pctConsistent(data) && Number.isFinite(data.levPurchase) ? data.levPurchase : null, levRehab: pctConsistent(data) && Number.isFinite(data.levRehab) ? data.levRehab : null,   // C1 §4A L5
     };
     if (![eng.ask, eng.arv, eng.rep, eng.hold, eng.carry].every(Number.isFinite)) return null;
     const nego = flipNegotiationGuidance(eng);
@@ -649,6 +650,57 @@ function buildMarketOptions(currentId) {
   ).join('');
 }
 
+// ─── 2026-12-10 owner direction · the editor keeps a deal's financing MODE ─────────────────────────────────────────
+// A deal financed by percentage stays financed by percentage when its price, rehab or anything else is edited: the loan
+// is re-derived from the percentages. Only the explicit switch below changes the mode (to a fixed dollar loan, or back).
+// C1 §4A L5: a record's percentages are honoured only while its stored loan IS what they give at its stored price and
+// rehab. An older release (384a510) can edit a percentage deal with a fixed loan and keep the keys; such a mixed record is
+// read as the fixed dollar loan it was last computed with.
+export function pctConsistent(data) {
+  if (!data || data.loanMode !== 'pct' || !Number.isFinite(data.levPurchase) && !Number.isFinite(data.levRehab)) return false;
+  const derived = (+data.ask || 0) * (Number.isFinite(data.levPurchase) ? data.levPurchase : 0) / 100 + (+data.rep || 0) * (Number.isFinite(data.levRehab) ? data.levRehab : 0) / 100;
+  return Math.abs(derived - (+data.loan || 0)) < 1;
+}
+function peFinanceHTML(data, money) {
+  const isPct = pctConsistent(data);
+  const lp = Number.isFinite(data.levPurchase) ? data.levPurchase : '', lr = Number.isFinite(data.levRehab) ? data.levRehab : '';
+  return `
+      <div class="pe-fin" data-pe-finmode="${isPct ? 'pct' : 'fixed'}">
+        <div class="field-row pe-fin-pct"${isPct ? '' : ' style="display:none"'}>
+          <div class="field"><label>Loan % of price</label>
+            <div class="input-wrap"><input type="number" inputmode="decimal" class="has-sfx" data-pe="levP" value="${lp}"><span class="sfx">%</span></div></div>
+          <div class="field"><label>Loan % of rehab</label>
+            <div class="input-wrap"><input type="number" inputmode="decimal" class="has-sfx" data-pe="levR" value="${lr}"><span class="sfx">%</span></div></div>
+        </div>
+        <div class="field-row pe-fin-fixed"${isPct ? ' style="display:none"' : ''}>
+          <div class="field"><label>Loan amount <span>(blank = all-cash)</span></label>
+            <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="loan" value="${data.loan ? money(data.loan) : ''}"></div></div>
+        </div>
+        <div class="field-hint pe-fin-note">${isPct ? 'Financed by percentage: the loan is re-figured from price and rehab when you change them.' : 'A fixed dollar loan: it stays the same if you change the price or rehab.'}</div>
+        <button type="button" class="pe-fin-switch" onclick="peSwitchFinMode(this)">${isPct ? 'Use a fixed dollar loan instead' : 'Finance by percentage instead'}</button>
+      </div>`;
+}
+// The explicit mode change. Percentage → dollar fills the dollar box with the loan the percentages give right now.
+export function peSwitchFinMode(btn) {
+  const box = btn && btn.closest ? btn.closest('.pe-fin') : null;
+  const card = btn && btn.closest ? btn.closest('.deal-edit-form') : null;
+  if (!box) return;
+  const toPct = box.dataset.peFinmode !== 'pct';
+  const q = (sel) => (card || box).querySelector(sel);
+  if (!toPct) {
+    const num = (k) => { const el = q('[data-pe="' + k + '"]'); return el ? (parseComma(el.value) || 0) : 0; };
+    const f = (k) => { const el = q('[data-pe="' + k + '"]'); return el && String(el.value).trim() !== '' ? +el.value : null; };
+    const { loan } = flipLoanFor({ ask: num('ask'), rep: num('rep'), levPurchase: f('levP'), levRehab: f('levR') });
+    const loanEl = q('[data-pe="loan"]'); if (loanEl) loanEl.value = loan > 0 ? Math.round(loan).toLocaleString() : '';
+  }
+  box.dataset.peFinmode = toPct ? 'pct' : 'fixed';
+  const show = (cls, on) => { const el = box.querySelector(cls); if (el) el.style.display = on ? '' : 'none'; };
+  show('.pe-fin-pct', toPct); show('.pe-fin-fixed', !toPct);
+  const note = box.querySelector('.pe-fin-note');
+  if (note) note.textContent = toPct ? 'Financed by percentage: the loan is re-figured from price and rehab when you change them.' : 'A fixed dollar loan: it stays the same if you change the price or rehab.';
+  btn.textContent = toPct ? 'Use a fixed dollar loan instead' : 'Finance by percentage instead';
+}
+
 function buildFlipEditForm(d) {
   const data = d.data || {};
   const money = (v) => v != null && Number.isFinite(+v) ? (+v).toLocaleString() : '';
@@ -697,9 +749,8 @@ function buildFlipEditForm(d) {
         <div class="field"><label>Min profit target</label>
           <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="target" value="${money(data.target)}"></div></div>
       </div>
+      ${peFinanceHTML(data, money)}
       <div class="field-row">
-        <div class="field"><label>Loan amount <span>(blank = all-cash)</span></label>
-          <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="loan" value="${data.loan ? money(data.loan) : ''}"></div></div>
         <div class="field"><label>Square footage</label>
           <div class="input-wrap"><input type="text" inputmode="numeric" data-pe="sqft" value="${data.sqft ? (+data.sqft).toLocaleString() : ''}"></div></div>
       </div>
@@ -895,21 +946,28 @@ export async function saveDealEdits(id) {
   const rateW  = peNum(card, 'rate',   old.rate != null ? old.rate * 100 : 10);
   const pointsW= peNum(card, 'points', old.points != null ? old.points * 100 : 3);
   const loanEl = peField(card, 'loan');
-  const loan   = loanEl && loanEl.value.trim() !== '' ? (parseComma(loanEl.value) || 0) : 0;
+  const finBox = card && card.querySelector ? card.querySelector('.pe-fin') : null;
+  const pctMode = finBox ? finBox.dataset.peFinmode === 'pct' : pctConsistent(old);   // 2026-12-10: only the explicit switch changes the mode
+  const levOf = (k, fallback) => { const el = peField(card, k); if (!el) return fallback; const t = String(el.value).trim(); return t === '' ? null : +t; };
+  const levPurchase = pctMode ? levOf('levP', Number.isFinite(old.levPurchase) ? old.levPurchase : null) : null;
+  const levRehab    = pctMode ? levOf('levR', Number.isFinite(old.levRehab) ? old.levRehab : null) : null;
+  const loan   = pctMode ? 0 : (loanEl && loanEl.value.trim() !== '' ? (parseComma(loanEl.value) || 0) : 0);
   const self   = !!peField(card, 'self')?.checked;
   const notes  = (peField(card, 'notes')?.value || '').trim();
 
   if (!ask || !arv) { say('Asking price and ARV are required.'); return { status: 'invalid' }; }
-  const vErr = validateInputs('flip', { ask, rep, loan, price: ask, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW });
+  if (pctMode && levPurchase == null && levRehab == null) { say('Enter the loan percentages, or switch to a fixed dollar loan.'); return { status: 'invalid' }; }
+  const vErr = validateInputs('flip', { ask, rep, loan, price: ask, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW, ...(pctMode ? { levPurchase, levRehab } : {}) });
   if (vErr.errors.length) { say(vErr.errors[0].label + ' ' + vErr.errors[0].message); return { status: 'invalid' }; }
 
   // ONE canonical engine — identical calls to the analyzer's.
   const cc1 = cc1W / 100, cc2 = cc2W / 100, rate = rateW / 100, points = pointsW / 100;
   const zeroEntered = Object.entries({ carry, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW }).filter(([k, v]) => v === 0 && zeroOwn(k)).map(([k]) => k);
-  // Underwriting audit C1 (review r1 L1, r2 N1): an edit that leaves price, rehab and loan as saved keeps a percentage deal's
-  // financing — and then the stored verdict is computed WITH those percentages, exactly as the analyzer and the live badge do.
-  const keepPct = old.loanMode === 'pct' && ask === old.ask && rep === old.rep && Math.round(loan) === Math.round(old.loan || 0);
-  const lev = keepPct ? { levPurchase: old.levPurchase, levRehab: old.levRehab } : {};
+  // 2026-12-10 owner direction (supersedes C1's keep-only-if-unchanged rule): a percentage deal stays a percentage deal
+  // through every edit — price, rehab, anything — and its loan, verdict and stress are computed WITH the percentages,
+  // exactly as the analyzer and the live badge do. Only the explicit switch makes it a dollar loan.
+  const keepPct = pctMode;
+  const lev = keepPct ? { levPurchase, levRehab } : {};
   const eng = computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, ...lev });
   const { stressedProfit, marginOfSafety } = computeFlipStress({
     ask, arv, rep, cc1, cc2, carry, hold, financed: eng.financed, loan: eng.loan, rate, points, target,
@@ -945,7 +1003,7 @@ export async function saveDealEdits(id) {
 
     cc1: cc1W, cc2: cc2W,         // schema convention: whole numbers
     carry, target, sqft, self,
-    loan, rate, points,           // schema convention: fractions
+    loan: keepPct ? eng.loan : loan, rate, points,           // schema convention: fractions; a percentage deal stores the derived loan
     financed: eng.financed, finCost: eng.finCost, loanInt: eng.loanInt, loanFees: eng.loanFees,
     cashIn: eng.cashIn, ltc: eng.ltc,
     profit: eng.profit, roi: eng.roi, ltv: eng.ltvVal, ltvLabel: eng.ltvLabel, maxOffer: eng.maxOffer,
@@ -953,9 +1011,9 @@ export async function saveDealEdits(id) {
     marginOfSafety, stressedProfit, verdict, cls, hot: cls === 'hot',
   };
   if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale
-  // Audit 2026-12-10: the editor models a dollar loan (the amount on its form), so an edited deal saves that dollar loan
-  // and no longer claims percentage financing it did not compute with.
-  if (!keepPct) { delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab; }
+  // The mode the form was saved in: percentages (kept or chosen) or a dollar loan (kept or chosen).
+  if (keepPct) { newData.loanMode = 'pct'; newData.levPurchase = levPurchase; newData.levRehab = levRehab; }
+  else { delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab; }
   const updatedDeal = {
     ...deal, name, notes,
     verdict, cls,

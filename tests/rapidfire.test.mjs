@@ -30,8 +30,12 @@ ok(!/tier|getActiveTier|entitle|supabase|startCheckout|redeem/i.test(src + viewS
 ok(!/CPC_BROKER_MIN|qualifiesForCpc|0\.9\b|90%|70% ARV|LTC/i.test(src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')), 'A4 no CPC referral gates (90% LTC / 70% ARV, broker minimum) used as loan amounts');
 
 console.log('— §B Fix & Flip —');
+// RE-PINNED 2026-12-10 (owner decisions 1 and 3, Aaron): the Flip holding cost is the property's own non-loan costs — tax on the
+// purchase price (no market here: the flat 1.25% placeholder) + $425 insurance / utilities / upkeep placeholders — and selling
+// costs start at 6%. Was: $900 a month and 5%.
+const RF_CARRY_200K = Math.round(200000 * 0.0125 / 12) + 425;   // 208 + 425 = 633
 { const s = deal(); const m = R.rapidFireModel(s);
-  const eng = (rep) => F.computeFlip({ ask: 200000, arv: 320000, rep, hold: 5, cc1: 0.02, cc2: 0.05, carry: 900, loan: 150000, rate: 0.10, points: 0.03 });
+  const eng = (rep) => F.computeFlip({ ask: 200000, arv: 320000, rep, hold: 5, cc1: 0.02, cc2: 0.06, carry: RF_CARRY_200K, loan: 150000, rate: 0.10, points: 0.03 });
   const lo = eng(30000), hi = eng(50000);
   const v = (k) => m.results.find((r) => r.key === k).value;
   ok(R.rfPath(s) === 'flip' && m.ready && m.results.map((r) => r.key).join() === 'profit,cash,loan', 'B1 the default path is Fix & Flip with three results: profit, cash, loan');
@@ -39,11 +43,11 @@ console.log('— §B Fix & Flip —');
   ok(near(v('cash').low, lo.cashIn) && near(v('cash').high, hi.cashIn) && v('cash').isRange, 'B3 total project cash is a range: engine cashIn at repair low .. high');
   ok(v('loan').low === 150000 && !v('loan').isRange, 'B4 the illustrative loan is one value: 75% of purchase (repairs cash-funded)');
   ok(/Illustrative financing scenario/.test(m.results[2].note) && /not a lender quote/.test(m.results[2].note), 'B5 the loan is labeled an illustrative financing scenario, not a lender quote');
-  const st = F.computeFlipStress({ ask: 200000, arv: 320000, rep: 50000, hold: 5, cc1: 0.02, cc2: 0.05, carry: 900, loan: 150000, rate: 0.10, points: 0.03, financed: true, target: R.RF_FLIP_TARGET });
+  const st = F.computeFlipStress({ ask: 200000, arv: 320000, rep: 50000, hold: 5, cc1: 0.02, cc2: 0.06, carry: RF_CARRY_200K, loan: 150000, rate: 0.10, points: 0.03, financed: true, target: R.RF_FLIP_TARGET });
   ok((st.marginOfSafety === 'fails') === m.warnings.some((w) => /Fails the stress check/.test(w)), 'B6 the stress warning follows computeFlipStress at the high repair estimate');
   const cash = R.rapidFireModel(R.rfSetFinanced(s, 'flip', false));
   ok(cash.results[2].value.low === 0 && /All-cash/.test(cash.results[2].note)
-     && near(cash.results[1].value.low, F.computeFlip({ ask: 200000, arv: 320000, rep: 30000, hold: 5, cc1: 0.02, cc2: 0.05, carry: 900 }).cashIn),
+     && near(cash.results[1].value.low, F.computeFlip({ ask: 200000, arv: 320000, rep: 30000, hold: 5, cc1: 0.02, cc2: 0.06, carry: RF_CARRY_200K }).cashIn),
      'B7 all-cash (under Assumptions) runs the engine with no loan'); }
 
 console.log('— §C Hold —');
@@ -110,7 +114,10 @@ console.log('— §F repair range rules —');
 
 console.log('— §G defaults, labels, tags —');
 { const fl = Object.fromEntries(R.RF_ASSUMPTIONS.flip.map((a) => [a.key, a.def]));
-  ok(fl.loanPct === 75 && fl.rate === 10 && fl.points === 3 && fl.buyCost === 2 && fl.holdMonths === 5 && fl.carry === 900 && fl.sellCost === 5, 'G1 Flip defaults: 75% / 10% IO / 3 pts / 2% / 5 mo at $900 / 5% selling');
+  // RE-PINNED 2026-12-10 (owner decisions 1 and 3): the carry default is the $425 placeholder total (tax on the price is added
+  // by rfMarketDefault) and selling costs start at 6%. Was $900 / 5%.
+  ok(fl.loanPct === 75 && fl.rate === 10 && fl.points === 3 && fl.buyCost === 2 && fl.holdMonths === 5 && fl.carry === 425 && fl.sellCost === 6
+     && R.RF_HOLD_FIXED === 425, 'G1 Flip defaults: 75% / 10% IO / 3 pts / 2% / 5 mo at $425 + tax on the price / 6% selling');
   const ho = Object.fromEntries(R.RF_ASSUMPTIONS.hold.map((a) => [a.key, a.def]));
   ok(ho.loanPct === 80 && ho.rate === 7.25 && ho.points === 1 && ho.amort === 30 && ho.closing === 2 && ho.vac === 5 && ho.pm === 8 && ho.maint === 5 && ho.capex === 5, 'G2 Hold defaults: 80% / 7.25% / 1 pt / 30 yr / 2% / 5-8-5-5');
   const br = Object.fromEntries(R.RF_ASSUMPTIONS.brrrr.map((a) => [a.key, a.def]));
@@ -208,7 +215,8 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   const mainSrc = rd('docs/src/js/main.js');
   // Re-pinned 2026-12-01 (RF-P2, Dan): getMarket also supplies the analyzers' Flip holding cost and LTR vacancy (§P P9);
   // the tax rate it pins here is unchanged.
-  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, flipCarry: flipCarryForMarket\(id\), vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
+  // RE-PINNED 2026-12-10 (owner decision 1): getMarket no longer supplies a market-median holding cost; the tax rate is unchanged.
+  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
      'K9 the rate is the app\'s selected market\'s LTR tax data; Rapid Fire adds no market picker');
   // Tax and insurance on a transfer (final simplification): only an amount ENTERED in Rapid Fire is carried.
   ok(JSON.stringify(R.rfExpenseCarry(h)) === '{}' && R.rfExpenseCarry(R.rfSetOverride(h, 'hold', 'tax', 4100))['l-tax'] === 4100
@@ -557,6 +565,8 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   // does to deal fields. "FIELD <id>" = writes that deal field in code. A control added later without a line here fails M19.
   const AUDIT = {
     flip: { '#fg-adopt': 'FIELD f-target', '#use-est-btn': 'FIELD f-rep', '#rep-undo': 'FIELD f-rep',   // audit 2026-12-10: Undo restores the replaced repair figure
+      '#f-hold-items-toggle': 'disclosure (shows the itemized holding-cost inputs; writes no field)',   // C2 2026-12-10
+      '#flip-glossary-toggle': 'disclosure (what the result figures mean; writes no field)',   // C2 2026-12-10
       'toggleGuideMode(this.checked)': 'display preference (Guide mode help text)', 'openRapidFire()': 'navigation (opens Rapid Fire)',
       'analyzeFlip()': 'ordinary analysis', "setRepairTier('light',this)": 'estimator display preference (scope card)',
       "setRepairTier('mid',this)": 'estimator display preference (scope card)', "setRepairTier('full',this)": 'estimator display preference (scope card)',
@@ -889,25 +899,32 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   const show = (m, key) => VF.rfFormatValue(key, m.results.find((r) => r.key === key).value);
   const VF = await import('../docs/src/js/rapidFireView.js');
 
-  // 1. The shared helpers give the analyzers' own starting figures.
-  ok(FL.flipCarryForMarket('myrtle-beach-sc') === 2150 && FL.flipCarryForMarket('charlotte-nc') === 2900 && LT.ltrVacancyPct('myrtle-beach-sc') === 6 && LT.ltrVacancyPct('charlotte-nc') === 5,
-     'P1 the shared helpers: Myrtle Beach $2,150 / 6%, Charlotte $2,900 / 5% (the full analyzers\' starting figures)');
+  // RE-PINNED 2026-12-10 (owner decision 1, Aaron: "Replace the existing market-median holding-cost default with
+  // property-based non-loan expenses"): Rapid Fire's Flip holding cost is no longer the market median's share (RF-P2's
+  // flipCarry). It is the property's own non-loan costs — tax on the purchase price at the market's rate (else the flat
+  // placeholder) + $425 insurance / utilities / upkeep placeholders — the SAME formula the full analyzer uses before an address
+  // is entered (flip.js flipHoldingFor). The Hold vacancy (RF-P2) is unchanged. Selling costs start at 6% (owner decision 3).
+  const carryOracle = (rate) => Math.round(350000 * rate / 12) + 425;   // independent: annual tax on $350,000 ÷ 12 + placeholders
+  const MBr = MK.LTR_MARKETS['myrtle-beach-sc'].taxRate, CLTr = MK.LTR_MARKETS['charlotte-nc'].taxRate;
+  // 1. The analyzer's own estimate (no market-median term); vacancy helper unchanged.
+  ok(LT.ltrVacancyPct('myrtle-beach-sc') === 6 && LT.ltrVacancyPct('charlotte-nc') === 5
+     && FL.flipHoldingFor({ slug: 'myrtle-beach-sc', price: 350000 }).total === carryOracle(MBr) && FL.flipHoldingFor({ slug: 'charlotte-nc', price: 350000 }).total === carryOracle(CLTr)
+     && FL.flipHoldingFor({ slug: null, price: 350000 }).total === carryOracle(0.0125),
+     'P1 the analyzer\'s holding estimate on $350,000: Myrtle Beach $' + carryOracle(MBr) + ', Charlotte $' + carryOracle(CLTr) + ', no market $' + carryOracle(0.0125) + ' (tax on the price + $425); vacancy 6% / 5% unchanged');
   // 2. Rapid Fire defaults per case.
   const d = (s) => [A(s, 'flip', 'carry'), A(hold(s), 'hold', 'vac')];
   const [mbC, mbV] = d(at(aaron(), MB)), [cC, cV] = d(at(aaron(), CLT)), [nC, nV] = d(at(aaron(), null));
-  ok(mbC.value === 2150 && mbV.value === 6 && cC.value === 2900 && cV.value === 5 && nC.value === 900 && nV.value === 5 && [mbC, mbV, cC, cV, nC, nV].every((a) => a.tag === 'defaulted'),
-     'P2 Rapid Fire defaults: Myrtle Beach $2,150 / 6%, Charlotte $2,900 / 5%, no market $900 / 5% — all tagged "defaulted"');
-  // 3. Markets with no Flip or LTR row use the analyzers' regional fallback (independent oracle from flip.js / ltr.js's regional tables).
-  const REG = { 'South Central': [285000, 0.0060, 0.0090, 7], 'Pacific': [550000, 0.0058, 0.0090, 5], 'Midwest': [240000, 0.0055, 0.0080, 6] };
-  const r50 = (v) => Math.round(v / 50) * 50;
-  const oracle = ([arv, lo, hi]) => Math.round((r50(Math.max(900, arv * lo)) + r50(Math.max(1500, arv * hi))) / 2 / 50) * 50;
+  ok(mbC.value === carryOracle(MBr) && mbV.value === 6 && cC.value === carryOracle(CLTr) && cV.value === 5 && nC.value === carryOracle(0.0125) && nV.value === 5 && [mbC, mbV, cC, cV, nC, nV].every((a) => a.tag === 'defaulted'),
+     'P2 Rapid Fire defaults: Myrtle Beach $' + carryOracle(MBr) + ' / 6%, Charlotte $' + carryOracle(CLTr) + ' / 5%, no market $' + carryOracle(0.0125) + ' / 5% — all tagged "defaulted"');
+  // 3. Markets with no LTR row: the tax part uses the flat placeholder; vacancy follows the analyzers' regional fallback.
+  const REG = { 'South Central': 7, 'Pacific': 5, 'Midwest': 6 };
   const regional = ['galveston-tx', 'bend-or', 'galena-il'].map((id) => {
     const e = MK.ALL_MARKETS.find((m) => m.id === id), m = mkt(id, id), [c, v] = d(at(aaron(), m));
-    return !MK.FLIP_MARKETS[id] && !MK.LTR_MARKETS[id] && m.flipCarry === oracle(REG[e.region]) && m.vacPct === REG[e.region][3] && c.value === m.flipCarry && v.value === m.vacPct;
+    return !MK.FLIP_MARKETS[id] && !MK.LTR_MARKETS[id] && c.value === carryOracle(0.0125) && c.value === FL.flipHoldingFor({ slug: id, price: 350000 }).total && m.vacPct === REG[e.region] && v.value === m.vacPct;
   });
-  ok(regional.every(Boolean) && FL.flipCarryForMarket('galveston-tx') === 2150 && FL.flipCarryForMarket('bend-or') === 4100 && FL.flipCarryForMarket('galena-il') === 1600 && LT.ltrVacancyPct('galveston-tx') === 7,
-     'P3 markets with no Flip / LTR row (Galveston South Central, Bend Pacific, Galena Midwest) use the analyzers\' regional fallback: $2,150 / 7%, $4,100 / 5%, $1,600 / 6%');
-  // 4. Parity with the analyzers' own preset writers, every selectable market (real setFlipPreset / setLtrPreset on a stub page).
+  ok(regional.every(Boolean) && LT.ltrVacancyPct('galveston-tx') === 7,
+     'P3 markets with no LTR row (Galveston, Bend, Galena): holding cost = flat-placeholder tax + $425, equal to the analyzer; vacancy 7% / 5% / 6% from the regional fallback');
+  // 4. Parity for every selectable market: Rapid Fire's default = the analyzer's estimate on the same price; LTR vacancy preset as before.
   { const store = new Map();
     const stub = (id) => { if (!store.has(id)) store.set(id, { id, value: '', defaultValue: '', dataset: {}, checked: false, textContent: '', innerHTML: '', style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       addEventListener() {}, dispatchEvent() { return true; }, setAttribute() {}, removeAttribute() {}, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [], closest: () => null, scrollIntoView() {} }); return store.get(id); };
@@ -915,45 +932,45 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
     globalThis.document = { getElementById: stub, querySelector: () => null, querySelectorAll: () => [], createElement: () => stub('x') };
     let bad = [];
     for (const { id } of MK.ALL_MARKETS) {
-      for (const [k, v] of Object.entries({ 'f-hold': '5', 'f-carry': '900', 'f-target': '40,000', 'l-rent': '', 'l-vac': '5', 'l-tax': '', 'l-price': '350,000' })) { const e = stub(k); e.value = v; e.dataset = {}; }
+      for (const [k, v] of Object.entries({ 'f-hold': '5', 'f-carry': '', 'f-ask': '350,000', 'f-city': '', 'f-state': '', 'f-target': '40,000', 'l-rent': '', 'l-vac': '5', 'l-tax': '', 'l-price': '350,000' })) { const e = stub(k); e.value = v; e.dataset = {}; }
       FL.setFlipPreset(id, null); LT.setLtrPreset(id, null);
-      const m = mkt(id, id), [c, v] = d(at(aaron(), m));
-      if (stub('f-carry').value !== m.flipCarry.toLocaleString() || String(stub('l-vac').value) !== String(m.vacPct) || c.value !== m.flipCarry || v.value !== m.vacPct
+      const m = mkt(id, id), [c, v] = d(at(aaron(), m)), est = FL.flipHoldingFor({ slug: id, price: 350000 }).total;
+      if (stub('f-carry').value !== est.toLocaleString('en-US') || c.value !== est || String(stub('l-vac').value) !== String(m.vacPct) || v.value !== m.vacPct
           || String(stub('l-vac').value) !== String(Math.round(LT.getLtrMarket(id).vacancyRate * 100))) bad.push(id);
     }
     if (hadDoc) globalThis.document = oldDoc; else delete globalThis.document;
-    ok(bad.length === 0 && MK.ALL_MARKETS.length > 200, 'P4 for all ' + MK.ALL_MARKETS.length + ' markets Rapid Fire\'s default = what setFlipPreset / setLtrPreset write = the old vacancy rule (' + (bad.join(', ') || 'no mismatch') + ')'); }
-  // 5. One formula, one rounding rule: the helpers wrap the analyzers' own code; Rapid Fire holds no copy.
+    ok(bad.length === 0 && MK.ALL_MARKETS.length > 200, 'P4 for all ' + MK.ALL_MARKETS.length + ' markets Rapid Fire\'s default holding cost = what setFlipPreset writes for the same price (no address), and the vacancy rule is unchanged (' + (bad.join(', ') || 'no mismatch') + ')'); }
+  // 5. One formula: the analyzer's estimate comes from propertyTax.js; Rapid Fire holds no copy of the market-median formula.
   const rfCode = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-  ok(/export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}/.test(flipSrc) && /const m      = getFlipMarket\(slug\);\n  const carry  = flipCarry\(m\);/.test(flipSrc)
-     && (flipSrc.match(/function flipCarry\(/g) || []).length === 1 && (ltrSrc.match(/vacancyRate \* 100/g) || []).length === 1
+  ok(/export function flipHoldingFor\(/.test(flipSrc) && /holdingEstimate\(\{ state, city, value: price, market: flipHoldMarket\(slug\), fallbackPct: RF_TAX_FALLBACK_PCT \}\)/.test(flipSrc)
+     && /  refreshFlipHolding\(\);   \/\/ owner direction 2026-12-10/.test(flipSrc) && !/carryEl\.value = carry\.toLocaleString\(\)/.test(flipSrc)
+     && (ltrSrc.match(/vacancyRate \* 100/g) || []).length === 1
      && /const vacPct = ltrVacancyPct\(slug\);\n  if \(vacEl && vacPct != null && !vacEl\.dataset\.userEdited\) vacEl\.value = vacPct;/.test(ltrSrc)
      && !/holdPct|medianArv|vacancyRate|r50|getFlipMarket|getLtrMarket/.test(rfCode) && !/from '\.\/(flip|ltr|markets)\.js'/.test(src + viewSrc),
-     'P5 no duplicate formula: flipCarryForMarket wraps flip.js\'s own flipCarry / getFlipMarket (setFlipPreset unchanged); setLtrPreset uses ltrVacancyPct (the one rounding rule); Rapid Fire has no copy and imports neither');
-  // 6. Aaron's example, before / after, equal to the full analyzers.
+     'P5 one formula: setFlipPreset writes the property estimate (flip.js flipHoldingFor → propertyTax.js), not the market median; Rapid Fire has no copy and imports neither flip.js nor markets.js');
+  // 6. Aaron's example, equal to the full analyzer's engine with the same holding cost (selling 6%).
   const flipM = (mk) => R.rapidFireModel(at(aaron(), mk)), holdM = (mk) => R.rapidFireModel(hold(at(aaron(), mk)));
-  const engFlip = (carry) => F.computeFlip({ ask: 350000, arv: 485000, rep: 25000, hold: 5, cc1: 0.02, cc2: 0.05, carry, loan: 262500, rate: 0.10, points: 0.03 }).profit;
+  const engFlip = (carry) => F.computeFlip({ ask: 350000, arv: 485000, rep: 25000, hold: 5, cc1: 0.02, cc2: 0.06, carry, loan: 262500, rate: 0.10, points: 0.03 }).profit;
   const engLtr = (vac, tax) => F.computeLtr({ price: 350000, rentMo: 3000, down: 20, rate: 7.25, points: 1, amort: 30, cc: 2, vac, pm: 8, maint: 5, capex: 5, tax, ins: 3500 }).cashFlowMo;
-  ok(show(flipM(MB), 'profit') === '$49,188 – $59,188' && show(flipM(CLT), 'profit') === '$45,438 – $55,438' && show(flipM(null), 'profit') === '$55,438 – $65,438'
-     && near(flipM(MB).results[0].value.low, engFlip(2150)) && near(flipM(CLT).results[0].value.low, engFlip(2900)) && near(flipM(null).results[0].value.low, engFlip(900)),
-     'P6 Flip profit: Myrtle Beach $49,188–$59,188, Charlotte $45,438–$55,438, no market $55,438–$65,438; the low end = the full analyzer at the high repair estimate');
+  ok(near(flipM(MB).results[0].value.low, engFlip(carryOracle(MBr))) && near(flipM(CLT).results[0].value.low, engFlip(carryOracle(CLTr))) && near(flipM(null).results[0].value.low, engFlip(carryOracle(0.0125))),
+     'P6 Flip profit low end = the full analyzer\'s engine at the high repair estimate, with the property-based holding cost (Myrtle Beach, Charlotte, no market)');
   ok(show(holdM(MB), 'cashflow') === '−$53/mo' && show(holdM(CLT), 'cashflow') === '−$122/mo' && show(holdM(null), 'cashflow') === '−$244/mo'
      && near(holdM(MB).results[0].value.low, engLtr(6, 1750)) && near(holdM(CLT).results[0].value.low, engLtr(5, 2905)) && near(holdM(null).results[0].value.low, engLtr(5, 4375))
      && show(holdM(MB), 'dscr') === '1.05',
      'P6b Hold cash flow: Myrtle Beach −$53/mo (DSCR 1.05), Charlotte −$122/mo, no market −$244/mo; equal to the full analyzer with the same tax and insurance');
-  ok(show(R.rapidFireModel(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 900)), 'profit') === '$55,438 – $65,438' && show(R.rapidFireModel(R.rfSetOverride(hold(at(aaron(), MB)), 'hold', 'vac', 5)), 'cashflow') === '−$26/mo',
-     'P6c before RF-P2 (the old fixed $900 / 5%, entered here): Myrtle Beach Flip $55,438–$65,438 and Hold −$26/mo');
-  // 7. Stress-warning outcomes (pinned).
-  const THIN = 'Thin margin under stress (ARV −5%, repairs +10%, one extra month).';
-  ok(JSON.stringify(flipM(MB).warnings) === JSON.stringify([THIN]) && JSON.stringify(flipM(CLT).warnings) === JSON.stringify([THIN]) && flipM(null).warnings.length === 0
-     && R.rapidFireModel(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 900)).warnings.length === 0,
-     'P7 new expected outcome: Myrtle Beach and Charlotte Flip show "Thin margin under stress"; no market (and the old $900) shows none');
+  ok(near(R.rapidFireModel(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 900)).results[0].value.low, engFlip(900)) && show(R.rapidFireModel(R.rfSetOverride(hold(at(aaron(), MB)), 'hold', 'vac', 5)), 'cashflow') === '−$26/mo',
+     'P6c an entered $900 holding cost is used as entered; Hold at an entered 5% vacancy is −$26/mo');
+  // 7. Stress warnings: a default holding cost and the same figure entered give the same warnings (one engine).
+  ok([[MB, MBr], [CLT, CLTr], [null, 0.0125]].every(([mk, r]) => JSON.stringify(flipM(mk).warnings) === JSON.stringify(R.rapidFireModel(R.rfSetOverride(at(aaron(), mk), 'flip', 'carry', carryOracle(r))).warnings)),
+     'P7 Flip warnings with the default holding cost equal the warnings with the same figure entered (Myrtle Beach, Charlotte, no market)');
   ok(JSON.stringify(holdM(MB).warnings) === JSON.stringify(R.rapidFireModel(R.rfSetOverride(hold(at(aaron(), MB)), 'hold', 'vac', 5)).warnings) && holdM(MB).warnings.length > 0,
      'P7b Hold warnings for Myrtle Beach are the same at 6% as at the old 5%');
-  // 8. Labels: approved wording; the preliminary-estimate disclosure stays; nothing else gains a note.
+  // 8. Labels: the holding-cost note says what it is made of; vacancy keeps the approved RF-P2 wording.
   const MBnote = 'Market estimate: Myrtle Beach, SC · same starting figure as the full analyzer', DF = 'DealFit default — select your market for a localized estimate';
-  ok(mbC.note === MBnote && mbV.note === MBnote && nC.note === DF && nV.note === DF && cC.note === 'Market estimate: Charlotte, NC · same starting figure as the full analyzer',
-     'P8 row notes: "Market estimate: <market> · same starting figure as the full analyzer"; no market: "DealFit default — select your market for a localized estimate"');
+  const carryNote = (what) => 'Estimate: property tax ' + what + ' + $425 insurance, utilities & upkeep (placeholders) · same starting figure as the full analyzer';
+  ok(mbC.note === carryNote('0.5% of purchase price a year (Myrtle Beach, SC market rate)') && cC.note === carryNote('0.83% of purchase price a year (Charlotte, NC market rate)')
+     && nC.note === carryNote('1.25% of purchase price a year (flat placeholder)') && mbV.note === MBnote && nV.note === DF,
+     'P8 row notes: the holding cost names its tax rate and source and the $425 placeholders; vacancy keeps "Market estimate: <market> · same starting figure as the full analyzer" / "DealFit default"');
   const tx = A(hold(at(aaron(), MB)), 'hold', 'tax'), ins = A(hold(at(aaron(), MB)), 'hold', 'ins');
   ok(/· Preliminary estimate — enter actual to firm up$/.test(tx.note) && ins.note === 'Preliminary estimate — enter actual to firm up' && tx.value === 1750 && ins.value === 3500
      && !/confirmed|actual cost|your cost/i.test(MBnote + DF),
@@ -963,25 +980,23 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   ok(sig(at(aaron(), MB)) === sig(at(aaron(), null)) && sig(at(aaron(), CLT)) === sig(at(aaron(), null))
      && A(at(aaron(), MB), 'brrrr', 'carry').value === 600 && A(at(aaron(), MB), 'brrrr', 'vac').value === 5 && A(at(aaron(), CLT), 'brrrr', 'carry').value === 600 && !A(at(aaron(), MB), 'brrrr', 'carry').note && !A(at(aaron(), MB), 'brrrr', 'vac').note,
      'P8c every other assumption (all BRRRR rows: $600 / 5%) keeps its value and note with a market; only the two named rows follow it');
-  // 9. The market source: main.js getMarket adds the two resolved values; identity, label and tax unchanged.
-  // Re-pinned 2026-12-02 (RF-P1): main.js's flip.js import may also name isExplicitZero (the carry total's $0 rule) — or, after the
-  // RF-P1 legacy-zero correction, FLIP_ZERO_OK, flipZeroEntered and markFlipLegacyZeros in its place.
-  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, flipCarry: flipCarryForMarket\(id\), vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc)
-     && /refreshFlipSummaries, openFlipDetails, flipCarryForMarket(?:, isExplicitZero|, FLIP_ZERO_OK, flipZeroEntered, markFlipLegacyZeros)? \} from '\.\/flip\.js';/.test(mainSrc) && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
-     'P9 main.js getMarket supplies flipCarry and vacPct from the analyzers\' helpers; id, label and taxRate as before');
+  // 9. The market source: main.js getMarket no longer supplies a market-median holding cost; id, label, tax and vacancy as before.
+  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc)
+     && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
+     'P9 main.js getMarket supplies id, label, taxRate and vacPct; no flipCarry');
   // 10. Overrides: an entered figure wins, survives market changes; untouched defaults follow the market; decimals kept.
   let s = R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200);
   s = hold(R.rfSetOverride(hold(s), 'hold', 'vac', 5.5));
   const seq = [MB, CLT, null, MB].map((mk) => { const t = at(s, mk); return [A(t, 'flip', 'carry'), A(t, 'hold', 'vac')]; });
   ok(seq.every(([c, v]) => c.value === 1200 && c.tag === 'entered' && v.value === 5.5 && v.tag === 'entered'), 'P10 an entered holding cost ($1,200) and vacancy (5.5%) win over the market and survive Myrtle Beach → Charlotte → no market → Myrtle Beach');
   const u = [MB, CLT, null, mkt('galveston-tx', 'Galveston, TX')].map((mk) => [A(at(aaron(), mk), 'flip', 'carry').value, A(hold(at(aaron(), mk)), 'hold', 'vac').value]);
-  ok(JSON.stringify(u) === JSON.stringify([[2150, 6], [2900, 5], [900, 5], [2150, 7]]), 'P10b untouched defaults follow each market change (2,150/6 → 2,900/5 → 900/5 → 2,150/7)');
+  ok(JSON.stringify(u) === JSON.stringify([[carryOracle(MBr), 6], [carryOracle(CLTr), 5], [carryOracle(0.0125), 5], [carryOracle(0.0125), 7]]), 'P10b untouched defaults follow each market change');
   ok(R.rfReadNumber('5.5', '%').value === 5.5 && !R.rfReadNumber('5.5', '%').invalid && A(R.rfSetOverride(hold(aaron()), 'hold', 'vac', 5.5), 'hold', 'vac').value === 5.5,
      'P10c a decimal vacancy (5.5) reads and stays 5.5, never rounded');
-  // 11. Unusable market values fall back to the DealFit default, labeled as one.
+  // 11. Unusable market values: vacancy falls back to the DealFit default, labeled as one; the holding cost ignores any market field but the tax rate.
   const junk = [NaN, -1, '2150', 1e9, undefined, null, Infinity];
-  ok(junk.every((x) => { const t = at(aaron(), { ...MB, flipCarry: x, vacPct: typeof x === 'number' && x === 1e9 ? 101 : x }); return A(t, 'flip', 'carry').value === 900 && A(hold(t), 'hold', 'vac').value === 5 && A(t, 'flip', 'carry').note === DF; }),
-     'P11 an unusable market figure (NaN, negative, text, out of range, missing) falls back to $900 / 5%, labeled "DealFit default"');
+  ok(junk.every((x) => { const t = at(aaron(), { ...MB, flipCarry: x, vacPct: typeof x === 'number' && x === 1e9 ? 101 : x }); return A(t, 'flip', 'carry').value === carryOracle(MBr) && A(hold(t), 'hold', 'vac').value === 5 && A(hold(t), 'hold', 'vac').note === DF; }),
+     'P11 an unusable market vacancy (NaN, negative, text, out of range, missing) falls back to 5%, labeled "DealFit default"; a stray market holding figure is ignored');
   // 12. The carry-over data: only an entered holding cost (Flip) or vacancy (Hold); never a default; BRRRR unchanged.
   ok(JSON.stringify(R.rfAssumptionCarry(at(aaron(), MB))) === '{}' && JSON.stringify(R.rfAssumptionCarry(hold(at(aaron(), MB)))) === '{}' && JSON.stringify(R.rfAssumptionCarry(R.rfSetBrrrr(hold(at(aaron(), MB)), true))) === '{}',
      'P12 no override: nothing extra is carried (defaults are never written)');
@@ -1030,8 +1045,9 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   V.rfUiSetStrategy('flip'); V.rfUiSetBrrrr(false);
   type('rf-price', '350,000'); type('rf-rep-low', '15,000'); type('rf-rep-high', '25,000'); type('rf-arv', '485,000'); type('rf-rent', '3,000');
   let r = V.rfOpenFullAnalyzer();
-  ok(r.status === 'opened' && els['f-carry'].value === '2,150' && !els['f-carry'].dataset.userEdited && !r.fields.includes('f-carry'),
-     'P13 Flip, no override, Myrtle Beach: f-carry is the analyzer\'s own preset ($2,150), not written by Rapid Fire and not marked');
+  // RE-PINNED 2026-12-10 (owner decision 1): the analyzer's own figure is no longer the market median's $2,150; Rapid Fire still never writes it.
+  ok(r.status === 'opened' && els['f-carry'].value !== '2,150' && !els['f-carry'].dataset.userEdited && !r.fields.includes('f-carry'),
+     'P13 Flip, no override, Myrtle Beach: f-carry is the analyzer\'s own figure (not the old $2,150 market median), not written by Rapid Fire and not marked (' + els['f-carry'].value + ')');
   assume('carry', '$', '1200'); r = V.rfOpenFullAnalyzer(); if (r.status === 'confirm') r = V.rfConfirmReplace();
   ok(r.status === 'opened' && els['f-carry'].value === '1,200' && els['f-carry'].dataset.userEdited === '1' && els['f-carry'].dataset.rfCarried === '1' && r.fields.includes('f-carry'),
      'P13b an entered holding cost ($1,200) reaches f-carry as the investor\'s own (userEdited + rfCarried) and survives the preset that runs after it');
@@ -1098,18 +1114,21 @@ console.log('— §Q RF-P1: explicit zero, the transfer note and row notes, stal
      'Q1 a valid explicit zero is a numeric-literal 0 ($, commas and spaces allowed); blank, malformed and non-zero text are not; exactly the five zero-valid Flip fields (not hold, not the target)');
   // Q2 Aaron's example: an entered $0 holding cost in Rapid Fire.
   const s0 = R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 0);
-  ok(VF.rfFormatValue('profit', R.rapidFireModel(s0).results.find((x) => x.key === 'profit').value) === '$59,938 – $69,938'
+  const s05 = R.rfSetOverride(s0, 'flip', 'sellCost', 5);   // 2026-12-10: Aaron's figures were at 5% selling costs; the default is now 6%
+  ok(VF.rfFormatValue('profit', R.rapidFireModel(s05).results.find((x) => x.key === 'profit').value) === '$59,938 – $69,938'
      && JSON.stringify(R.rfAssumptionCarry(s0)) === '{"f-carry":{"value":0,"exact":false}}',
      'Q2 Rapid Fire, $0 entered (Myrtle Beach): profit $59,938 – $69,938, and the $0 is carried to f-carry (the analyzer then computes $59,938 at $25,000 repairs — dfp1 Z7)');
   // Q3 H8 — an entered value says it is the investor's and names the estimate it replaced; defaults read as before.
-  ok(A(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200), 'flip', 'carry').note === 'Your entry · Market estimate: Myrtle Beach, SC was $2,150'
+  // RE-PINNED 2026-12-10 (owner decision 1): the figure an entry replaced is now the property-based estimate (Myrtle Beach: tax 0.5% of
+  // $350,000 a year + $425 = $571; no market: the 1.25% placeholder + $425 = $790), no longer $2,150 / $900.
+  ok(A(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200), 'flip', 'carry').note === 'Your entry · Market estimate: Myrtle Beach, SC was $571'
      && A(R.rfSetOverride(hold(at(aaron(), MB)), 'hold', 'vac', 5.5), 'hold', 'vac').note === 'Your entry · Market estimate: Myrtle Beach, SC was 6%'
-     && A(s0, 'flip', 'carry').note === 'Your entry · Market estimate: Myrtle Beach, SC was $2,150'
-     && A(R.rfSetOverride(aaron(), 'flip', 'carry', 0), 'flip', 'carry').note === 'Your entry · DealFit default was $900'
+     && A(s0, 'flip', 'carry').note === 'Your entry · Market estimate: Myrtle Beach, SC was $571'
+     && A(R.rfSetOverride(aaron(), 'flip', 'carry', 0), 'flip', 'carry').note === 'Your entry · DealFit default was $790'
      && A(R.rfSetOverride(hold(aaron()), 'hold', 'vac', 5), 'hold', 'vac').note === 'Your entry · DealFit default was 5%',
      'Q3 (H8) an entered holding cost / vacancy reads "Your entry · Market estimate: <market> was <figure>" or "Your entry · DealFit default was <figure>" (also when it equals the default)');
-  ok(A(at(aaron(), MB), 'flip', 'carry').note === 'Market estimate: Myrtle Beach, SC · same starting figure as the full analyzer'
-     && A(aaron(), 'flip', 'carry').note === 'DealFit default — select your market for a localized estimate'
+  ok(A(at(aaron(), MB), 'flip', 'carry').note === 'Estimate: property tax 0.5% of purchase price a year (Myrtle Beach, SC market rate) + $425 insurance, utilities & upkeep (placeholders) · same starting figure as the full analyzer'
+     && A(aaron(), 'flip', 'carry').note === 'Estimate: property tax 1.25% of purchase price a year (flat placeholder) + $425 insurance, utilities & upkeep (placeholders) · same starting figure as the full analyzer'   /* RE-PINNED 2026-12-10 */
      && A(R.rfSetOverride(at(aaron(), MB), 'flip', 'holdMonths', 6), 'flip', 'holdMonths').note === A(at(aaron(), MB), 'flip', 'holdMonths').note,
      'Q3b (H8) untouched rows keep the RF-P2 labels; other rows are unchanged');
   ok(R.RF_FULL_NOTE_END.flip === 'A holding cost you enter here carries over; otherwise the full analyzer starts from the same holding cost shown here. Its other assumptions are its own.'

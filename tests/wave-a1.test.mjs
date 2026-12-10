@@ -39,7 +39,7 @@ const STUBS = {
     export const redeemServerCode = async () => ({ ok: false, msg: '' });
     export const syncEntitlement = async () => 'starter';`,
   'flip.js': `export const getLastFlipResult = () => globalThis.__lastResults.flip;
-    export const analyzeFlip=()=>{},setFlipPreset=()=>{},resetFlip=()=>{},getFlipMarket=()=>({}),clearLastFlipResult=()=>{},refreshFlipSummaries=()=>{},openFlipDetails=()=>{},flipCarryForMarket=()=>900,isExplicitZero=()=>false,FLIP_ZERO_OK=[],flipZeroEntered=()=>false,markFlipLegacyZeros=()=>{};`,   // RF-P1 legacy-zero correction: main.js imports these
+    export const analyzeFlip=()=>{},setFlipPreset=()=>{},resetFlip=()=>{},getFlipMarket=()=>({}),clearLastFlipResult=()=>{},refreshFlipSummaries=()=>{},openFlipDetails=()=>{},flipCarryForMarket=()=>900,isExplicitZero=()=>false,FLIP_ZERO_OK=[],flipZeroEntered=()=>false,markFlipLegacyZeros=()=>{},refreshFlipHolding=()=>null,HOLD_ITEM_IDS={},setFlipHoldingFrozen=()=>{},setFlipDealMarket=()=>{},getFlipDealMarket=()=>null,flipCarryIsEstimate=()=>false;`,   // RF-P1 legacy-zero correction: main.js imports these
   'rental.js': `export const getLastRentalResult = () => globalThis.__lastResults.rental;
     export const analyzeRental=()=>{},setRentalPreset=()=>{},resetRental=()=>{},clearLastRentalResult=()=>{};`,
   'ltr.js': `export const getLastLtrResult = () => globalThis.__lastResults.ltr;

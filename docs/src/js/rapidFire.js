@@ -15,6 +15,7 @@
 // gates (90% LTC / 70% ARV) used as loan amounts, no "you qualify" language.
 import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings } from './finance.js';
 import { currencyMaskValue } from './format.js';
+import { HOLD_PLANNING, monthlyTaxAt } from './propertyTax.js';
 
 // Money fields read through the app's own F-3 currency rule: "250k", "-5000", "1e5" or a second
 // decimal point are INVALID (a prompt), never silently normalized into a plausible number.
@@ -72,8 +73,8 @@ export const RF_ASSUMPTIONS = {
     { key: 'points',     label: 'Loan points',                           unit: '%',  def: 3,    financed: true },
     { key: 'buyCost',    label: 'Purchase costs (% of purchase)',        unit: '%',  def: 2 },
     { key: 'holdMonths', label: 'Hold time',                             unit: 'mo', def: 5 },
-    { key: 'carry',      label: 'Holding cost per month',                unit: '$',  def: 900 },
-    { key: 'sellCost',   label: 'Selling costs (% of ARV)',              unit: '%',  def: 5 },
+    { key: 'carry',      label: 'Holding cost per month',                unit: '$',  def: 425 },   // 2026-12-10: placeholders only; rfMarketDefault adds tax on the price
+    { key: 'sellCost',   label: 'Selling costs (% of ARV)',              unit: '%',  def: 6 },   // owner decision 2026-12-10: 6% planning default
   ],
   hold: [
     { key: 'loanPct',  label: 'Loan amount (% of purchase)',  unit: '%',  def: 80,   note: RF_LABELS.ltv, financed: true },
@@ -164,14 +165,25 @@ export function rfSetMarket(state, market) {
   const taxPct = market.taxRate != null && Number.isFinite(r) && r > 0 && r < 0.1 ? Math.round(r * 10000) / 100 : null;
   const usable = (v, key, unit) => { const [lo, hi] = rfBounds(key, unit); return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null; };
   return { ...state, market: { id: String(market.id), label: String(market.label || market.id), taxPct,
-                               flipCarry: usable(market.flipCarry, 'carry', '$'), vacPct: usable(market.vacPct, 'vac', '%') } };
+                               vacPct: usable(market.vacPct, 'vac', '%') } };
 }
 // RF-P2: the market default for the Flip holding cost or the Hold vacancy, with the row note saying where it
 // came from. null = an assumption this does not apply to (its fixed default and note stand).
+// Owner direction 2026-12-10: the Flip holding cost is the property's own non-loan costs, not a share of the market's
+// median value: property tax on the purchase price (the market's rate, else the flat placeholder) + DealFit's planning
+// placeholders for insurance, utilities and upkeep — the full analyzer's own formula before an address is entered.
+export const RF_HOLD_FIXED = HOLD_PLANNING.ins + HOLD_PLANNING.util + HOLD_PLANNING.misc;
 export function rfMarketDefault(state, path, key) {
   const field = (RF_MARKET_DEFAULTS[path] || {})[key];
   if (!field) return null;
   const mk = state.market;
+  if (field === 'flipCarry') {
+    const tr = rfTaxRate(state);
+    const value = monthlyTaxAt(state.price || 0, tr.pct) + RF_HOLD_FIXED;
+    return { value, source: tr.source === 'market' ? 'market' : 'default',
+      note: 'Estimate: property tax ' + tr.pct + '% of purchase price a year (' + (tr.source === 'market' ? mk.label + ' market rate' : 'flat placeholder')
+        + ') + $' + RF_HOLD_FIXED + ' insurance, utilities & upkeep (placeholders) \u00b7 ' + RF_LABELS.marketEstimate };
+  }
   if (mk && mk[field] != null) return { value: mk[field], source: 'market', note: 'Market estimate: ' + mk.label + ' · ' + RF_LABELS.marketEstimate };
   return { value: null, source: 'default', note: RF_LABELS.dealfitDefault };
 }

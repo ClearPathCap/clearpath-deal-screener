@@ -98,7 +98,14 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(c1.length === 1 && /Greenville SC, but this property is in Rock Hill, SC/.test(c1[0].text), 'G1 Rock Hill under Greenville assumptions is named');
   ok(flipResultChecks({ market: gv, city: 'Greenville', state: 'SC' }).length === 0, 'G2 same city: no note');
   ok(/in NC/.test(flipResultChecks({ market: gv, city: '', state: 'NC' })[0].text), 'G3 another state is named');
-  ok(flipResultChecks({ financed: true, carrySource: 'market', carry: 3250 }).some(c => /market estimate/.test(c.text)) && flipResultChecks({ financed: false, carrySource: 'market', carry: 3250 }).length === 0, 'G4 a market holding cost with a loan is flagged; all cash is not');
+  // RE-PINNED 2026-12-10 (owner decision 1): the holding estimate excludes loan costs by construction, so the C1 "market
+  // estimate with a loan" note is gone; a holding estimate whose TAX part is flagged (likely low / placeholder) says so.
+  { const flagged = { method: 'market', flag: 'likely-understated', text: 'Estimated from X.' }, clean = { method: 'jurisdiction', flag: null, text: 'Rock Hill.' };
+    ok(flipResultChecks({ carrySource: 'estimate', taxEstimate: flagged, carry: 715 }).some(c => /likely LOW/.test(c.text))
+       && flipResultChecks({ carrySource: 'estimate', taxEstimate: clean, carry: 715 }).length === 0
+       && flipResultChecks({ carrySource: 'other', taxEstimate: flagged, carry: 715 }).length === 0
+       && flipResultChecks({ financed: true, carrySource: 'market', carry: 3250 }).length === 0,
+       'G4 a flagged tax estimate in the holding cost is called out; a jurisdiction estimate or the investor\'s own total is not'); }
   ok(flipResultChecks({ warnings: [{ field: 'f-hold', label: 'Hold period', message: 'x' }] })[0].text === 'Hold period: x', 'G5 input warnings ride along with the result');
 }
 
@@ -143,6 +150,95 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
     }
     ok(bad === 0, `H1 ${n} random deals: computeFlip, negotiation guidance, negotiation scenario and stress test equal production (${bad} differ)`);
   }
+}
+
+// ── T. Candidate C2 (owner direction 2026-12-10): investment-property tax, market ≠ jurisdiction, itemized holding ─────
+// Expected figures come from the SC Association of Counties 2025 rate book and NC DOR tables, re-added here by hand.
+{
+  const PT = await import('../docs/src/js/propertyTax.js');
+  const CLT = { name: 'Charlotte NC', taxRate: 0.0083 }, GVL = { name: 'Greenville SC', taxRate: 0.0057 };
+  // T1 Rock Hill, SC (York County, Rock Hill School District 3): 6% of value × (68.2 + 94.7 + 30.0 + 52.0 + 185.1 = 430.0 mills).
+  const rh = PT.estimateInvestmentTax({ state: 'SC', city: 'Rock Hill', value: 135000, market: CLT, fallbackPct: 1.25 });
+  ok(rh.method === 'jurisdiction' && near(rh.rate, 0.06 * 0.4300, 1e-9) && rh.annual === Math.round(135000 * 0.06 * 0.430) && rh.annual === 3483 && rh.flag === null
+     && /Rock Hill, SC/.test(rh.text) && /York County/.test(rh.text) && /about 0\.86%/.test(rh.text) && /verify with the county/.test(rh.text),
+     'T1 Rock Hill, SC investment property: 2.58% of value ($3,483 a year on $135,000); an owner-occupied home would pay about 0.86%');
+  // T2 the market never supplies the jurisdiction: Rock Hill with the Charlotte market is still taxed as SC, not at NC's rate.
+  const rhG = PT.estimateInvestmentTax({ state: 'SC', city: 'Rock Hill', value: 135000, market: GVL, fallbackPct: 1.25 });
+  ok(rh.annual === rhG.annual && rh.annual !== Math.round(135000 * CLT.taxRate) && !/Charlotte/.test(rh.text),
+     'T2 Rock Hill is taxed by its own jurisdiction whichever market (Charlotte, Greenville) supplies the benchmarks');
+  // T3 Charlotte, NC: county 49.27¢ + city 29.30¢ per $100 = 0.7857%; NC taxes investment and owner homes alike (no owner comparison line).
+  const ch = PT.estimateInvestmentTax({ state: 'NC', city: 'Charlotte', value: 135000, market: CLT, fallbackPct: 1.25 });
+  ok(ch.method === 'jurisdiction' && near(ch.rate, 0.007857, 1e-9) && ch.annual === Math.round(135000 * 0.007857) && !/owner-occupied home here/.test(ch.text),
+     'T3 Charlotte, NC: 0.79% of value, the same for investment and owner-occupied homes');
+  // T4 cross-border with no data: an SC place DealFit has no rate for, under the Charlotte (NC) market → flat placeholder, flagged, NC rate refused.
+  const ak = PT.estimateInvestmentTax({ state: 'SC', city: 'Aiken', value: 100000, market: CLT, fallbackPct: 1.25 });
+  ok(ak.method === 'fallback' && ak.annual === 1250 && ak.flag === 'unreviewed' && /rate is not used/.test(ak.text) && /6%/.test(ak.text),
+     'T4 an SC property under the Charlotte market without SC data: flat 1.25% placeholder, flagged, Charlotte\'s rate refused, SC rule explained');
+  // T5 same-state market fallback is labelled by the state's rule: SC (higher) is flagged likely LOW; TN (same) is not flagged.
+  const sc = PT.estimateInvestmentTax({ state: 'SC', city: 'Aiken', value: 100000, market: GVL, fallbackPct: 1.25 });
+  const tn = PT.estimateInvestmentTax({ state: 'TN', city: 'Franklin', value: 100000, market: { name: 'Nashville TN', taxRate: 0.0056 }, fallbackPct: 1.25 });
+  ok(sc.method === 'market' && sc.flag === 'likely-understated' && /Likely LOW/.test(sc.text) && tn.method === 'market' && tn.flag === null && /25%/.test(tn.text),
+     'T5 a same-state market rate: South Carolina flagged likely LOW for investment property; Tennessee (same treatment) not flagged');
+  // T6 every SC jurisdiction's mills equal the sum of its listed components (the rate book, re-added); ratio 6% / owner 4%.
+  const bad = PT.TAX_JURISDICTIONS.filter(j => j.state === 'SC').filter(j => {
+    const nums = (j.parts.match(/\d+\.\d/g) || []).map(Number);
+    const listed = /school 302\.7 \(/.test(j.parts) ? nums.filter((x, i) => i < 3).reduce((a, b) => a + b, 0) : nums.reduce((a, b) => a + b, 0);
+    return Math.abs(listed / 1000 - j.mills) > 1e-6 || j.ratio !== 0.06 || j.ownerRatio !== 0.04 || !(j.ownerMills < j.mills);
+  });
+  ok(bad.length === 0 && PT.TAX_JURISDICTIONS.filter(j => j.state === 'SC').length >= 20, 'T6 every SC jurisdiction\'s millage equals its listed components; 6% investment ratio (' + (bad.map(j => j.key).join(', ') || 'none differ') + ')');
+  // T7 the itemized holding estimate: tax on the price + $125 insurance + $200 utilities + $100 upkeep (DealFit placeholders), no loan costs.
+  const h = PT.holdingEstimate({ state: 'SC', city: 'Rock Hill', value: 135000, market: CLT, fallbackPct: 1.25 });
+  ok(h.items.tax === Math.round(3483 / 12) && h.items.ins === 125 && h.items.util === 200 && h.items.misc === 100 && h.total === 290 + 425 && !h.taxMissing,
+     'T7 Rock Hill holding cost on $135,000: tax $290 + insurance $125 + utilities $200 + upkeep $100 = $715 a month (was the Greenville market\'s $3,250)');
+  // T8 no market and no address: the flat placeholder, flagged — never a silent number.
+  const nn = PT.estimateInvestmentTax({ state: '', city: '', value: 200000, market: null, fallbackPct: 1.25 });
+  ok(nn.method === 'fallback' && nn.annual === 2500 && nn.flag === 'unreviewed', 'T8 no market or address: 1.25% placeholder, flagged');
+  // T9 the market state is read from the market name; "Asheville NC ⚠️" → NC.
+  ok(PT.marketState('Asheville NC ⚠️') === 'NC' && PT.marketState('Charlotte NC') === 'NC' && PT.normState(' sc ') === 'SC' && PT.findJurisdiction('sc', 'city of rock hill').key === 'sc-rock-hill',
+     'T9 market state and jurisdiction lookup normalise names');
+  // T10 the analyzer's estimate helper uses the property's jurisdiction and the market's LTR rate only as a same-state fallback.
+  const FLP = await import('../docs/src/js/flip.js');
+  ok(FLP.flipHoldingFor({ slug: 'charlotte-nc', price: 135000, city: 'Rock Hill', state: 'SC' }).total === 715
+     && FLP.flipHoldingFor({ slug: 'charlotte-nc', price: 135000 }).items.tax === Math.round(135000 * 0.0083 / 12),
+     'T10 flipHoldingFor: Rock Hill under Charlotte = $715; no address = Charlotte\'s market rate');
+}
+
+// ── U. Per-deal market (owner direction 2026-12-10): suggested from the property, chosen per deal, never a locked slot's ──
+{
+  const DM = await import('../docs/src/js/dealMarket.js');
+  const FLP = await import('../docs/src/js/flip.js');
+  ok(JSON.stringify(DM.suggestMarket({ city: 'Rock Hill', state: 'SC' })) === JSON.stringify({ id: 'charlotte-nc', name: 'Charlotte NC', how: 'metro' })
+     && DM.suggestMarket({ city: 'Charlotte', state: 'NC' }).how === 'city' && DM.suggestMarket({ city: 'Greenville', state: 'SC' }).id === 'greenville-sc'
+     && DM.suggestMarket({ city: 'Rock Hill', state: 'NC' }) === null && DM.suggestMarket({ city: 'Nowhere', state: 'SC' }) === null && DM.suggestMarket({ city: '', state: 'SC' }) === null,
+     'U1 Rock Hill, SC suggests Charlotte NC (same metro); a city market matches itself; an unknown place or the wrong state suggests nothing (never a guess)');
+  const locked = DM.dealMarketPlan({ id: 'charlotte-nc', unlocked: false }), open = DM.dealMarketPlan({ id: 'charlotte-nc', unlocked: true });
+  ok(locked.regionalOnly === true && locked.region === 'Southeast' && open.regionalOnly === false && DM.dealMarketPlan({ id: 'nope', unlocked: true }) === null,
+     'U2 a market without plan data is used through its region\'s figures; with plan data, its own');
+  // U3 the preset with regional figures writes the Southeast target (9% of $310,000 = $28,000), not Charlotte's ($38,000 from $427,000).
+  const store = new Map(); const stub = (id) => { if (!store.has(id)) store.set(id, { id, value: '', dataset: {}, classList: { add() {}, remove() {} }, style: {}, innerHTML: '', textContent: '', dispatchEvent() { return true; }, addEventListener() {}, querySelectorAll: () => [], querySelector: () => null }); return store.get(id); };
+  const hadDoc = 'document' in globalThis, oldDoc = globalThis.document;
+  globalThis.document = { getElementById: stub, querySelector: () => null, querySelectorAll: () => [], createElement: () => stub('x') };
+  FLP.setFlipPreset('charlotte-nc', null, { regionalOnly: true }); const regT = stub('f-target').value;
+  stub('f-target').value = ''; FLP.setFlipPreset('charlotte-nc', null); const ownT = stub('f-target').value;
+  if (hadDoc) globalThis.document = oldDoc; else delete globalThis.document;
+  ok(regT === (Math.round(310000 * 0.09 / 1000) * 1000).toLocaleString() && ownT === (Math.round(427000 * 0.09 / 1000) * 1000).toLocaleString(),
+     'U3 regional figures for a locked market: target ' + regT + ' (Southeast), not ' + ownT + ' (Charlotte\'s own data)');
+}
+
+// ── V. Corrections from the independent §4A review of C1 (f96e18a) ─────────────────────────────────────────────
+{
+  const PL = await import('../docs/src/js/pipeline.js');
+  const base = { ask: 135000, rep: 50000, loanMode: 'pct', levPurchase: 85, levRehab: 100 };
+  ok(PL.pctConsistent({ ...base, loan: 164750 }) && !PL.pctConsistent({ ...base, ask: 130000, loan: 164750 }) && !PL.pctConsistent({ ask: 1, rep: 1, loan: 1 }),
+     'V1 (L5) percentages count only while the stored loan is what they give; a record an older release re-saved with a fixed loan reads as that loan');
+  const mixed = { type: 'flip', ask: 130000, arv: 230000, rep: 50000, hold: 8, cc1: 2, cc2: 8, carry: 500, target: 30000, self: false, loan: 164750, rate: 0.11, points: 0.03, loanMode: 'pct', levPurchase: 85, levRehab: 100 };
+  const fixed = { ...mixed }; delete fixed.loanMode; delete fixed.levPurchase; delete fixed.levRehab;
+  ok(JSON.stringify(PL.liveFlipVerdict(mixed)) === JSON.stringify(PL.liveFlipVerdict(fixed)), 'V2 (L5) the live badge reads a mixed record exactly as its fixed loan');
+  const fl = flipResultChecks({ fixedLoanAt: [{ w: 'opening offer', P: 100000, loan: 164750, ltc: 109.8 }] });
+  ok(fl.length === 1 && /fixed \$164,750 loan/.test(fl[0].text) && /109% of cost|110% of cost/.test(fl[0].text) && /not a realistic loan/.test(fl[0].text),
+     'V3 (M2) a fixed loan above cost at the suggested price is flagged on the result itself');
+  const w = F.validateInputs('flip', { ask: 100000, rep: 0, loan: 0, price: 100000, cc1: 25, cc2: 0, rate: 10, points: 3, hold: 5, holdTyped: '0', carry: 500, arv: 200000 }).warnings.map(x => x.field).sort().join();
+  ok(w === 'f-cc1,f-cc2,f-hold', 'V4 (L7) a 0-month hold, 0% selling costs and 25% buying costs each get a soft check (' + w + ')');
 }
 
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);

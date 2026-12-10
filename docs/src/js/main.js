@@ -62,7 +62,12 @@ import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
 import { pendingSave, createPlanIntent, saveResumeDecision,
          RESUME_DROP_MSG, RESUME_WAIT_MSG } from './resumeIntent.js';   // Commercial C2: finish the task that needed sign-in
-import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
+import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
+import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate } from './flip.js';
+import { suggestMarket, dealMarketPlan } from './dealMarket.js';
+import { peSwitchFinMode, pctConsistent } from './pipeline.js';
+import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
+import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 
@@ -456,6 +461,26 @@ function reviewDeal(id) {
   if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }   // repair UI + carry total (f-rep protected); DF-P1 section summaries show the saved values
   if (type === 'flip' && typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: a reviewed deal's financing form (dollar or percentages)
   if (type === 'flip' && typeof clearRepairNote === 'function') clearRepairNote();   // review r1 M1: another deal's estimate Undo never carries over
+  if (type === 'flip' && typeof refreshFlipHolding === 'function') {   // 2026-12-10: the saved holding cost stands (no silent re-underwriting)
+    const ci = data && data.carryItems;
+    for (const [k, id] of Object.entries({ tax: 'f-h-tax', ins: 'f-h-ins', util: 'f-h-util', misc: 'f-h-misc' })) {
+      const el = document.getElementById(id); if (!el) continue;
+      delete el.dataset.userEdited; delete el.dataset.reviewPrefill;
+      if (ci && Number.isFinite(+ci[k])) { el.value = (+ci[k]).toLocaleString('en-US'); el.dataset.userEdited = '1'; el.dataset.reviewPrefill = '1'; } else el.value = '';
+    }
+    { const dmk = data && data.dealMarket, s = document.getElementById('f-deal-market');   // 2026-12-10: the deal's own market choice comes back with it
+      if (typeof setFlipDealMarket === 'function') setFlipDealMarket(dmk && dmk.id && typeof dealMarketPlan === 'function' ? dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && isMarketUnlocked(dmk.id) }) : null);
+      if (s) s.value = dmk && dmk.id ? dmk.id : ''; }
+    if (data && data.loanMode === 'pct' && typeof pctConsistent === 'function' && !pctConsistent(data)) {   // C1 §4A L5: a mixed record is its fixed loan
+      for (const id of ['f-lev-p', 'f-lev-r']) { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.reviewPrefill; } }
+      { const l = document.getElementById('f-loan'); if (l && +data.loan > 0) l.value = Math.round(+data.loan).toLocaleString('en-US'); }
+      if (typeof refreshFinNote === 'function') refreshFinNote();
+    }
+    if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(true);   // the saved deal's figures stand
+    { const c = document.getElementById('f-carry'); if (c && String(c.value).trim() === '') c.value = '900'; }   // a record with no holding cost keeps the $900 it always had (the old form default), never an estimate
+    refreshFlipHolding();
+  }
+  if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof refreshRentalTax === 'function') { try { refreshRentalTax(type); } catch { /* sliced test pages */ } }   // notes say the saved figures are the deal's own
   if (type === 'ltr' || type === 'brrr') {
     // One band sync from the SAVED unit count: property-type select (stored
     // 'Multifamily' → the 5–8 / 9+ option), rent label, live 9+ hint, band
@@ -687,9 +712,9 @@ function clearNewDeal(type) {
     });
     document.getElementById('f-hold').value   = 5;
     document.getElementById('f-cc1').value    = 2;
-    document.getElementById('f-cc2').value    = 5;
-    document.getElementById('f-carry').value  = '900';
-    ['f-hold','f-carry'].forEach(id => { const el = document.getElementById(id); if (el) delete el.dataset.userEdited; });
+    document.getElementById('f-cc2').value    = 6;   // owner decision 2026-12-10: 6% planning default
+    document.getElementById('f-carry').value  = '';   // 2026-12-10: refreshed below to this property's estimate
+    ['f-hold','f-carry'].forEach(id => { const el = document.getElementById(id); if (el) { delete el.dataset.userEdited; delete el.dataset.holdTyped; } });
     // Task 3: clear user-edited flag so renderMarketSlots resets target to market default
     const targetEl = document.getElementById('f-target');
     if (targetEl) { delete targetEl.dataset.userEdited; targetEl.value = '40,000'; }
@@ -697,12 +722,17 @@ function clearNewDeal(type) {
     { const s = document.getElementById('self-reno'); if (s.dataset) delete s.dataset.reviewPrefill; }   // DF-P1
     { const s = document.getElementById('f-ptype'); if (s) s.value = ''; const u = document.getElementById('f-units'); if (u) u.value = ''; }   // A4: unknown again
     resetFlip();
+    { const s = document.getElementById('f-deal-market'); if (s) s.value = ''; if (typeof setFlipDealMarket === 'function') setFlipDealMarket(null); }   // 2026-12-10: a new deal starts on the selected region
     renderMarketSlots('flip-slots', 'flip');
+    if (typeof refreshDealMarketNote === 'function') { try { refreshDealMarketNote(); } catch { /* sliced test pages */ } }
     const btn = document.getElementById('flip-save-btn');
     if (btn) { btn.textContent = 'Save'; btn.classList.remove('saved'); }
     document.getElementById('flip-deal-name').value = '';
     document.getElementById('flip-notes').value     = '';
     calcRepair();
+    for (const id of ['f-h-tax', 'f-h-ins', 'f-h-util', 'f-h-misc']) { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.reviewPrefill; } }   // 2026-12-10: the itemized holding inputs go with the deal
+    if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(false);   // a fresh form is no saved deal
+    if (typeof refreshFlipHolding === 'function') refreshFlipHolding();   // 2026-12-10: the fresh form's holding cost is this property's estimate
     updateCarryTotal();
     if (typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: percentage financing cleared → the loan box is editable again
     refreshFlipSummaries();   // DF-P1: collapsed section summaries follow the cleared form
@@ -860,11 +890,14 @@ function renderMarketSlots(containerId, tabType) {
     _presetMarket[tabType] = activeId;
     const el = container.querySelector('[data-slot="' + _activeSlot + '"]');
     if (tabType === 'flip') {
-      setFlipPreset(activeId, el);
+      { const dm = typeof getFlipDealMarket === 'function' ? getFlipDealMarket() : null;   // 2026-12-10: a market chosen for this deal wins over the slot
+        if (dm) setFlipPreset(dm.id, el, { regionalOnly: dm.regionalOnly }); else setFlipPreset(activeId, el); }
     } else if (tabType === 'ltr') {
       setLtrPreset(activeId, el);
+      if (typeof refreshRentalTax === 'function') refreshRentalTax('ltr');
     } else if (tabType === 'brrr') {
       setBrrrPreset(activeId, el);
+      if (typeof refreshRentalTax === 'function') refreshRentalTax('brrr');
     } else {
       setRentalPreset(activeId, el);
       updateRentRangeHint(activeId);
@@ -2659,6 +2692,7 @@ Object.assign(window, {
   startDealEdit,
   cancelDealEdit,
   saveDealEdits,
+  peSwitchFinMode,   // 2026-12-10: the editor's explicit financing-mode switch
   reviewDeal,
   cancelDealReview,
   // repair-provenance corrective: governed self-toggle swap + explicit estimator re-adopt
@@ -2749,7 +2783,7 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
   // RF-P2 (Dan, 2026-12-01): the same market also supplies the Flip holding cost and the LTR vacancy the full
   // analyzers start from, through their own helpers (regional fallback included); the tax rate is unchanged.
   getMarket: () => { const slot = _activeSlot < getUnlockedSlotCount() && getMarketForSlot(_activeSlot) ? _activeSlot : 0; const id = getMarketForSlot(slot);
-                     return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate, flipCarry: flipCarryForMarket(id), vacPct: ltrVacancyPct(id) } : null; },
+                     return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate, vacPct: ltrVacancyPct(id) } : null; },
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();
@@ -2929,17 +2963,161 @@ if (repField) {
 // Rock Hill hold). While a field still holds the value DealFit put there (the investor has not typed in it), focusing
 // it selects the whole value so the next keystroke replaces it — the same law as Repair Costs above (P2-1). Once the
 // investor has typed in a field, focusing it never selects; their caret stays where they put it.
-for (const id of ['f-hold', 'f-carry', 'f-target', 'f-rate', 'f-points', 'f-cc1', 'f-cc2']) {
+for (const id of ['f-hold', 'f-carry', 'f-target', 'f-rate', 'f-points', 'f-cc1', 'f-cc2', 'f-h-tax', 'f-h-ins', 'f-h-util', 'f-h-misc']) {   // C2: the itemized holding inputs too
   const el = document.getElementById(id);
   if (!el) continue;
   let selectOnRelease = false;
   el.addEventListener('focus', () => {
-    if ((el.dataset.userEdited && !el.dataset.reviewPrefill) || String(el.value).trim() === '') return;   // a saved deal's prefilled value is replaced too (review r1 L7)
+    const dfEstimate = id === 'f-carry' && typeof flipCarryIsEstimate === 'function' && flipCarryIsEstimate();   // C2: DealFit's holding estimate is replaced, not appended to
+    // C1 §4A L6: on a touch screen a tap cannot place the caret precisely, so a filled number is always selected — the next digit
+    // replaces it, never joins it (the owner's "prevent accidental numeric concatenation"). With a mouse, the investor's caret stays.
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (!dfEstimate && !(coarse && String(el.value).trim() !== '') && ((el.dataset.userEdited && !el.dataset.reviewPrefill) || String(el.value).trim() === '')) return;   // a saved deal's prefilled value is replaced too (review r1 L7)
     selectOnRelease = true;
     try { el.select(); } catch { /* older engines: caret stays put */ }
   });
   el.addEventListener('mouseup', e => { if (!selectOnRelease) return; selectOnRelease = false; e.preventDefault(); });
   el.addEventListener('blur', () => { selectOnRelease = false; });
+}
+// ─── 2026-12-10 owner direction · the Flip holding cost follows THIS property ────────────────────────────────────
+// Price, address, city or state change → the itemized estimate (investment-property tax for the property's own
+// jurisdiction + insurance, utilities, upkeep placeholders) is recomputed; the total is written only while the
+// investor has not typed a total of their own. Typing in an item hands the total back to the items (the investor
+// chose to itemize). Nothing here touches a reviewed saved deal's total.
+{
+  const refreshHold = () => { try { refreshFlipHolding(); updateCarryTotal(); } catch { /* sliced test pages */ } };
+  for (const id of ['f-ask', 'f-addr', 'f-city', 'f-state']) {
+    const el = document.getElementById(id);
+    if (el) { el.addEventListener('input', refreshHold); el.addEventListener('change', refreshHold); }
+  }
+  for (const id of Object.values(typeof HOLD_ITEM_IDS !== 'undefined' ? HOLD_ITEM_IDS : {})) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener('input', (e) => {
+      if (e && !e.isTrusted) return;
+      el.dataset.userEdited = '1'; delete el.dataset.reviewPrefill;
+      const c = document.getElementById('f-carry');
+      if (c) { delete c.dataset.userEdited; delete c.dataset.reviewPrefill; delete c.dataset.zeroEntered; delete c.dataset.holdTyped; delete c.dataset.rfCarried; c.value = ''; }
+      refreshHold();
+    });
+  }
+  const carryEl = document.getElementById('f-carry');
+  if (carryEl) carryEl.addEventListener('input', (e) => { if (!e || e.isTrusted) { carryEl.dataset.holdTyped = '1'; try { refreshFlipHolding(); } catch {} } });   // the investor's own total; breakdown says "your total is used"
+}
+// ─── 2026-12-10 owner direction · per-deal market (Fix & Flip) ──────────────────────────────────────────────────────
+// The property's city / state suggests the nearest supported market; the investor chooses in "Market for this deal".
+// A market the plan holds market data for (one of the investor's region slots, or Pro) supplies its own benchmarks; any
+// other supplies its REGION's figures, which every plan has — so a locked slot never forces another market's numbers onto
+// a deal, and paid market data stays paid. Property tax follows the property's own county either way.
+function fillDealMarketSelect() {
+  const sel = document.getElementById('f-deal-market');
+  if (!sel || sel.dataset.filled) return;
+  const opts = PICKER_ALL.filter(m => (m.types || []).includes('flip')).map(m => [m.id, String(m.name).replace(/\s*\u26a0.*$/, '').trim()]).sort((a, b) => a[1].localeCompare(b[1]));
+  for (const [id, name] of opts) { const o = document.createElement('option'); o.value = id; o.textContent = name; sel.appendChild(o); }
+  sel.dataset.filled = '1';
+}
+function refreshDealMarketNote() {
+  const note = document.getElementById('f-market-note'), sel = document.getElementById('f-deal-market');
+  if (!note) return;
+  const v = (id) => (document.getElementById(id)?.value || '').trim();
+  const city = v('f-city'), st = v('f-state').toUpperCase();
+  const s = suggestMarket({ city, state: st, type: 'flip' });
+  const dm = getFlipDealMarket();
+  const slotId = getActiveMarketId();
+  const using = dm ? dm.id : slotId;
+  const parts = [];
+  if (dm && dm.regionalOnly) parts.push(dm.name + ' market data comes with a paid plan or one of your market regions, so this deal uses ' + dm.region + ' regional figures \u2014 never another market\u2019s.');
+  else if (dm) parts.push('This deal uses ' + dm.name + ' benchmarks.');
+  if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its benchmarks for this deal.');
+  else if (!s && city && st && slotId && !dm) {
+    const slotName = getMarketLabel(slotId);
+    if (!slotName.endsWith(', ' + st)) parts.push('Your selected region is ' + slotName + ' and this property is in ' + city + ', ' + st + '. Pick the market nearest the property above if there is one.');
+  }
+  if (city || st || dm) parts.push('Property tax follows the property\u2019s own county, whatever market you choose.');
+  note.textContent = parts.join(' ');
+  if (sel && !dm && sel.value) sel.value = '';
+}
+function applyDealMarket(id) {
+  setFlipDealMarket(id ? dealMarketPlan({ id, unlocked: isMarketUnlocked(id) }) : null);
+  try { renderMarketSlots('flip-slots', 'flip'); } catch { /* sliced test pages */ }
+  try { refreshFlipHolding(); updateCarryTotal(); refreshDealMarketNote(); } catch { /* sliced test pages */ }
+}
+{
+  fillDealMarketSelect();
+  const sel = document.getElementById('f-deal-market');
+  if (sel) sel.addEventListener('change', () => applyDealMarket(sel.value));
+  for (const id of ['f-addr', 'f-city', 'f-state']) { const el = document.getElementById(id); if (el) { el.addEventListener('input', () => { try { refreshDealMarketNote(); } catch {} }); el.addEventListener('change', () => { try { refreshDealMarketNote(); } catch {} }); } }
+}
+// ─── 2026-12-10 owner direction · investment-property tax on the rental analyzers ──────────────────────────────
+// Long-Term: annual tax on the purchase price. BRRRR: annual tax on the after-repair value (the county re-appraises the
+// finished property), and the rehab-period holding cost = tax on the purchase price + insurance, utilities and upkeep
+// placeholders (never loan costs; the bridge loan is modeled separately). Short-Term keeps its combined "Taxes +
+// insurance" field and gets the tax estimate as a note. Each figure is filled only while the investor has not entered
+// their own (a reviewed saved deal's figures are theirs) and always says where it came from. The jurisdiction is the
+// property's own city / state; the market only supplies a fallback rate in the same state.
+function rentalTaxSpec() {   // a function (hoisted): presets run before this part of the module is reached
+  return {
+    ltr:  { p: 'l', tax: 'l-tax', basis: ['l-price'], basisLabel: 'purchase price' },
+    brrr: { p: 'b', tax: 'b-tax', basis: ['b-arv', 'b-price'], basisLabel: 'after-repair value', carry: 'b-carry' },
+    rental: { p: 'v', tax: null, basis: ['v-price'], basisLabel: 'purchase price', noteOnly: 'v-tax' },
+  };
+}
+function rentalMarketFor(type) {
+  const id = _presetMarket[type] || getActiveMarketId();
+  const m = id && LTR_MARKETS[id];
+  return m ? { name: m.name, taxRate: m.taxRate } : null;
+}
+function refreshRentalTax(type) {
+  const f = rentalTaxSpec()[type];
+  if (!f) return;
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  const money = (id) => parseComma(val(id)) || 0;
+  const value = f.basis.map(money).find(x => x > 0) || 0;
+  const t = estimateInvestmentTax({ state: val(f.p + '-state'), city: val(f.p + '-city'), value, market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT });
+  const show = (noteId, owned, saved, est, unit) => {
+    const note = document.getElementById(noteId);
+    if (!note) return;
+    if (!t) { note.textContent = ''; note.classList.remove('hold-flag'); return; }
+    note.textContent = owned
+      ? (saved ? 'From your saved deal \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + (est != null ? 'DealFit\u2019s estimate for this property: $' + est.toLocaleString('en-US') + unit + '.' : '')
+      : 'Estimated' + (est != null ? ' $' + est.toLocaleString('en-US') + unit : '') + ' on the ' + f.basisLabel + '. ' + t.text;
+    note.classList.toggle('hold-flag', !owned && !!t.flag);
+  };
+  if (f.tax) {
+    const el = document.getElementById(f.tax);
+    if (el) {
+      const owned = !!el.dataset.userEdited;
+      if (!owned && t && t.annual != null) { el.value = t.annual.toLocaleString('en-US'); refreshMask(el); }
+      show(f.tax + '-note', owned, !!el.dataset.reviewPrefill, t ? t.annual : null, '/yr');
+    }
+  } else if (f.noteOnly) {
+    const note = document.getElementById(f.noteOnly + '-note');
+    if (note) note.textContent = t && t.annual != null ? 'Property tax alone for this property is estimated at $' + t.annual.toLocaleString('en-US') + '/yr (investment property; include it with insurance above). ' + t.text : '';
+    if (note) note.classList.toggle('hold-flag', !!(t && t.flag));
+  }
+  if (f.carry) {
+    const el = document.getElementById(f.carry);
+    if (el) {
+      const h = holdingEstimate({ state: val(f.p + '-state'), city: val(f.p + '-city'), value: money('b-price'), market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT });
+      const owned = !!el.dataset.userEdited;
+      if (!owned && money('b-price') > 0) { el.value = h.total.toLocaleString('en-US'); refreshMask(el); }
+      const note = document.getElementById(f.carry + '-note');
+      if (note) {
+        const it = h.items;
+        const parts = 'property tax $' + (it.tax || 0).toLocaleString('en-US') + ' + insurance $' + it.ins + ' + utilities $' + it.util + ' + lawn, security & misc. $' + it.misc + ' a month';
+        note.textContent = owned ? (el.dataset.reviewPrefill ? 'From your saved deal. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo (' + parts + ').'
+          : (money('b-price') > 0 ? 'Estimated for this property, excluding the bridge loan: ' + parts + '. Insurance, utilities and upkeep are placeholders \u2014 use your quotes.' : '');
+        note.classList.toggle('hold-flag', !owned && !!(h.tax && h.tax.flag));
+      }
+    }
+  }
+}
+for (const [type, f] of Object.entries(rentalTaxSpec())) {
+  const ids = [f.p + '-addr', f.p + '-city', f.p + '-state', ...f.basis, ...(f.carry ? ['b-price'] : []), ...(f.tax ? [f.tax] : []), ...(f.carry ? [f.carry] : [])];
+  for (const id of new Set(ids)) {
+    const el = document.getElementById(id);
+    if (el) { el.addEventListener('input', () => { try { refreshRentalTax(type); } catch {} }); el.addEventListener('change', () => { try { refreshRentalTax(type); } catch {} }); }
+  }
 }
 // Financing: rate and points are only used once a loan amount is entered — say so beside them, and dim them until then.
 // Percentage financing (audit 2026-12-10): while either percentage box holds a value, the loan amount is DERIVED from the

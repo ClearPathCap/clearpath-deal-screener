@@ -39,11 +39,10 @@ export function setBrrrPreset(slug, el) {
   const taxEl  = elv('b-tax');
   if (arvEl && m.flip?.medianArv && !arvEl.dataset.userEdited) arvEl.value = Math.round(m.flip.medianArv).toLocaleString();
   if (rentEl && m.ltr?.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.ltr.rent2br).toLocaleString();
-  if (carryEl && m.flip?.monthlyHoldLow && !carryEl.dataset.userEdited) carryEl.value = Math.round(m.flip.monthlyHoldLow).toLocaleString();
-  const arv = numOpt('b-arv');
-  if (taxEl && !taxEl.dataset.userEdited && arv && m.ltr?.taxRate != null) {
-    taxEl.value = Math.round(arv * m.ltr.taxRate).toLocaleString();
-  }
+  // 2026-12-10 owner direction: the rehab-period holding cost is no longer a share of the market's median value and the
+  // tax is no longer the market's average rate. main.js refreshes both from this property (investment-property tax for
+  // its own jurisdiction; holding = tax on the price + insurance, utilities, upkeep placeholders; no loan costs).
+  void carryEl; void taxEl;
 }
 
 export function analyzeBrrr() {

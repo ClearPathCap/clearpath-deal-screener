@@ -125,7 +125,8 @@ const base = (over = {}) => ({
 const item = (m, k) => m.items.find(i => i.key === k);
 {
   const m = flip.flipFirstLookModel(base());
-  ok(item(m, 'target').source === 'Market estimate' && item(m, 'carry').source === 'Market estimate', 'B1 market-preset target and hold cost are labelled market estimates');
+  // RE-PINNED 2026-12-10 (owner decision 1): the hold cost DealFit writes is this property's planning estimate, not a market figure.
+  ok(item(m, 'target').source === 'Market estimate' && item(m, 'carry').source === 'Planning estimate', 'B1 the market-preset target is a market estimate; the hold cost DealFit wrote is a planning estimate');
   ok(['hold', 'cc1', 'cc2', 'fin'].every(k => item(m, k).source === 'DealFit default' && item(m, k).assumed), 'B2 untouched hold, buy/sell costs and all-cash financing are DealFit defaults');
   ok(m.assumed === 6 && /plus 6 assumed inputs/.test(m.lead), 'B3 the lead counts the assumed inputs (6)');
   ok(/^This strong signal relies partly on assumed inputs/.test(m.lead), 'B4 a strong signal built on assumptions says so first');
@@ -240,8 +241,10 @@ const ZERO_FIELD = { carry: 'f-carry', cc1: 'f-cc1', cc2: 'f-cc2', rate: 'f-rate
   new Function('document', 'FLIP_ZERO_OK', M0.slice(a, M0.indexOf('\n', a)))(globalThis.document, flip.FLIP_ZERO_OK); }
 function runFlip(f, { typed = true } = {}) {
   set('f-addr', f.addr || ''); set('f-city', ''); set('f-state', '');
-  set('f-ask', f.ask); set('f-arv', f.arv); set('f-rep', f.rep); set('f-hold', f.hold ?? '5'); set('f-cc1', f.cc1 ?? '2'); set('f-cc2', f.cc2 ?? '5');
-  set('f-carry', f.carry ?? '900'); set('f-target', f.target ?? '40,000'); set('sqft', ''); set('f-loan', f.loan ?? ''); set('f-rate', f.rate ?? '10'); set('f-points', f.points ?? '3');
+  // RE-PINNED 2026-12-10 (owner decisions 1 and 3): an untouched form now starts with a BLANK holding cost (the analyzer writes
+  // this property's estimate) and 6% selling costs (the HTML defaults). Was '900' / '5'.
+  set('f-ask', f.ask); set('f-arv', f.arv); set('f-rep', f.rep); set('f-hold', f.hold ?? '5'); set('f-cc1', f.cc1 ?? '2'); set('f-cc2', f.cc2 ?? '6');
+  set('f-carry', f.carry ?? ''); set('f-target', f.target ?? '40,000'); set('sqft', ''); set('f-loan', f.loan ?? ''); set('f-rate', f.rate ?? '10'); set('f-points', f.points ?? '3');
   el('self-reno').checked = !!f.self; set('f-ptype', ''); set('f-units', '');
   if (typed) for (const [k, id] of Object.entries(ZERO_FIELD)) if (f[k] !== undefined) el(id).dispatchEvent(ev(true));   // 7j: the fixture's own entry, typed
   el('flip-results').style.display = 'none'; el('flip-firstlook').style.display = 'none';
@@ -254,8 +257,11 @@ function runFlip(f, { typed = true } = {}) {
 function engine(f, { old = false } = {}) {
   const n = (s) => FMT.parseComma(String(s));
   const z = (raw, v) => (!old && flip.isExplicitZero(raw) ? 0 : v);
-  const ask = n(f.ask), arv = n(f.arv), rep = n(f.rep), hold = +(f.hold ?? 5) || 5, cc1 = z(f.cc1, +(f.cc1 ?? 2) || 2) / 100, cc2 = z(f.cc2, +(f.cc2 ?? 5) || 5) / 100;
-  const carry = z(f.carry, n(f.carry ?? '900') || 900), target = n(f.target ?? '40,000') || 40000, loan = f.loan ? n(f.loan) : 0, rate = z(f.rate, +(f.rate ?? 10) || 10) / 100, points = z(f.points, +(f.points ?? 3) || 3) / 100;
+  const ask = n(f.ask), arv = n(f.arv), rep = n(f.rep), hold = +(f.hold ?? 5) || 5, cc1 = z(f.cc1, +(f.cc1 ?? 2) || 2) / 100, cc2 = z(f.cc2, +(f.cc2 ?? 6) || 5) / 100;
+  // A blank holding cost is this property's estimate (the one the analyzer displayed; its figures are tested independently in uwaudit §T).
+  const blankCarry = f.carry === undefined;   // an untouched form; an explicit '' keeps the old fallback meaning (Y8)
+  const est = flip.getFlipHoldEstimate();
+  const carry = blankCarry ? (est ? est.total : 900) : z(f.carry, n(f.carry ?? '900') || 900), target = n(f.target ?? '40,000') || 40000, loan = f.loan ? n(f.loan) : 0, rate = z(f.rate, +(f.rate ?? 10) || 10) / 100, points = z(f.points, +(f.points ?? 3) || 3) / 100;
   const self = !!f.self, financed = loan > 0;
   const c = FIN.computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self });
   const s = FIN.computeFlipStress({ ask, arv, rep, cc1, cc2, carry, hold, financed, loan, rate, points, target });
@@ -316,11 +322,14 @@ console.log('— §D2 provenance across presets, adoption, reset and review (exe
   set('f-ask', '185,000'); set('f-arv', '340,000'); set('f-rep', '60,000'); set('f-loan', ''); set('f-rate', '10'); set('f-points', '3'); el('self-reno').checked = false;
   el('flip-results').style.display = 'none'; flip.analyzeFlip();
   let r = rows();
-  ok(carryTxt !== '900' && r['Monthly hold cost (excl. loan)'] === 'Market estimate' && r['Min Profit Target'] === 'Market estimate', 'D2-1 preset-written hold cost and target read "Market estimate" (' + carryTxt + ', ' + targetTxt + ')');
+  // RE-PINNED 2026-12-10 (owner decision 1): the hold cost DealFit writes is this property's planning estimate, not a market figure.
+  ok(r['Monthly hold cost (excl. loan)'] === 'Planning estimate' && r['Min Profit Target'] === 'Market estimate'
+     && el('f-carry').value === flip.flipHoldingFor({ slug: 'charlotte-nc', price: 185000 }).total.toLocaleString('en-US'),
+     'D2-1 the preset-written target reads "Market estimate"; the hold cost is this property\'s planning estimate (' + el('f-carry').value + ', ' + targetTxt + ')');
   // the market goes away and Clear & New Deal restores the HTML defaults (main.js writes them programmatically)
-  fresh('f-carry', '900'); fresh('f-target', '40,000');
+  fresh('f-carry', ''); fresh('f-target', '40,000');
   el('flip-results').style.display = 'none'; flip.analyzeFlip(); r = rows();
-  ok(r['Monthly hold cost (excl. loan)'] === 'DealFit default' && r['Min Profit Target'] === 'DealFit default', 'D2-2 after the preset values are gone the defaults read "DealFit default" (review M2, executed)');
+  ok(r['Monthly hold cost (excl. loan)'] === 'Planning estimate' && r['Min Profit Target'] === 'DealFit default', 'D2-2 after the preset values are gone the target reads "DealFit default" and the blank hold cost is the property\'s planning estimate (review M2, executed)');
   // adoption, then reset: the adopted marker must not survive
   flip.adoptDealFitTarget();
   const adoptedTxt = el('f-target').value; r = rows();
@@ -417,7 +426,9 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
   ok(same(rAll, engine(all)) && rAll.buyCost === 0 && rAll.sellCost === 0 && rAll.holdCost === 0 && rAll.loanInt === 0 && rAll.loanFees === 0 && rAll.financed === true,
      'Z2 all five at 0 together: no buying, selling, holding, interest or points cost — and the loan is still modeled (financing eligibility unchanged)');
   // Z3 controls: blank, malformed and non-zero inputs behave exactly as before RF-P1.
-  const CONTROLS = { carry: ['', 'abc', '0a', '1,250', '$2,900'], cc1: ['', '1.5', '3'], cc2: ['', '4', '6.5'], rate: ['', '9', '12.5'], points: ['', '1', '2.5'] };
+  // RE-PINNED 2026-12-10 (owner decision 1): a BLANK holding cost is no longer the $900 fallback — it is this property's estimate
+  // (Z5c); malformed and non-zero entries are unchanged.
+  const CONTROLS = { carry: ['abc', '0a', '1,250', '$2,900'], cc1: ['', '1.5', '3'], cc2: ['', '4', '6.5'], rate: ['', '9', '12.5'], points: ['', '1', '2.5'] };
   const bad = [];
   for (const [k, vals] of Object.entries(CONTROLS)) for (const v of vals) {
     clean(); const f = { ...BASE, [k]: v }; const r = runFlip(f);
@@ -436,17 +447,20 @@ console.log('— §Z RF-P1 explicit zero: holding cost, buying %, selling %, rat
      && rz['Loan rate (interest-only)'][0] === 'Your entry' && rz['Loan rate (interest-only)'][1] === '0% (est.)' && rz['Points'][1] === '0% (est.)',
      'Z5 the Quick look shows each zero as 0 ($0/mo, 0%, 0% (est.)) labelled "Your entry" — calculation, display and provenance agree');
   clean(); runFlip(BASE); const rb = rows();
-  ok(rb['Monthly hold cost (excl. loan)'][0] === 'DealFit default' && rb['Monthly hold cost (excl. loan)'][1] === '$900/mo' && rb['Points'][0] === 'DealFit default',
-     'Z5b untouched defaults still read "DealFit default" with the default figures');
+  // RE-PINNED 2026-12-10 (owner decision 1): the untouched holding cost is this property's planning estimate, labelled so.
+  const estTxt = () => '$' + flip.getFlipHoldEstimate().total.toLocaleString('en-US') + '/mo';
+  ok(rb['Monthly hold cost (excl. loan)'][0] === 'Planning estimate' && rb['Monthly hold cost (excl. loan)'][1] === estTxt() && rb['Points'][0] === 'DealFit default',
+     'Z5b untouched defaults: points read "DealFit default"; the holding cost is this property\'s planning estimate');
   clean(); runFlip({ ...BASE, carry: '' }); const rblank = rows();
-  ok(rblank['Monthly hold cost (excl. loan)'][0] === 'DealFit default' && rblank['Monthly hold cost (excl. loan)'][1] === '$900/mo', 'Z5c a blank holding cost is still the $900 DealFit default, labelled so (a blank is not a zero)');
+  ok(rblank['Monthly hold cost (excl. loan)'][0] === 'Planning estimate' && rblank['Monthly hold cost (excl. loan)'][1] === estTxt() && estTxt() !== '$0/mo', 'Z5c a blank holding cost is this property\'s estimate, labelled so (a blank is not a zero)');
   const zs = flip.flipSectionSummaries({ hold: '0', carry: '0', cc1: '0', cc2: '0', rate: '0', points: '0', loan: '100,000' });
   ok(zs.costs === '5 mo hold · $0/mo · buy 0% · sell 0%' && zs.fin === '$100,000 loan · 0% · 0 pts (est.)',
      'Z6 the collapsed-section summaries show the zeros the analyzer uses (hold 0 still summarises as its 5-month fallback)');
   // Z7 Aaron's example, transferred from Rapid Fire with an entered $0 holding cost (userEdited + rfCarried).
   clean(); el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1'; el('f-carry').dataset.zeroEntered = '1';   // 7j: the marks rapidFireView's transfer writes (rapidfire P13i / P13l)
-  const aar = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { typed: false });
-  ok(Math.round(aar.profit) === 59938 && Math.round(engine({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { old: true }).profit) === 55438,
+  // 2026-12-10: Aaron's Rapid Fire figures were at 5% selling costs; the fixture names 5% now that the form starts at 6%.
+  const aar = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0', cc2: '5' }, { typed: false });
+  ok(Math.round(aar.profit) === 59938 && Math.round(engine({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0', cc2: '5' }, { old: true }).profit) === 55438,
      'Z7 Aaron\'s example with a transferred $0 holding cost and $25,000 repairs: the analyzer computes $59,938 (Rapid Fire\'s figure), not $55,438');
   // Z8 main.js updateCarryTotal, executed from source: $0 shows as $0, blank stays hidden as before.
   clean();   // F-n: Z8 starts without Z7's Rapid Fire marks, so only its own typed keystroke can mark f-carry
@@ -500,10 +514,13 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
     }
     MAIN.setFilled(filled);
     flip.markFlipLegacyZeros(data);
+    // 2026-12-10 (owner direction, main.js reviewDeal): a saved deal is never re-estimated — the holding estimate is frozen and a
+    // record with no holding cost keeps the $900 the form used to show.
+    flip.setFlipHoldingFrozen(true); if (String(el('f-carry').value).trim() === '') el('f-carry').value = '900';
     el('self-reno').checked = !!data.self;
   };
   const analyze = () => { el('flip-results').style.display = 'none'; el('flip-firstlook').style.display = 'none'; flip.clearLastFlipResult(); flip.analyzeFlip(); return flip.getLastFlipResult(); };
-  const fresh = () => MAIN.resetAnalyzerProtection('flip');
+  const fresh = () => { MAIN.resetAnalyzerProtection('flip'); flip.setFlipHoldingFrozen(false); };   // 2026-12-10: Clear & New Deal unfreezes
   const fOf = () => ({ ask: el('f-ask').value, arv: el('f-arv').value, rep: el('f-rep').value, hold: el('f-hold').value, cc1: el('f-cc1').value, cc2: el('f-cc2').value,
     carry: el('f-carry').value, target: el('f-target').value, loan: el('f-loan').value, rate: el('f-rate').value, points: el('f-points').value, self: el('self-reno').checked });
   const KEYY = ['profit', 'roi', 'maxOffer', 'buyCost', 'sellCost', 'holdCost', 'cashIn', 'totalIn', 'stressedProfit', 'marginOfSafety', 'cls', 'verdict', 'loanFees', 'loanInt'];
@@ -586,9 +603,9 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
   review({ ...REC, ...ALL0, zeroEntered: FIVE }); const m2 = marks().length; const rS = analyze();
   review({ ...REC }); const m3 = marks().length;
   review({ ...REC, carry: 0 }); const m4 = marks().join();
-  MAIN.resetAnalyzerProtection('flip'); const m5 = marks().length; const v5 = el('f-carry').value;
+  MAIN.resetAnalyzerProtection('flip'); flip.setFlipHoldingFrozen(false); const m5 = marks().length; const v5 = el('f-carry').value;
   const rF = runFlip({ ...BASE6, carry: '0' });
-  ok(m1 === 5 && m2 === 0 && Math.round(rS.profit) === 95000 && m3 === 0 && m4 === 'carry' && m5 === 0 && v5 === '900' && rF && rF.carry === 0 && JSON.stringify(rF.zeroEntered) === '["carry"]',
+  ok(m1 === 5 && m2 === 0 && Math.round(rS.profit) === 95000 && m3 === 0 && m4 === 'carry' && m5 === 0 && v5 === ''   /* 2026-12-10: the form's holding cost starts blank (was '900') */ && rF && rF.carry === 0 && JSON.stringify(rF.zeroEntered) === '["carry"]',
      'Y9 each review re-derives every mark from the record being reviewed (legacy → entered → non-zero → legacy); Clear & New Deal clears marks with the values; a fresh $0 is then honored');
   // Y10 cancelling the review keeps the values and the legacy mark.
   fresh(); review({ ...REC, cc2: 0 }); MAIN.releaseReviewProtection('flip');
@@ -597,9 +614,9 @@ console.log('— §Y RF-P1 legacy zeros keep 6dc029e; entered zeros persist thro
      'Y10 cancelling (or ending) the review keeps the saved values on the form and the legacy mark, so a later Analyze is still 6dc029e\'s');
   // Y11 Rapid Fire's transfer after a legacy review: Aaron's $0 holding cost is still honored.
   fresh(); review({ ...REC, carry: 0 }); const hadMark = marks().join() === 'carry';
-  MAIN.resetAnalyzerProtection('flip');   // the transfer clears the form first (deps.clearDeal → clearNewDeal → resetAnalyzerProtection)
+  MAIN.resetAnalyzerProtection('flip'); flip.setFlipHoldingFrozen(false);   // the transfer clears the form first (deps.clearDeal → clearNewDeal → resetAnalyzerProtection)
   el('f-carry').dataset.userEdited = '1'; el('f-carry').dataset.rfCarried = '1'; el('f-carry').dataset.zeroEntered = '1';   // 7j: the transfer's own marks
-  const rRF = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0' }, { typed: false });
+  const rRF = runFlip({ ask: '350,000', arv: '485,000', rep: '25,000', loan: '262,500', carry: '0', cc2: '5' }, { typed: false });   // 5%: Aaron's figure
   ok(hadMark && rRF && Math.round(rRF.profit) === 59938 && JSON.stringify(rRF.zeroEntered) === '["carry"]',
      'Y11 after a legacy review, Aaron\'s transferred $0 holding cost still analyzes at $59,938 and is recorded as entered');
   delete el('f-carry').dataset.userEdited; delete el('f-carry').dataset.rfCarried; delete el('f-carry').dataset.zeroEntered;

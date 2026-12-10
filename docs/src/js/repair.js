@@ -109,11 +109,12 @@ export function calcRepair() {
   const mid = Math.round((sqft * (low + high) / 2) / 1000) * 1000;
   if (repField && !repField.dataset.userEdited) {
     const was = repField.value;
+    const wasEstimator = repField.dataset.autoFilled === '1';   // C1 §4A L4: replacing the estimator's own figure (a keystroke ago) is not a change from the investor's
     repField.value = mid.toLocaleString();
     repField.dataset.autoFilled = '1';
     repField.classList.add('auto-filled');
     // Underwriting audit 2026-12-10: Repair costs sits in Quick Look, off screen from here — say when this changed it.
-    if (was !== repField.value) showRepairNote('Repair costs ' + (String(was).trim() ? 'changed from $' + was + ' to $' : 'set to $') + repField.value + ' (planning midpoint).', null);
+    if (was !== repField.value) showRepairNote('Repair costs ' + (String(was).trim() && !wasEstimator ? 'changed from $' + was + ' to $' : 'set to $') + repField.value + ' (planning midpoint).', null);
   }
   refreshUseEstimateLabel(mid);
 }
@@ -235,7 +236,10 @@ export function useRepairEstimate() {
   const mid  = Math.round((sqft * (low + high) / 2) / 1000) * 1000;
   const repField = document.getElementById('f-rep');
   if (!repField) return;
-  const prior = { value: repField.value, flags: { userEdited: repField.dataset.userEdited, autoFilled: repField.dataset.autoFilled } };
+  // C1 §4A M1: Rapid Fire's capture listener lifts `autoFilled` before this runs; its record of the prior flag is used then.
+  const rfPrior = String(repField.dataset.rfPriorSignal || '');
+  const priorAuto = repField.dataset.autoFilled !== undefined ? repField.dataset.autoFilled : (rfPrior.startsWith('autoFilled:') ? rfPrior.slice(11) : undefined);
+  const prior = { value: repField.value, flags: { userEdited: repField.dataset.userEdited, autoFilled: priorAuto } };
   repField.value = mid.toLocaleString();
   repField.dataset.autoFilled = '1';
   delete repField.dataset.userEdited;   // review r1 L6: the figure is now the estimator's (Undo gives the investor's back)

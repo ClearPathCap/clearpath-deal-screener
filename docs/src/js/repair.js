@@ -133,6 +133,13 @@ function showRepairNote(text, undo) {
   if (btn) btn.hidden = !undo;
   box.hidden = false;
 }
+// Review r1 M1: the note and its Undo describe one change on one deal — a typed figure, Clear & New Deal or a saved-deal
+// review ends them.
+export function clearRepairNote() {
+  _repUndo = null;
+  const box = document.getElementById('rep-change-note'); if (box) box.hidden = true;
+  const btn = document.getElementById('rep-undo'); if (btn) btn.hidden = true;
+}
 export function refreshUseEstimateLabel(mid) {
   const btn = document.getElementById('use-est-btn');
   const rep = document.getElementById('f-rep');
@@ -147,7 +154,7 @@ export function undoRepairEstimate() {
   repField.value = u.value;
   for (const k of ['userEdited', 'autoFilled']) { if (u.flags[k] === undefined) delete repField.dataset[k]; else repField.dataset[k] = u.flags[k]; }
   if (repField.classList) { if (u.flags.autoFilled === '1') repField.classList.add('auto-filled'); else repField.classList.remove('auto-filled'); }
-  repField.dataset.repUndone = '1';   // the success signal Rapid Fire's investor-action protection reads (rapidFireView.js)
+  if (u.flags.userEdited === '1') repField.dataset.repUndone = '1';   // Rapid Fire's success signal: only giving back the investor's OWN figure is their edit (review r1 L5)
   showRepairNote('Repair costs restored to ' + (String(u.value).trim() ? '$' + u.value : 'blank') + '.', null);
   refreshUseEstimateLabel(+String(document.getElementById('repair-est')?.dataset?.mid || 0) || 0);
 }
@@ -231,6 +238,7 @@ export function useRepairEstimate() {
   const prior = { value: repField.value, flags: { userEdited: repField.dataset.userEdited, autoFilled: repField.dataset.autoFilled } };
   repField.value = mid.toLocaleString();
   repField.dataset.autoFilled = '1';
+  delete repField.dataset.userEdited;   // review r1 L6: the figure is now the estimator's (Undo gives the investor's back)
   repField.classList.add('auto-filled');
   repField.addEventListener('input', () => {
     repField.classList.remove('auto-filled');

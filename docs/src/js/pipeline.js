@@ -951,7 +951,8 @@ export async function saveDealEdits(id) {
   if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale
   // Audit 2026-12-10: the editor models a dollar loan (the amount on its form), so an edited deal saves that dollar loan
   // and no longer claims percentage financing it did not compute with.
-  delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab;
+  const keepPct = old.loanMode === 'pct' && ask === old.ask && rep === old.rep && Math.round(loan) === Math.round(old.loan || 0);   // review r1 L1: a notes-only edit keeps it
+  if (!keepPct) { delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab; }
   const updatedDeal = {
     ...deal, name, notes,
     verdict, cls,

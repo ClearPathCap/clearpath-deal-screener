@@ -879,5 +879,71 @@ console.log('— §PB analyzer data from a saved deal follows the account —');
   A.signedIn = signedInBefore; A.uid = '';
 }
 
+// ── §UW · underwriting audit C1 (2026-12-10; independent review r1 H1, M1, M2) — the REAL main.js / flip.js / repair.js ─
+console.log('— §UW underwriting audit C1 —');
+{
+  const digits = (id) => String(v(id)).replace(/[^0-9]/g, '');
+  const fresh = () => { try { globalThis.cancelDealReview('flip'); } catch {} globalThis.clearNewDeal('flip'); };
+  const fill = (pairs) => { for (const [id, val] of pairs) typed(id, val); };
+  const A0 = { ...globalThis.__authState };
+  Object.assign(globalThis.__authState, { signedIn: true, uid: 'u-uw' }); globalThis.__notifyAuth(); await tick();   // its own account, as §PB seeds
+  await storage.hydratePipeline();
+  const UWF = { ...FLIP, id: 9901, name: 'UW dollar-loan deal', data: { ...FLIP.data, loan: 120000 } };   // a saved deal with a fixed $120,000 loan
+  const seeded = await storage.saveDeals([UWF]); await tick();
+  ok(seeded.ok && storage.getDeals().some(d => d.id === 9901), 'UW0 a dollar-loan saved deal is seeded for its own account');
+  // H1: percentages typed, then a dollar-loan saved deal reviewed → its loan survives and the analysis is financed.
+  fresh(); fill([['f-ask', '135000'], ['f-rep', '50000'], ['f-lev-p', '85'], ['f-lev-r', '100']]);
+  ok(digits('f-loan') === '164750' && el('f-loan').readOnly === true, 'UW1 percentages derive a read-only loan of $164,750');
+  const rv = globalThis.reviewDeal(UWF.id);
+  ok(rv && rv.status === 'reviewing' && digits('f-loan') === '120000' && el('f-loan').readOnly === false && v('f-lev-p') === '' && v('f-lev-r') === '',
+     'UW2 (r1 H1) reviewing a $120,000-loan saved deal after percentages keeps its loan, editable, percentages blank (' + (rv && rv.status) + ', ' + v('f-loan') + ')');
+  globalThis.analyzeFlip();
+  const rH = flip.getLastFlipResult();
+  ok(rH && rH.loan === 120000 && rH.financed === true && !rH.loanMode, 'UW3 (r1 H1) the reviewed deal analyzes financed at its saved loan, not all-cash');
+  // L3: a dollar loan typed before trying percentages comes back when both are cleared.
+  fresh(); fill([['f-ask', '135000'], ['f-rep', '50000'], ['f-loan', '120000'], ['f-lev-p', '85']]);
+  const derived = digits('f-loan'); typed('f-lev-p', '');
+  ok(derived === '114750' && digits('f-loan') === '120000' && el('f-loan').readOnly === false, 'UW4 (r1 L3) clearing the percentages gives back the typed $120,000 loan');
+  // M1: the estimate's Undo ends when the investor types, and on Clear & New Deal.
+  fresh(); el('sqft').value = '1400'; typed('f-rep', '40000'); globalThis.useRepairEstimate();
+  const mid = digits('f-rep');
+  ok(mid !== '40000' && el('rep-change-note').hidden === false && el('rep-undo').hidden === false && !ue('f-rep') && el('f-rep').dataset.autoFilled === '1',
+     'UW5 "Use midpoint estimate" replaces $40,000 (→ $' + mid + '), confirms it with Undo, and the figure is now the estimator\u2019s (r1 L6)');
+  globalThis.undoRepairEstimate();
+  ok(digits('f-rep') === '40000' && ue('f-rep') && !el('f-rep').dataset.autoFilled && el('rep-undo').hidden === true, 'UW6 (r1 M2) Undo restores $40,000 AND the investor\u2019s ownership, and is then gone');
+  globalThis.useRepairEstimate(); typed('f-rep', '61000');
+  ok(el('rep-change-note').hidden === true && el('rep-undo').hidden === true, 'UW7 (r1 M1) typing a new figure ends the Undo');
+  globalThis.undoRepairEstimate();
+  ok(digits('f-rep') === '61000', 'UW8 (r1 M1) a stale Undo cannot overwrite the newer $61,000');
+  globalThis.useRepairEstimate(); globalThis.clearNewDeal('flip');
+  ok(el('rep-change-note').hidden === true && el('rep-undo').hidden === true, 'UW9 (r1 M1) Clear & New Deal ends the Undo');
+  globalThis.undoRepairEstimate();
+  ok(v('f-rep') === '', 'UW10 (r1 M1) … and it cannot write the old deal\u2019s $40,000 into the new one');
+  // M2: the 1%-of-ARV warning reaches the screen through the real analyzer.
+  fresh(); fill([['f-ask', '135000'], ['f-arv', '250000'], ['f-rep', '40000'], ['f-carry', '3250'], ['f-hold', '6']]);
+  globalThis.analyzeFlip();
+  ok(/more than 1% of ARV/.test(el('flip-input-errors').innerHTML) && /more than 1% of ARV/.test(el('flip-checks').innerHTML) && flip.getLastFlipResult(),
+     'UW11 (r1 M2) the analyzer passes cost and ARV to the checks: the warning shows under Analyze and with the result, and the analysis still runs');
+  // M2: select-on-focus — a DealFit value is selected; once the investor typed, it is not.
+  fresh(); let sel = 0; el('f-hold').select = () => { sel++; };
+  el('f-hold').dispatchEvent({ type: 'focus' }); const s1 = sel; typed('f-hold', '7'); el('f-hold').dispatchEvent({ type: 'focus' });
+  ok(s1 === 1 && sel === 1, 'UW12 (r1 M2) a prefilled hold is selected on focus; after the investor types, focus leaves the caret alone');
+  // M2: the plan sheet — fixed loan disclosed and flagged; percentages re-figured.
+  const BENCH = [['f-ask', '135000'], ['f-arv', '230000'], ['f-rep', '50000'], ['f-hold', '8'], ['f-carry', '500'], ['f-cc1', '2'], ['f-cc2', '8'], ['f-target', '30000'], ['f-rate', '11'], ['f-points', '3']];
+  fresh(); fill(BENCH.concat([['f-loan', '164750']])); globalThis.analyzeFlip(); globalThis.showMaxOfferScenario('analyzer');
+  const hF = el('maxoffer-body').innerHTML;
+  ok(/fixed \$164,750 at every price/.test(hF) && /not a realistic loan/.test(hF) && /109\.8% LTC/.test(hF) && />n\/a</.test(hF) && /\$108,407/.test(hF),
+     'UW13 (r1 M2) fixed loan: the plan discloses it, flags 109.8% LTC at the $100,000 opening offer and shows cash / ROI as n/a');
+  fresh(); fill(BENCH.concat([['f-lev-p', '85'], ['f-lev-r', '100']])); globalThis.analyzeFlip(); globalThis.showMaxOfferScenario('analyzer');
+  const hP = el('maxoffer-body').innerHTML;
+  ok(/\$110,516/.test(hP) && /85% of price \+ 100% of rehab/.test(hP) && !/not a realistic loan/.test(hP) && !/fixed \$/.test(hP),
+     'UW14 percentages: the plan re-figures the loan (walk-away $110,516) with no fixed-loan flag');
+  // L2: a programmatic Repair-cost write re-derives the percentage loan box.
+  el('sqft').value = '1400'; globalThis.useRepairEstimate();
+  ok(digits('f-loan') === String(Math.round(0.85 * 135000 + +digits('f-rep'))), 'UW15 (r1 L2) after "Use midpoint estimate" the derived loan follows the new repair figure (' + v('f-loan') + ')');
+  fresh();
+  Object.assign(globalThis.__authState, A0); globalThis.__notifyAuth(); await tick();
+}
+
 console.log(`\ndealreview: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

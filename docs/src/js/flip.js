@@ -2,7 +2,7 @@
 
 import { fmt, pct, cClass, buildMetrics, buildRows, parseComma, renderInputIssues, inputIsIncomplete, isMalformedCurrency } from './format.js';
 import { FLIP_MARKETS, ALL_MARKETS } from './markets.js';
-import { updateRepairRangesForMarket, repairEstimateSnapshot } from './repair.js';
+import { updateRepairRangesForMarket, repairEstimateSnapshot, clearRepairNote } from './repair.js';
 import { maybeShowFundingButton } from './clearpath.js';
 import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,
          flipNegotiationGuidance, flipDecisionFigures } from './finance.js';
@@ -250,8 +250,8 @@ export function analyzeFlip() {
     { l: financed ? 'Cash invested (before resale)' : 'Cash required before resale', v: fmt(cashIn) },
     // All cash: the total project cost IS the cash required and return on cost IS the ROI above, so they are not repeated.
     ...(financed ? [{ l: 'Total project cost (before selling)', v: fmt(decision.totalProjectCost) }] : []),
-    { l: 'Break-even resale price', v: decision.breakEvenResale != null ? fmt(Math.round(decision.breakEvenResale)) : '—' },
-    ...(financed ? [{ l: 'Return on total cost', v: decision.returnOnCost != null ? pct(decision.returnOnCost) : '—' }] : []),
+    { l: 'Break-even resale price (est.)', v: decision.breakEvenResale != null ? fmt(Math.round(decision.breakEvenResale)) : '—' },
+    ...(financed ? [{ l: 'Return on total cost (est.)', v: decision.returnOnCost != null ? pct(decision.returnOnCost) : '—' }] : []),
     { l: 'Net profit', v: fmt(profit), tot: true, color: 'var(--' + ({ good: 'accent', warn: 'warn', bad: 'danger' })[flipProfitClass(profit, target)] + ')' },
     { l: 'Stress-test profit (ARV −5%, rehab +10%, +1mo)', v: fmt(stressedProfit), color: stressedProfit < 0 ? 'var(--danger)' : stressedProfit < target ? 'var(--warn)' : 'var(--accent)' },
     // Audit 2026-12-10: a positive stressed profit can still miss the investor's own target — say so in words.
@@ -301,7 +301,7 @@ export function analyzeFlip() {
     userEdited: Object.fromEntries(FL_IDS.map(id => [id, flag(id, 'userEdited')])),
     // A saved-deal review prefill marks fields userEdited (to protect them from
     // presets) AND reviewPrefill; a real keystroke clears reviewPrefill.
-    prefilled: Object.fromEntries(FL_IDS.concat(['f-loan', 'self-reno']).map(id => [id, flag(id, 'reviewPrefill')])),
+    prefilled: Object.fromEntries(FL_IDS.concat(['f-loan', 'self-reno', 'f-lev-p', 'f-lev-r']).map(id => [id, flag(id, 'reviewPrefill')])),
     legacyZero: Object.fromEntries(FL_IDS.map(id => [id, !flag(id, 'zeroEntered')])),   // RF-P1 / 7j: a zero without positive entry provenance
     // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.
     assumedLoan: flag('f-loan', 'rfDefault'),
@@ -377,7 +377,7 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
   // "From your saved deal", like every other prefilled value. L3 (law §5): every
   // loan figure carries "(est.)".
   if (used.financed) {
-    add('loan', 'Loan amount', fmt(Math.round(used.loan)) + (used.levPurchase != null ? ' (' + used.levPurchase + '% of purchase + ' + used.levRehab + '% of rehab)' : '') + ' (est.)', prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');
+    add('loan', 'Loan amount', fmt(Math.round(used.loan)) + (used.levPurchase != null ? ' (' + used.levPurchase + '% of purchase + ' + used.levRehab + '% of rehab)' : '') + ' (est.)', used.levPurchase != null ? (prefilled['f-lev-p'] || prefilled['f-lev-r'] ? 'saved' : 'entry') : prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');   // review r1 L4: a percentage loan is the percentages' source
     add('rate', 'Loan rate (interest-only)', pctTxt(used.rate) + ' (est.)', sourceOf('f-rate'));
     add('points', 'Points', pctTxt(used.points) + ' (est.)', sourceOf('f-points'));
   } else {
@@ -501,6 +501,7 @@ export function openFlipDetails() {
 export function resetFlip() {
   { const fl = document.getElementById('flip-firstlook'); if (fl) fl.style.display = 'none'; }
   { const fc = document.getElementById('flip-checks'); if (fc) { fc.style.display = 'none'; fc.innerHTML = ''; } }
+  clearRepairNote();   // review r1 M1
   // DF-P1 (browser check finding 3): the suggested-profit box describes the
   // last analysis; after a reset it would describe a deal no longer on the
   // form and push the primary Analyze below the first phone screen.

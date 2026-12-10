@@ -5,7 +5,7 @@ import { analyzeFlip, setFlipPreset, resetFlip, getLastFlipResult, clearLastFlip
 import { analyzeRental, setRentalPreset, resetRental, clearLastRentalResult, getLastRentalResult } from './rental.js';
 import { analyzeLtr, setLtrPreset, resetLtr, getLastLtrResult, clearLastLtrResult, ltrVacancyPct } from './ltr.js';
 import { analyzeBrrr, setBrrrPreset, resetBrrr, clearLastBrrrResult, getLastBrrrResult } from './brrr.js';
-import { setRepairTier, calcRepair, useRepairEstimate, undoRepairEstimate, refreshUseEstimateLabel,
+import { setRepairTier, calcRepair, useRepairEstimate,
          onSelfRenoToggle, updateRepairRangesForMarket,
          repairFieldShouldSelectOnFocus }                            from './repair.js';
 import { saveDeal as _saveDeal, renderPipeline,
@@ -62,6 +62,7 @@ import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
 import { pendingSave, createPlanIntent, saveResumeDecision,
          RESUME_DROP_MSG, RESUME_WAIT_MSG } from './resumeIntent.js';   // Commercial C2: finish the task that needed sign-in
+import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 
@@ -430,6 +431,7 @@ function reviewDeal(id) {
   // 3. Prefill EVERY persisted raw input and protect it; anything the record
   //    lacks resets to the analyzer default.
   const filled = [];
+  if (type === 'flip' && typeof resetLoanMode === 'function') resetLoanMode();   // review r1 H1: the saved loan is written into a plain dollar box
   for (const [fid, key, kind, statusKey] of REVIEW_FIELDS[type]) {
     if (reviewSetField(fid, data[key], kind, statusKey ? data[statusKey] : undefined)) filled.push(fid);
     else reviewResetField(fid, kind);
@@ -451,8 +453,9 @@ function reviewDeal(id) {
   if (selfEl) selfEl.checked = type === 'flip' ? !!data.self : (data.pm === 0);
   if (selfEl && type === 'flip' && selfEl.dataset) selfEl.dataset.reviewPrefill = '1';   // DF-P1: the quick read labels it "From your saved deal" until the user toggles it
   if (type === 'rental') updateSelfManage();                       // PM field/label follow the toggle
-  if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }
-  if (type === 'flip' && typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: a reviewed deal's financing form (dollar or percentages)   // repair UI + carry total (f-rep protected); DF-P1 section summaries show the saved values
+  if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }   // repair UI + carry total (f-rep protected); DF-P1 section summaries show the saved values
+  if (type === 'flip' && typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: a reviewed deal's financing form (dollar or percentages)
+  if (type === 'flip' && typeof clearRepairNote === 'function') clearRepairNote();   // review r1 M1: another deal's estimate Undo never carries over
   if (type === 'ltr' || type === 'brrr') {
     // One band sync from the SAVED unit count: property-type select (stored
     // 'Multifamily' → the 5–8 / 9+ option), rent label, live 9+ hint, band
@@ -677,6 +680,7 @@ function clearNewDeal(type) {
   resetAnalyzerProtection(type);
   { const rid = getReviewingDealId(); const rd = rid != null ? getDeals().find(d => d.id === rid) : null; if (rid != null && (!rd || rd.type === type)) cancelDealReview(type); }
   if (type === 'flip') {
+    if (typeof resetLoanMode === 'function') resetLoanMode();   // review r1 H1
     ['f-addr','f-city','f-state','f-ask','f-arv','f-rep','sqft','f-lev-p','f-lev-r'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
@@ -2641,8 +2645,8 @@ Object.assign(window, {
   togglePaidPlans,          // DF-SIGNIN-SHEET: the signed-out "Compare paid plans" control
   manageSubscription,
   calcRepair,
-  useRepairEstimate: (...a) => { const r = useRepairEstimate(...a); refreshStale('flip'); return r; },
-  undoRepairEstimate: (...a) => { const r = undoRepairEstimate(...a); refreshStale('flip'); return r; },
+  useRepairEstimate: (...a) => { const r = useRepairEstimate(...a); refreshStale('flip'); refreshFinNote(); return r; },
+  undoRepairEstimate: (...a) => { const r = undoRepairEstimate(...a); refreshStale('flip'); refreshFinNote(); return r; },
   updateSelfReno,
   // pipeline
   saveDeal,
@@ -2898,6 +2902,7 @@ if (repField) {
     repField.dataset.userEdited = '1';
     delete repField.dataset.autoFilled;
     refreshUseEstimateLabel(+(document.getElementById('repair-est')?.dataset?.mid || 0));   // audit 2026-12-10: the button names what it would replace
+    clearRepairNote();   // review r1 M1: a figure typed now ends the estimate's Undo
   });
   // P2-1: while the value on screen is still the estimator's, focusing the field
   // offers it up for replacement instead of parking a caret mid-number. A pointer
@@ -2929,7 +2934,7 @@ for (const id of ['f-hold', 'f-carry', 'f-target', 'f-rate', 'f-points', 'f-cc1'
   if (!el) continue;
   let selectOnRelease = false;
   el.addEventListener('focus', () => {
-    if (el.dataset.userEdited || String(el.value).trim() === '') return;
+    if ((el.dataset.userEdited && !el.dataset.reviewPrefill) || String(el.value).trim() === '') return;   // a saved deal's prefilled value is replaced too (review r1 L7)
     selectOnRelease = true;
     try { el.select(); } catch { /* older engines: caret stays put */ }
   });
@@ -2948,11 +2953,19 @@ function refreshFinNote() {
   if (pct) {
     const ask = parseComma(document.getElementById('f-ask')?.value || '') || 0, rep = parseComma(document.getElementById('f-rep')?.value || '') || 0;
     const p = +lp.value || 0, r = +lr.value || 0, l = Math.round((ask * p + rep * r) / 100);
+    if (!loan.readOnly) loan.dataset.levTyped = loan.value;   // the dollar loan to give back if both percentages are cleared (review r1 L3)
     loan.value = l > 0 ? l.toLocaleString('en-US') : '';
+    loan.dataset.levDerived = loan.value;
     loan.readOnly = true; if (loan.classList) loan.classList.add('lev-derived');
     if (out) { out.hidden = false; out.textContent = 'Loan (est.) ' + (l > 0 ? '$' + l.toLocaleString('en-US') : '$0') + ' = ' + p + '% of the price + ' + r + '% of the rehab. In your negotiation plan it moves with the price.'; }
   } else {
-    if (loan.readOnly) { loan.readOnly = false; loan.value = ''; }
+    if (loan.readOnly) {
+      loan.readOnly = false;
+      // Review r1 H1: only a box this function filled is given back (to the dollar loan typed before, or blank); a value
+      // written since — a saved deal's loan — is never wiped.
+      if (loan.dataset.levDerived != null && loan.value === loan.dataset.levDerived) loan.value = loan.dataset.levTyped || '';
+    }
+    delete loan.dataset.levDerived; delete loan.dataset.levTyped;
     if (loan.classList) loan.classList.remove('lev-derived');
     if (out) out.hidden = true;
   }
@@ -2960,7 +2973,15 @@ function refreshFinNote() {
   note.hidden = !none;
   for (const id of ['f-rate', 'f-points']) { const f = document.getElementById(id); const fld = f && typeof f.closest === 'function' ? f.closest('.field') : null; if (fld && fld.classList) fld.classList.toggle('fin-unused', none); }
 }
-for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep']) document.getElementById(id)?.addEventListener('input', refreshFinNote);
+// The loan box is a plain dollar field again before a saved deal or a cleared form writes into it (review r1 H1).
+function resetLoanMode() {
+  const loan = document.getElementById('f-loan');
+  if (!loan) return;
+  loan.readOnly = false; delete loan.dataset.levDerived; delete loan.dataset.levTyped;
+  if (loan.classList) loan.classList.remove('lev-derived');
+}
+for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep', 'sqft']) document.getElementById(id)?.addEventListener('input', refreshFinNote);
+document.getElementById('page-flip')?.addEventListener('click', refreshFinNote);   // scope cards and estimator buttons write Repair costs in code (review r1 L2)
 document.getElementById('page-flip')?.addEventListener('change', refreshFinNote);
 refreshFinNote();
 

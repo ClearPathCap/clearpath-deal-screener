@@ -68,7 +68,7 @@ const STUBS = {
   // exercises the auth-chip and save-button mappers.
   // + pre-push ruling: getFlipMarket / repairEstimateSnapshotFor feed the
   // Pipeline editor's explicit legacy estimator adoption — inert here.
-  'repair.js': `export const setRepairTier=()=>{},calcRepair=()=>{},useRepairEstimate=()=>{},onSelfRenoToggle=()=>{},updateRepairRangesForMarket=()=>{},repairFieldShouldSelectOnFocus=()=>false,repairEstimateSnapshot=()=>null,repairEstimateSnapshotFor=()=>null,undoRepairEstimate=()=>{},refreshUseEstimateLabel=()=>{};`,
+  'repair.js': `export const setRepairTier=()=>{},calcRepair=()=>{},useRepairEstimate=()=>{},onSelfRenoToggle=()=>{},updateRepairRangesForMarket=()=>{},repairFieldShouldSelectOnFocus=()=>false,repairEstimateSnapshot=()=>null,repairEstimateSnapshotFor=()=>null,undoRepairEstimate=()=>{},refreshUseEstimateLabel=()=>{},clearRepairNote=()=>{};`,
   'share.js': `export const openShareApp=()=>{},shareDeal=()=>{};`,
   'markets.js': `export const ALL_MARKETS=[],STR_MARKETS={},FLIP_MARKETS={},LTR_MARKETS={};`,
   // UX wave: main.js imports market sync; inert here — §A-§F never exercise it.

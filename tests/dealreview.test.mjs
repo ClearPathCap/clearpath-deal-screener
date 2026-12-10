@@ -941,6 +941,18 @@ console.log('— §UW underwriting audit C1 —');
   // L2: a programmatic Repair-cost write re-derives the percentage loan box.
   el('sqft').value = '1400'; globalThis.useRepairEstimate();
   ok(digits('f-loan') === String(Math.round(0.85 * 135000 + +digits('f-rep'))), 'UW15 (r1 L2) after "Use midpoint estimate" the derived loan follows the new repair figure (' + v('f-loan') + ')');
+  // r2 survivors: a review ends another deal's Undo; a review-prefilled hold is replaced on focus (L7); Undo of an
+  // estimator figure is not the investor's edit (L5).
+  fresh(); el('sqft').value = '1400'; typed('f-rep', '40000'); globalThis.useRepairEstimate();
+  globalThis.reviewDeal(UWF.id);
+  ok(el('rep-change-note').hidden === true && el('rep-undo').hidden === true, 'UW16 (r2) opening a saved deal for review ends the previous deal\u2019s Undo');
+  globalThis.undoRepairEstimate();
+  ok(digits('f-rep') === '30000', 'UW17 (r2) … so Undo cannot write $40,000 over the reviewed $30,000');
+  let sel2 = 0; el('f-hold').select = () => { sel2++; }; el('f-hold').dispatchEvent({ type: 'focus' });
+  ok(el('f-hold').dataset.reviewPrefill === '1' && sel2 === 1, 'UW18 (r1 L7) a hold prefilled by a review is selected on focus (a tap replaces it)');
+  fresh(); el('sqft').value = '1400'; globalThis.calcRepair(); delete el('f-rep').dataset.rfInvestor; delete el('f-rep').dataset.repUndone;   // Rapid Fire clears the signal before each action
+  globalThis.useRepairEstimate(); globalThis.undoRepairEstimate();
+  ok(!el('f-rep').dataset.repUndone, 'UW19 (r1 L5) undoing back to an estimator figure is not recorded as the investor\u2019s edit');
   fresh();
   Object.assign(globalThis.__authState, A0); globalThis.__notifyAuth(); await tick();
 }

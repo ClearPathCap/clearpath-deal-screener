@@ -710,6 +710,36 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
        zSaves.length === n0 && JSON.stringify(storage.getDeals().map(d => d.data)) === JSON.stringify(Z_DEALS.map(d => d.data))); }
 }
 
+// ── Underwriting audit C1 (review r2 N1): an edit that keeps a percentage deal's financing stores the SAME verdict the
+// live Pipeline badge derives (the stored verdict feeds share text, the shared view and the card fallback).
+{
+  const PCTD = { id: 4901, name: 'Rock Hill percentage deal', type: 'flip', verdict: 'x', cls: 'pass', notes: '', date: 'Dec 10, 2026', stats: [],
+    market: 'charlotte-nc', data: { type: 'flip', addr: '121 N Jones Ave, Rock Hill SC', ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 2, cc2: 8, carry: 500, target: 30000,
+      sqft: 1400, self: false, loan: 164750, rate: 0.11, points: 0.03, loanMode: 'pct', levPurchase: 85, levRehab: 100, repSource: 'manual', repEstimate: null } };
+  await storage.saveDeals([...storage.getDeals().filter(d => d.id !== 4901), PCTD]);
+  const seedForm = (hold, notes) => {
+    pe('market').value = 'charlotte-nc'; pe('rep').dataset.repOwned = 'manual'; pe('name').value = PCTD.name;
+    pe('ask').value = '135,000'; pe('arv').value = '230,000'; pe('rep').value = '50,000'; pe('hold').value = String(hold);
+    pe('cc1').value = '2'; pe('cc2').value = '8'; pe('carry').value = '500'; pe('target').value = '30,000'; pe('sqft').value = '1400';
+    pe('rate').value = '11'; pe('points').value = '3'; pe('loan').value = '164,750'; pe('self').checked = false; pe('notes').value = notes;
+  };
+  for (const [hold, notes, want] of [[8, 'notes only', 'Walk Above $110,516'], [9, 'hold 9', null]]) {
+    seedForm(hold, notes); savedPayloads = [];
+    const r = await pipeline.saveDealEdits(4901);
+    const saved = storage.getDeals().find(d => d.id === 4901);   // the cache the save committed (this section's server stub varies)
+    const live = saved && pipeline.liveFlipVerdict(saved.data);
+    ok(`[C1 r2 N1] hold ${hold}: the edit keeps percentage financing and stores the live badge's verdict (${saved && saved.verdict})`,
+       r.status === 'saved' && saved && saved.data.loanMode === 'pct' && live && saved.verdict === live.verdict && (!want || saved.verdict.includes(want)));
+    await storage.saveDeals([...storage.getDeals().filter(d => d.id !== 4901), PCTD]);
+  }
+  seedForm(8, 'price changed'); pe('ask').value = '130,000'; savedPayloads = [];
+  await pipeline.saveDealEdits(4901);
+  const conv = storage.getDeals().find(d => d.id === 4901);
+  ok('[C1 r1 L1] a price edit saves the dollar loan shown and drops the percentages; its stored verdict is the live one',
+     conv && !conv.data.loanMode && conv.data.levPurchase === undefined && conv.data.loan === 164750 && conv.verdict === pipeline.liveFlipVerdict(conv.data).verdict);
+  await storage.saveDeals(storage.getDeals().filter(d => d.id !== 4901));
+}
+
 console.log(`\ndealedit: ${pass} passed, ${fail} failed`);
 if (fail) { fails.forEach(f => console.log("  ✗ " + f)); process.exit(1); }
 console.log("Canonical-engine pipeline editing holds ✓");

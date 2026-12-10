@@ -174,7 +174,15 @@ export const UW1_SWAPS = {
 "    const e = computeFlip(eng);\n    const s = computeFlipStress({ ...eng, financed: eng.loan > 0, target: nego.target });\n    return flipVerdict({\n"
 ],
 [
-"  if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale\n  // Audit 2026-12-10: the editor models a dollar loan (the amount on its form), so an edited deal saves that dollar loan\n  // and no longer claims percentage financing it did not compute with.\n  const keepPct = old.loanMode === 'pct' && ask === old.ask && rep === old.rep && Math.round(loan) === Math.round(old.loan || 0);   // review r1 L1: a notes-only edit keeps it\n  if (!keepPct) { delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab; }\n  const updatedDeal = {\n",
+"  const zeroEntered = Object.entries({ carry, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW }).filter(([k, v]) => v === 0 && zeroOwn(k)).map(([k]) => k);\n  // Underwriting audit C1 (review r1 L1, r2 N1): an edit that leaves price, rehab and loan as saved keeps a percentage deal's\n  // financing — and then the stored verdict is computed WITH those percentages, exactly as the analyzer and the live badge do.\n  const keepPct = old.loanMode === 'pct' && ask === old.ask && rep === old.rep && Math.round(loan) === Math.round(old.loan || 0);\n  const lev = keepPct ? { levPurchase: old.levPurchase, levRehab: old.levRehab } : {};\n  const eng = computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, ...lev });\n  const { stressedProfit, marginOfSafety } = computeFlipStress({\n    ask, arv, rep, cc1, cc2, carry, hold, financed: eng.financed, loan: eng.loan, rate, points, target,\n  });\n",
+"  const zeroEntered = Object.entries({ carry, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW }).filter(([k, v]) => v === 0 && zeroOwn(k)).map(([k]) => k);\n  const eng = computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self });\n  const { stressedProfit, marginOfSafety } = computeFlipStress({\n    ask, arv, rep, cc1, cc2, carry, hold, financed: eng.financed, loan, rate, points, target,\n  });\n"
+],
+[
+"  // edited deal re-derives the SAME dynamic counter verdict — one law.\n  const nego = flipNegotiationGuidance({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, target, ...lev });\n  const { cls, verdict } = flipVerdict({\n",
+"  // edited deal re-derives the SAME dynamic counter verdict — one law.\n  const nego = flipNegotiationGuidance({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, target });\n  const { cls, verdict } = flipVerdict({\n"
+],
+[
+"  if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale\n  // Audit 2026-12-10: the editor models a dollar loan (the amount on its form), so an edited deal saves that dollar loan\n  // and no longer claims percentage financing it did not compute with.\n  if (!keepPct) { delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab; }\n  const updatedDeal = {\n",
 "  if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale\n  const updatedDeal = {\n"
 ],
 [

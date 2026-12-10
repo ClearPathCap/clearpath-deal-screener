@@ -906,13 +906,17 @@ export async function saveDealEdits(id) {
   // ONE canonical engine — identical calls to the analyzer's.
   const cc1 = cc1W / 100, cc2 = cc2W / 100, rate = rateW / 100, points = pointsW / 100;
   const zeroEntered = Object.entries({ carry, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW }).filter(([k, v]) => v === 0 && zeroOwn(k)).map(([k]) => k);
-  const eng = computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self });
+  // Underwriting audit C1 (review r1 L1, r2 N1): an edit that leaves price, rehab and loan as saved keeps a percentage deal's
+  // financing — and then the stored verdict is computed WITH those percentages, exactly as the analyzer and the live badge do.
+  const keepPct = old.loanMode === 'pct' && ask === old.ask && rep === old.rep && Math.round(loan) === Math.round(old.loan || 0);
+  const lev = keepPct ? { levPurchase: old.levPurchase, levRehab: old.levRehab } : {};
+  const eng = computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, ...lev });
   const { stressedProfit, marginOfSafety } = computeFlipStress({
-    ask, arv, rep, cc1, cc2, carry, hold, financed: eng.financed, loan, rate, points, target,
+    ask, arv, rep, cc1, cc2, carry, hold, financed: eng.financed, loan: eng.loan, rate, points, target,
   });
   // Design wave: same derived negotiation guidance as the analyzer, so an
   // edited deal re-derives the SAME dynamic counter verdict — one law.
-  const nego = flipNegotiationGuidance({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, target });
+  const nego = flipNegotiationGuidance({ ask, arv, rep, hold, cc1, cc2, carry, loan, rate, points, self, target, ...lev });
   const { cls, verdict } = flipVerdict({
     profit: eng.profit, roi: eng.roi, target, maxOffer: eng.maxOffer, marginOfSafety, stressedProfit, self, ask, nego,
   });
@@ -951,7 +955,6 @@ export async function saveDealEdits(id) {
   if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale
   // Audit 2026-12-10: the editor models a dollar loan (the amount on its form), so an edited deal saves that dollar loan
   // and no longer claims percentage financing it did not compute with.
-  const keepPct = old.loanMode === 'pct' && ask === old.ask && rep === old.rep && Math.round(loan) === Math.round(old.loan || 0);   // review r1 L1: a notes-only edit keeps it
   if (!keepPct) { delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab; }
   const updatedDeal = {
     ...deal, name, notes,

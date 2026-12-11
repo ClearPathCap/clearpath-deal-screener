@@ -1245,3 +1245,9 @@ body.uw-wide .uw-current{display:none}
 /* DF-UX UX-06 / UX-14 (2026-12-11): holding-cost tax summary and today's-estimate rows */
 .hold-taxline{margin:6px 0 2px;font-size:12px;line-height:1.45;opacity:.85;overflow-wrap:anywhere}.hold-today{font-size:12px;opacity:.75}.hold-today b{font-weight:600}
 .hold-itemize-toggle#f-hold-items-toggle{font-size:14px;text-decoration:underline;text-underline-offset:3px}
+/* DF-UX UX-04 (2026-12-11): funding methods */
+.fin-method{border:0;margin:0 0 10px;padding:0;display:grid;gap:8px}.fin-method legend{font-weight:700;font-size:14px;margin-bottom:6px;padding:0}
+.fin-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border,rgba(255,255,255,.14));border-radius:12px;cursor:pointer;min-height:44px}
+.fin-opt.is-on{border-color:var(--accent,#22c55e);background:rgba(34,197,94,.07)}
+.fin-opt input{margin-top:3px;accent-color:var(--accent,#22c55e)}.fin-opt span{display:flex;flex-direction:column;gap:2px}.fin-opt small{font-size:12px;opacity:.75;line-height:1.35}
+.fin-explain{margin:0 0 10px}.pts-out,.lev-out{line-height:1.45}

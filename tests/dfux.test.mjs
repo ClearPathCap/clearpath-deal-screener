@@ -86,6 +86,22 @@ const uw = src('docs/src/js/uwSteps.js');
      'U14a a reviewed saved deal labels its own figures and marks today\'s estimate "not used"');
   ok(/if \(typeof setFlipHoldingFrozen === 'function'\) setFlipHoldingFrozen\(false\);\n\s*refreshHold\(\);/.test(main), 'U14b an item typed during a review recomputes the total from the items (no silent $900 fallback)'); }
 
+// ── UX-04 · three funding methods over the same fields; the loan arithmetic and points in dollars ────────────────────
+{ const html = src('docs/index.html'), main = src('docs/src/js/main.js');
+  const opts = [...html.matchAll(/<input type="radio" name="f-fin-method" value="(\w+)" onchange="chooseFinMethod\(this\.value\)"> <span><b>([^<]+)<\/b>/g)].map(m => m[1] + ':' + m[2]);
+  ok(opts.join('|') === 'cash:All cash|amount:Enter my loan amount|pct:Estimate my loan using percentages', 'U04a three clearly separate methods: ' + opts.join(', '));
+  ok(/Purchase financing covers part of the purchase price at closing\. Renovation \(rehab\) financing covers part of the repair budget/.test(html)
+     && /Purchase financing: % of price/.test(html) && /Renovation financing: % of repairs/.test(html), 'U04b purchase and renovation financing in plain language');
+  // Aaron's reference example, computed here: $135,000 × 85% = $114,750; $50,000 × 100% = $50,000; total $164,750
+  ok(Math.round(135000 * 85 / 100) === 114750 && Math.round(50000 * 100 / 100) === 50000 && 114750 + 50000 === 164750
+     && /'Purchase ' \+ money0\(ask\) \+ ' × ' \+ p \+ '% = ' \+ money0\(Math\.round\(ask \* p \/ 100\)\) \+ ' · Repairs ' \+ money0\(rep\) \+ ' × ' \+ r \+ '% = '/.test(main)
+     && /Total estimated loan \(est\.\) = ' \+ money0\(l\)/.test(main), 'U04c the estimated loan shows its arithmetic (Purchase × % + Repairs × % = total)');
+  ok(Math.round(164750 * 3 / 100) === 4943 && /Points are the loan’s origination fees, a percent of the loan paid at closing: ' \+ pp \+ ' point/.test(main) && /money0\(loanAmt \* pp \/ 100\)/.test(main),
+     'U04d points explained as origination fees with their dollar figure (3 points on $164,750 = $4,943)');
+  ok(/const derived = pct \? 'pct' : none \? null : 'amount';/.test(main) && /_finChosen = null; if \(_finStash\)/.test(main) && /loanMode/.test(src('docs/src/js/flip.js')),
+     'U04e the method is read from the fields (saved deals, transfers and Clear & New show their own); loanMode saving unchanged');
+  ok(!/f-fin-method/.test(src('docs/src/js/finance.js')), 'U04f the engine is untouched'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

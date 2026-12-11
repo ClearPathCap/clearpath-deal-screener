@@ -231,20 +231,30 @@
   <details class="more-section" id="flip-more-fin">
     <summary><span class="ms-title">Financing <span style="font-weight:400;opacity:.6">(estimate — optional)</span></span><span class="ms-sum" id="flip-sum-fin">All-cash view — no loan cost modeled</span></summary>
     <div class="ms-body">
-  <div class="field-row">
+  <!-- DF-UX UX-04 (2026-12-11): three clearly separate funding methods over the SAME fields and engine. The method is read
+       from the fields (cash = no loan; amount = a dollar loan; percentages = % of price / % of rehab), so saved deals and
+       explicit-zero rules are unchanged. -->
+  <fieldset class="fin-method" id="f-fin-method">
+    <legend>How will you fund this deal?</legend>
+    <label class="fin-opt"><input type="radio" name="f-fin-method" value="cash" onchange="chooseFinMethod(this.value)"> <span><b>All cash</b><small>No loan. Interest and points are not used.</small></span></label>
+    <label class="fin-opt"><input type="radio" name="f-fin-method" value="amount" onchange="chooseFinMethod(this.value)"> <span><b>Enter my loan amount</b><small>A fixed dollar loan you already know.</small></span></label>
+    <label class="fin-opt"><input type="radio" name="f-fin-method" value="pct" onchange="chooseFinMethod(this.value)"> <span><b>Estimate my loan using percentages</b><small>Part of the price and part of the repairs, the way most fix &amp; flip loans work.</small></span></label>
+  </fieldset>
+  <div class="field-hint fin-explain" id="f-fin-explain">Purchase financing covers part of the purchase price at closing. Renovation (rehab) financing covers part of the repair budget, usually paid out in draws as the work is done.</div>
+  <div class="field-row" id="f-fin-amount-row">
     <div class="field">
       <label for="f-loan">Loan amount</label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="f-loan" class="has-pfx" placeholder="optional" data-currency></div>
       <div class="field-hint beginner-only">Leave blank for an all-cash view. Enter a loan to see true LTV/LTC and financing cost.</div>
     </div>
   </div>
-  <div class="field-row">
+  <div class="field-row" id="f-fin-pct-row">
     <div class="field">
-      <label for="f-lev-p">Or finance: % of price</label>
+      <label for="f-lev-p">Purchase financing: % of price</label>
       <div class="input-wrap"><input type="number" id="f-lev-p" class="has-sfx" step="1" min="0" max="100" inputmode="decimal" placeholder="e.g. 85"><span class="sfx">%</span></div>
     </div>
     <div class="field">
-      <label for="f-lev-r">% of rehab</label>
+      <label for="f-lev-r">Renovation financing: % of repairs</label>
       <div class="input-wrap"><input type="number" id="f-lev-r" class="has-sfx" step="1" min="0" max="100" inputmode="decimal" placeholder="e.g. 100"><span class="sfx">%</span></div>
     </div>
   </div>
@@ -263,6 +273,7 @@
       <div class="field-hint beginner-only">Lender + broker origination points. Estimate — set per deal.</div>
     </div>
   </div>
+  <div class="field-hint pts-out" id="f-pts-out" hidden></div>
     </div>
   </details>
 

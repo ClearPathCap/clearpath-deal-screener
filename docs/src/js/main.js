@@ -3266,7 +3266,7 @@ function refreshFinNote() {
     loan.value = l > 0 ? l.toLocaleString('en-US') : '';
     loan.dataset.levDerived = loan.value;
     loan.readOnly = true; if (loan.classList) loan.classList.add('lev-derived');
-    if (out) { out.hidden = false; out.textContent = 'Loan (est.) ' + (l > 0 ? '$' + l.toLocaleString('en-US') : '$0') + ' = ' + p + '% of the price + ' + r + '% of the rehab. In your negotiation plan it moves with the price.'; }
+    if (out) { out.hidden = false; out.textContent = 'Purchase ' + money0(ask) + ' × ' + p + '% = ' + money0(Math.round(ask * p / 100)) + ' · Repairs ' + money0(rep) + ' × ' + r + '% = ' + money0(Math.round(rep * r / 100)) + ' · Total estimated loan (est.) = ' + money0(l) + '. In your negotiation plan it moves with the price.'; }   // DF-UX UX-04: the arithmetic, shown
   } else {
     if (loan.readOnly) {
       loan.readOnly = false;
@@ -3280,17 +3280,53 @@ function refreshFinNote() {
   }
   const none = String(loan.value).trim() === '' || !(parseComma(loan.value) > 0);
   note.hidden = !none;
+  const derived = pct ? 'pct' : none ? null : 'amount';   // the fields decide; with no numbers yet, the method the investor picked stands
+  if (derived) _finChosen = derived;
+  finMethodSync(derived || _finChosen || 'cash', none ? 0 : parseComma(loan.value));
   for (const id of ['f-rate', 'f-points']) { const f = document.getElementById(id); const fld = f && typeof f.closest === 'function' ? f.closest('.field') : null; if (fld && fld.classList) fld.classList.toggle('fin-unused', none); }
 }
+// ─── DF-UX UX-04 (2026-12-11): three funding methods over the same fields ─────────────────────────────────────────────
+// The method is READ from the fields (single source of truth), so a saved deal, Rapid Fire's transfer and Clear & New Deal
+// all show the right method with no extra state. Choosing a method only clears the other method's boxes (kept in memory
+// for this session, so switching back restores what the investor typed). Engine, loanMode and explicit zeros: unchanged.
+function money0(n) { return '$' + Math.round(+n || 0).toLocaleString('en-US'); }   // a declaration: refreshFinNote may run before this line
+var _finStash = { loan: '', p: '', r: '' };   // var: resetLoanMode may run before this line
+var _finChosen = null;   // var: hoisted, so refreshFinNote can run before this line
+function finMethodSync(mode, loanAmt) {
+  for (const r of document.querySelectorAll('input[name="f-fin-method"]')) { r.checked = r.value === mode; const l = r.closest ? r.closest('.fin-opt') : null; if (l && l.classList) l.classList.toggle('is-on', r.checked); }
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+  show('f-fin-amount-row', mode !== 'cash'); show('f-fin-pct-row', mode === 'pct');
+  const pts = document.getElementById('f-pts-out'), pe = document.getElementById('f-points'), re = document.getElementById('f-rate');
+  if (pts) {
+    const pp = pe && String(pe.value).trim() !== '' ? +pe.value : NaN;
+    pts.hidden = mode === 'cash' || !(loanAmt > 0) || !Number.isFinite(pp);
+    if (!pts.hidden) pts.textContent = 'Points are the loan’s origination fees, a percent of the loan paid at closing: ' + pp + ' point' + (pp === 1 ? '' : 's') + ' on ' + money0(loanAmt) + ' = ' + money0(loanAmt * pp / 100)
+      + (re && String(re.value).trim() !== '' ? '. Interest at ' + re.value + '% (interest-only) is about ' + money0(loanAmt * (+re.value) / 100 / 12) + ' a month.' : '.');
+  }
+}
+function chooseFinMethod(mode) {
+  const loan = document.getElementById('f-loan'), lp = document.getElementById('f-lev-p'), lr = document.getElementById('f-lev-r');
+  if (!loan || !lp || !lr) return;
+  const fire = (el) => el.dispatchEvent(new Event('input', { bubbles: true }));
+  if (mode !== 'pct' && (String(lp.value).trim() !== '' || String(lr.value).trim() !== '')) { _finStash.p = lp.value; _finStash.r = lr.value; lp.value = ''; lr.value = ''; fire(lp); fire(lr); }
+  if (mode === 'cash' && String(loan.value).trim() !== '') { if (!loan.readOnly) _finStash.loan = loan.value; loan.value = ''; fire(loan); }
+  if (mode === 'amount' && !loan.readOnly && String(loan.value).trim() === '' && _finStash.loan) { loan.value = _finStash.loan; fire(loan); }
+  if (mode === 'pct' && String(lp.value).trim() === '' && String(lr.value).trim() === '' && (_finStash.p || _finStash.r)) { lp.value = _finStash.p; lr.value = _finStash.r; fire(lp); fire(lr); }
+  _finChosen = mode; refreshFinNote();   // the chosen method shows even before a number is typed
+  const focus = mode === 'amount' ? loan : mode === 'pct' ? lp : null; if (focus && focus.focus) try { focus.focus({ preventScroll: true }); } catch {}
+}
+if (typeof window !== 'undefined') window.chooseFinMethod = chooseFinMethod;   // the radios call it inline (no ids: they mirror the loan fields, they are not deal data)
+for (const id of ['f-rate', 'f-points']) document.getElementById(id)?.addEventListener('input', refreshFinNote);
 // The loan box is a plain dollar field again before a saved deal or a cleared form writes into it (review r1 H1).
 function resetLoanMode() {
   const loan = document.getElementById('f-loan');
   if (!loan) return;
   loan.readOnly = false; delete loan.dataset.levDerived; delete loan.dataset.levTyped;
   if (loan.classList) loan.classList.remove('lev-derived');
+  _finChosen = null; if (_finStash) _finStash.loan = _finStash.p = _finStash.r = '';   // DF-UX UX-04: a cleared form or a reviewed deal shows its own method
 }
 for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep', 'sqft']) document.getElementById(id)?.addEventListener('input', refreshFinNote);
-document.getElementById('page-flip')?.addEventListener('click', refreshFinNote);   // scope cards and estimator buttons write Repair costs in code (review r1 L2)
+document.getElementById('page-flip')?.addEventListener('click', (e) => { if (e && e.target && e.target.closest && e.target.closest('#f-fin-method')) return; refreshFinNote(); });   // DF-UX UX-04: a method click is handled by its own change   // scope cards and estimator buttons write Repair costs in code (review r1 L2)
 document.getElementById('page-flip')?.addEventListener('change', refreshFinNote);
 refreshFinNote();
 

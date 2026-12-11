@@ -566,6 +566,7 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   const AUDIT = {
     flip: { '#fg-adopt': 'FIELD f-target', '#use-est-btn': 'FIELD f-rep', '#rep-undo': 'FIELD f-rep',   // audit 2026-12-10: Undo restores the replaced repair figure
       '#f-hold-items-toggle': 'disclosure (shows the itemized holding-cost inputs; writes no field)',   // C2 2026-12-10
+      'chooseFinMethod(this.value)': 'funding method (DF-UX UX-04): shows that method\'s boxes; it only CLEARS the other method\'s loan boxes (kept in memory to restore), never fills a figure',
       '#flip-glossary-toggle': 'disclosure (what the result figures mean; writes no field)',   // C2 2026-12-10
       'toggleGuideMode(this.checked)': 'display preference (Guide mode help text)', 'openRapidFire()': 'navigation (opens Rapid Fire)',
       'analyzeFlip()': 'ordinary analysis', "setRepairTier('light',this)": 'estimator display preference (scope card)',

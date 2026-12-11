@@ -108,12 +108,12 @@ export const STATE_TAX_RULES = Object.freeze({
   AL: [H, 'Rental residential property is Class II, assessed at 20%; an owner-occupied home is Class III at 10%.'],
   MS: [H, 'Non-homestead residential property is assessed at 15%; a homestead at 10%, with a homestead exemption.'],
   MI: [H, 'Only a principal residence is exempt from up to 18 school operating mills, and a sale uncaps the taxable value.'],
-  OH: [H, 'The owner-occupancy credit (5.70% of qualifying levies for tax year 2026, rising to 15.38% from 2029) applies only to an owner’s home, and the rental credit for 1–3 family homes is being phased out.'],
+  OH: [H, 'The owner-occupancy credit (5.70% of qualifying levies for tax year 2026, rising to 15.38% from 2029) applies only to an owner’s home, while the general residential credit for 1–3 family homes, owned or rented, is being phased out.'],
   IN: [H, 'Homestead deductions apply only to an owner’s home, and rentals sit under the 2% tax cap instead of 1%. Rentals get a smaller deduction that grows from 6% of assessed value (taxes paid 2026) to 33.4% (2031).'],
   IL: [H, 'The general homestead exemption applies only to an owner’s home.'],
   LA: [H, 'The homestead exemption ($75,000 of value) applies only to an owner’s home; it covers state, parish and school taxes but not most city taxes (Orleans Parish differs).'],
   ID: [H, 'The homeowner’s exemption (half the value, up to a cap) applies only to an owner’s home.'],
-  MN: [H, 'Only a homestead gets the market value exclusion (up to $38,000 of value). A single-unit rental has the same class rate as a homestead; a 2–3 unit rental pays 1.25% instead of 1%.'],
+  MN: [H, 'Only a homestead gets the market value exclusion (up to $38,000 of value). A single-unit long-term rental has the same class rate as a homestead; a short-term rental or a 2–3 unit rental has a 1.25% class rate instead of 1%.'],
   NY: [H, 'STAR school-tax relief applies only to an owner’s primary residence.'],
   AZ: [H, 'Rentals are Class 4 and do not get the homeowner rebate on school primary taxes that owner-occupied homes receive.'],
   UT: [H, 'The 45% primary-residential exemption covers homes used as a primary residence, including long-term rentals, but not short-term rentals or second homes.'],
@@ -125,18 +125,18 @@ export const STATE_TAX_RULES = Object.freeze({
   CA: [H, 'The $7,000 homeowners’ exemption applies only to an owner’s home; a purchase resets the assessed value for every buyer.'],
   WI: [H, 'The lottery and gaming credit applies only to an owner’s primary residence.'],
   IA: [H, 'From assessment year 2026 an owner’s home gets a homestead exemption of 10% of taxable value ($5,500 to $20,000); a rental does not.'],
-  NM: [H, 'The head-of-family exemption is for a New Mexico resident owner’s home. The 3% yearly valuation cap covers rentals too, but a purchase resets the value.'],
+  NM: [H, 'The head-of-family exemption ($2,000 of taxable value) is allowed once per New Mexico-resident household, usually on the owner’s home. The 3% yearly valuation cap covers rentals too, but a purchase resets the value.'],
   TN: [S, 'Tennessee assesses a single-unit home at 25% whether or not the owner lives there, but residential property with two or more rental units is commercial property assessed at 40% — about 60% more tax.',
        { units: [2, 8], text: 'in Tennessee, residential property with two or more rental units is commercial property assessed at 40%, not the 25% residential rate, so expect about 60% more tax than a market average that mostly reflects single-unit homes.' }],
   VA: [S, 'Virginia taxes investment and owner-occupied homes at the same rate.'],
   CO: [S, 'Colorado applies the residential assessment rate to rentals and owner-occupied homes alike.'],
-  MO: [S, 'Missouri assesses residential property at 19% whether or not the owner lives there. In counties whose voters adopted the 2026 homestead credit, a resident owner’s tax bill is frozen or capped (5% or inflation); a rental’s is not.'],
+  MO: [S, 'Missouri assesses residential property at 19% whether or not the owner lives there. In counties whose voters adopted the 2026 homestead credit, a resident owner’s tax bill is frozen or capped (at the greater of 5% or inflation); a rental’s is not.'],
   KS: [S, 'Kansas assesses residential property at 11.5% whether or not the owner lives there, and the $75,000 school-levy exemption applies to property used for residential purposes, not only an owner’s home.'],
   KY: [S, 'Kentucky’s homestead exemption is only for owners 65 and older or disabled.'],
   NE: [S, 'Nebraska’s homestead exemption is only for qualifying older or disabled owners.'],
   WA: [S, 'Washington taxes investment and owner-occupied homes at the same rate (relief is for qualifying seniors).'],
   OR: [S, 'Oregon taxes them alike, and a sale does not reset the assessed value (Measure 50).'],
-  WY: [H, 'From tax year 2026 an owner’s home gets a 25% exemption on the first $1 million of value; investment property does not.'],
+  WY: [H, 'From tax year 2026 the 25% exemption on the first $1 million of a single-family home’s value applies only to a home the owner lives in at least 8 months of the year; investment property no longer gets it.'],
   CT: [S, 'Connecticut taxes investment and owner-occupied homes at the same mill rate.'],
   NJ: [S, 'New Jersey bills them alike; owner relief programs are paid separately.'],
   MA: [H, 'Some Massachusetts cities give owner-occupied homes a residential exemption.'],
@@ -191,7 +191,7 @@ export function estimateInvestmentTax({ state, city, value, market, fallbackPct,
   if (mRate == null) {
     return flat(st ? 'No DealFit tax data for ' + place + '. ' + (rule ? rule[1] : '') : 'No market or address selected.');
   }
-  // A unit-count exception (TN: 2–4 unit rentals are commercial) makes a 'same' state 'higher' for that deal.
+  // A unit-count exception (TN: residential property with two or more rental units is commercial) makes a 'same' state 'higher' for that deal.
   const multi = rule && rule[2] && rule[2].units && +units >= rule[2].units[0] && +units <= rule[2].units[1] ? rule[2] : null;
   const cls = multi ? H : rule ? rule[0] : null;
   const flag = rule ? (cls === 'higher' ? 'likely-understated' : null) : 'unreviewed';
@@ -216,8 +216,8 @@ export const HOLD_ITEM_LABELS = Object.freeze({
 
 // The itemized monthly non-loan holding estimate: { items: {tax, ins, util, misc}, total, tax: <estimate or null> }.
 // items.tax is null when no tax can be estimated; total then leaves it out and `taxMissing` is true.
-export function holdingEstimate({ state, city, value, market, fallbackPct } = {}) {
-  const t = estimateInvestmentTax({ state, city, value, market, fallbackPct });
+export function holdingEstimate({ state, city, value, market, fallbackPct, units } = {}) {
+  const t = estimateInvestmentTax({ state, city, value, market, fallbackPct, units });
   const taxMo = t && t.annual != null ? Math.round(t.annual / 12) : null;
   const items = { tax: taxMo, ins: HOLD_PLANNING.ins, util: HOLD_PLANNING.util, misc: HOLD_PLANNING.misc };
   const total = (taxMo || 0) + items.ins + items.util + items.misc;

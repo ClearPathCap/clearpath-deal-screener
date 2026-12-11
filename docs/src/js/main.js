@@ -3186,7 +3186,7 @@ function refreshRentalTax(type) {
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   const money = (id) => parseComma(val(id)) || 0;
   const value = f.basis.map(money).find(x => x > 0) || 0;
-  const t = estimateInvestmentTax({ state: val(f.p + '-state'), city: val(f.p + '-city'), value, market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT, units: parseInt(val(f.p + '-units'), 10) || 1 });   // DF-TAX-AUDIT: TN 2–4 units
+  const t = estimateInvestmentTax({ state: val(f.p + '-state'), city: val(f.p + '-city'), value, market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT, units: parseInt(val(f.p + '-units'), 10) || 1 });   // DF-TAX-AUDIT: TN two or more rental units
   const show = (noteId, owned, saved, est, unit) => {
     const note = document.getElementById(noteId);
     if (!note) return;
@@ -3217,7 +3217,7 @@ function refreshRentalTax(type) {
   if (f.carry) {
     const el = document.getElementById(f.carry);
     if (el) {
-      const h = holdingEstimate({ state: val(f.p + '-state'), city: val(f.p + '-city'), value: money('b-price'), market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT });
+      const h = holdingEstimate({ state: val(f.p + '-state'), city: val(f.p + '-city'), value: money('b-price'), market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT, units: parseInt(val(f.p + '-units'), 10) || 1 });   // §4A F5
       const owned = !!el.dataset.userEdited;
       if (!owned && money('b-price') > 0) { el.value = h.total.toLocaleString('en-US'); refreshMask(el); }
       const note = document.getElementById(f.carry + '-note');

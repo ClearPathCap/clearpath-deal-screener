@@ -15,9 +15,9 @@ const R = PT.STATE_TAX_RULES;
 ok(R.TN && R.TN[0] === 'same' && /25%/.test(R.TN[1]) && /two or more rental units/.test(R.TN[1]) && /40%/.test(R.TN[1]),
    'R1 TN: single-unit home 25% either way; residential property with two or more rental units is commercial at 40%');
 // WY 2025 SF0069 (W.S. 39-11-105): from tax year 2026 a 25% exemption on the first $1,000,000 of an owner-occupied residence.
-ok(R.WY && R.WY[0] === 'higher' && /2026/.test(R.WY[1]) && /25%/.test(R.WY[1]) && /\$1 million/.test(R.WY[1]),
+ok(R.WY && R.WY[0] === 'higher' && /2026/.test(R.WY[1]) && /25%/.test(R.WY[1]) && /\$1 million/.test(R.WY[1]) && /at least 8 months/.test(R.WY[1]),
    'R2 WY: owner\'s home 25% exemption on the first $1 million from tax year 2026, so investment property pays more');
-// OK Const. Art. X §8B (homestead 3%) and §8C (other property 5%); a transfer of ownership resets the value.
+// OK Const. Art. X §8B (homestead 3%) and §8B (other property 5%; both caps are in §8B); a transfer of ownership resets the value.
 ok(R.OK && R.OK[0] === 'higher' && /3%/.test(R.OK[1]) && /5%/.test(R.OK[1]) && /rentals included/.test(R.OK[1]) && /sale resets/.test(R.OK[1]),
    'R3 OK: homestead cap 3%, other property (rentals included) 5%, a sale resets the value');
 // OH ORC 323.152(B)(2) (eff. 2026-09-23): owner-occupancy credit 5.70% → 8.92% → 12.15% → 15.38%;
@@ -29,7 +29,7 @@ ok(R.IA && R.IA[0] === 'higher' && /10%/.test(R.IA[1]) && /\$5,500/.test(R.IA[1]
    'R5 IA: homestead exemption 10% of taxable value ($5,500–$20,000) from assessment year 2026, not a credit');
 // MN Stat. 273.13 subd. 25(c): 4bb single-unit non-homestead has the same rates as 1a; subd. 25(b): 4b 2–3 units 1.25%;
 // subd. 35: market value exclusion for homesteads only, at most $38,000.
-ok(R.MN && R.MN[0] === 'higher' && /\$38,000/.test(R.MN[1]) && /same class rate/.test(R.MN[1]) && /1\.25%/.test(R.MN[1]) && !/lower class rate and/.test(R.MN[1]),
+ok(R.MN && R.MN[0] === 'higher' && /\$38,000/.test(R.MN[1]) && /single-unit long-term rental has the same class rate/.test(R.MN[1]) && /short-term rental or a 2–3 unit rental has a 1\.25% class rate/.test(R.MN[1]) && !/lower class rate and/.test(R.MN[1]),
    'R6 MN: single-unit rental same class rate as a homestead; exclusion (up to $38,000) homestead-only; 2–3 units 1.25%');
 
 // ── K. Calculation impact: none. Rates and the fallback are unchanged (independent figures) ───────────────────────────
@@ -64,7 +64,7 @@ ok(moved.length === 0 && Object.keys(R).length === 39, 'K6 the other 33 states k
 
 // ── S. Six incomplete texts completed (official sources read 2026-12-11) ───────────────────────────────────────────────
 // MO SB 3 (2025 1st Ex. Sess.) s137.1120: county-adopted credit for resident owners of a homestead, frozen (0%) or 5%/CPI.
-ok(R.MO && R.MO[0] === 'same' && /19%/.test(R.MO[1]) && /homestead credit/.test(R.MO[1]) && /rental’s is not/.test(R.MO[1]), 'S1 MO: 19% either way; the 2026 county homestead credit is owner-only');
+ok(R.MO && R.MO[0] === 'same' && /19%/.test(R.MO[1]) && /homestead credit/.test(R.MO[1]) && /greater of 5% or inflation/.test(R.MO[1]) && /rental’s is not/.test(R.MO[1]), 'S1 MO: 19% either way; the 2026 county homestead credit is owner-only');
 // NV Clark County Assessor (NRS 361.4723): 3% cap on the owner's primary residence and on low-income-rent rentals (affidavit); up to 8% otherwise.
 ok(R.NV && R.NV[0] === 'higher' && /3%/.test(R.NV[1]) && /low-income rent limits/.test(R.NV[1]) && /8%/.test(R.NV[1]), 'S2 NV: 3% cap also for low-income-rent rentals; other rentals up to 8%');
 // IN DLGF fact sheet (Nov 2025): caps 1% homestead / 2% residential; DLGF memo 2026-05-27 (IC 6-1.1-12-47): 2% properties deduct 6% (2025 pay 2026) … 33.4% (2030 pay 2031).
@@ -74,7 +74,7 @@ ok(R.LA && R.LA[0] === 'higher' && /\$75,000/.test(R.LA[1]) && /not most city ta
 // KS PVD memo 2024-06-21 (K.S.A. 79-201x): $75,000 of appraised value for property used for residential purposes, 20-mill school levy only.
 ok(R.KS && R.KS[0] === 'same' && /11\.5%/.test(R.KS[1]) && /\$75,000/.test(R.KS[1]) && /residential purposes/.test(R.KS[1]), 'S5 KS: 11.5% either way; school-levy exemption by residential use');
 // NM NMSA 7-36-21.2 (as shown in 2026 HB 103): 3% cap for residential property, lifted after a change of ownership.
-ok(R.NM && R.NM[0] === 'higher' && /head-of-family/.test(R.NM[1]) && /3%/.test(R.NM[1]) && /purchase resets/.test(R.NM[1]), 'S6 NM: head-of-family owner-only; 3% cap covers rentals but resets on purchase');
+ok(R.NM && R.NM[0] === 'higher' && /head-of-family/.test(R.NM[1]) && /once per New Mexico-resident household/.test(R.NM[1]) && !/resident owner’s home\./.test(R.NM[1]) && /3%/.test(R.NM[1]) && /purchase resets/.test(R.NM[1]), 'S6 NM: head-of-family owner-only; 3% cap covers rentals but resets on purchase');
 
 // ── U. Tennessee: two or more rental units = commercial at 40% → flagged likely LOW (rate unchanged) ───────────────────
 {
@@ -93,6 +93,13 @@ ok(R.NM && R.NM[0] === 'higher' && /head-of-family/.test(R.NM[1]) && /3%/.test(R
   const src = readFileSync(new URL('../docs/src/js/main.js', import.meta.url), 'utf8');
   ok(/estimateInvestmentTax\(\{[^}]*units: parseInt\(val\(f\.p \+ '-units'\), 10\) \|\| 1 \}\)/.test(src) && /f\.p \+ '-state', f\.p \+ '-units', \.\.\.f\.basis/.test(src),
      'U5 main.js passes the Units field to the tax estimate and listens to it'); }
+
+// U6 (§4A F5) the BRRRR rehab-period holding estimate is unit-aware too: same total, Tennessee 2+ units flagged.
+{ const mk = { name: 'Memphis TN', taxRate: 0.0116 };
+  const h1 = PT.holdingEstimate({ state: 'TN', city: 'Bartlett', value: 200000, market: mk, fallbackPct: 1.25, units: 1 });
+  const h3 = PT.holdingEstimate({ state: 'TN', city: 'Bartlett', value: 200000, market: mk, fallbackPct: 1.25, units: 3 });
+  ok(h1.total === h3.total && h1.items.tax === Math.round(200000 * 0.0116 / 12) && h1.tax.flag === null && h3.tax.flag === 'likely-understated',
+     'U6 BRRRR carry: $193/mo tax on $200,000 at both unit counts; flagged at 3 units, not at 1'); }
 
 console.log(`taxrules: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -71,6 +71,7 @@ import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
 import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
+import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 
@@ -514,6 +515,7 @@ function reviewDeal(id) {
   const btn = document.getElementById(type + '-save-btn');
   if (btn) { btn.textContent = 'Update Saved Deal'; btn.classList.remove('saved'); }
   window.scrollTo(0, 0);
+  try { refreshLocation({ flip: 'f', rental: 'v', ltr: 'l', brrr: 'b' }[type]); } catch { /* sliced test pages */ }   // DF-LOCATION: the note follows the prefilled location
   return { status: 'reviewing', id, type, filled: filled.length };
 }
 
@@ -642,7 +644,7 @@ function autofillAddressComponents(prefix) {
   fill(city, parsed.city || '');
   fill(state, parsed.state || '');
   const zip = document.getElementById(prefix + '-zip');
-  if (zip) fill(zip, zipFromAddress(addr.value || ''));   // DF-LOCATION: a ZIP at the end of the address, same rules as City / State
+  if (zip) { const z = parsed.state ? zipFromAddress(addr.value || '') : ''; const zs = z && CPZ.zipState ? CPZ.zipState(z) : null; fill(zip, z && (!zs || zs === parsed.state) ? z : ''); }   // DF-LOCATION: only from a confident parse (never a bare trailing number), and only when the ZIP agrees with the state
 }
 function wireAddressComponents(prefix) {
   const addr = document.getElementById(prefix + '-addr'), city = document.getElementById(prefix + '-city'), state = document.getElementById(prefix + '-state');
@@ -809,6 +811,7 @@ function clearNewDeal(type) {
   // the value-based mask rule in clearBlockingMarks sees the fresh values, not
   // the malformed text the user just abandoned (verification correctives, pass 2 + 3).
   { const prefix = type === 'rental' ? 'rental' : type; clearBlockingMarks(prefix); const box = document.getElementById(prefix + '-input-errors'); if (box) { box.innerHTML = ''; box.style.display = 'none'; } }
+  try { refreshLocation({ flip: 'f', rental: 'v', ltr: 'l', brrr: 'b' }[type]); } catch { /* sliced test pages */ }   // DF-LOCATION: a cleared form shows the empty-location hint
 }
 
 // ─── Picker market list (flip+str only, derived from full ALL_MARKETS) ────────
@@ -3392,7 +3395,9 @@ function refreshLocation(p) {
   const v = (id) => (document.getElementById(id)?.value || '').trim();
   const s = locationStatus({ state: v(p + '-state'), county: v(p + '-county'), city: v(p + '-city'), zip: v(p + '-zip') });
   const note = document.getElementById(p + '-loc-note');
-  if (note) note.textContent = s.note + (v(p + '-zip') && !s.zip ? (s.note ? ' ' : '') + 'A ZIP has 5 digits.' : '');
+  const zs = s.zip && CPZ.zipState ? CPZ.zipState(s.zip) : null;
+  const zipMsg = v(p + '-zip') && !s.zip ? 'A ZIP has 5 digits.' : zs && s.state && zs !== s.state ? 'ZIP ' + s.zip + ' is in ' + zs + ', not ' + s.state + ' — check the State or ZIP.' : '';
+  if (note) note.textContent = [s.note, zipMsg].filter(Boolean).join(' ');
   const dl = document.getElementById(p + '-county-list');
   if (dl && dl.dataset.st !== s.state) { dl.innerHTML = countiesFor(s.state, TAX_JURISDICTIONS).map(c => '<option value="' + escapeHtml(c) + '">').join(''); dl.dataset.st = s.state; }
   try { groupMarketSelect(document.getElementById(LOC_DEAL_MARKET[p]), s.state); } catch { /* sliced test pages */ }

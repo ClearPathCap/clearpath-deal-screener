@@ -62,9 +62,9 @@ export function locationStatus({ state, county, city, zip } = {}) {
   let note = '';
   if (level === 'none') note = (c || co || z)
     ? 'Choose the state too — DealFit’s tax estimate and rules are state-specific.'
-    : 'Optional: choose the state (and county or city) for a property-specific tax estimate. You can analyze without it.';
-  else if (level === 'state') note = 'Accuracy: add the county or city — property tax varies widely within ' + stateName(st) + '. Until then DealFit uses a flagged estimate.';
-  else if (level === 'county') note = 'Accuracy: no city entered. Leave City blank if the property is outside city limits — DealFit has no county-only (unincorporated) rates yet, so the tax below is a flagged estimate.';
+    : 'Optional: choose the state and city for a property-specific tax estimate where DealFit has local rates. You can analyze without it.';
+  else if (level === 'state') note = 'Accuracy: add the city (or county) — property tax varies widely within ' + stateName(st) + '. Until then the tax below is an estimate, not specific to this property.';
+  else if (level === 'county') note = 'Accuracy: no city entered. Leave City blank if the property is outside city limits — DealFit has no county-only (unincorporated) rates yet, so the tax below is an estimate, not specific to this property.';
   return { state: st, county: co, city: c, zip: z, level, note, complete: level === 'city' };
 }
 
@@ -72,11 +72,4 @@ export function locationStatus({ state, county, city, zip } = {}) {
 export function countiesFor(state, jurisdictions) {
   const st = toStateCode(state);
   return [...new Set((jurisdictions || []).filter(j => j.state === st && j.county).map(j => cleanCounty(j.county)))].sort();
-}
-
-// Market select order: the property's own state first (suggestions, not a choice made for the user).
-export function marketsInState(state, markets) {
-  const st = toStateCode(state);
-  if (!st) return [];
-  return (markets || []).filter(m => new RegExp('\\b' + st + '\\b').test(String(m.name || '').replace(/\s*⚠.*$/, '').trim().split(' ').pop()));
 }

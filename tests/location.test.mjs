@@ -29,9 +29,9 @@ ok(L.zipFromAddress('12345 Oak Street') === '' && L.zipFromAddress('PO Box 29730
 ok(L.cleanZip('29730') === '29730' && L.cleanZip('29730-1234') === '29730' && L.cleanZip('2973') === '' && L.cleanZip('abcde') === '', 'L4c ZIP field validation');
 ok(L.cleanCounty(' York County ') === 'York' && L.cleanCounty('Miami-Dade') === 'Miami-Dade', 'L4d "County" suffix is dropped');
 // L5 completeness levels and non-blocking notes.
-{ const n = L.locationStatus({}); ok(n.level === 'none' && /Optional/.test(n.note) && /analyze without it/.test(n.note), 'L5 nothing entered: an optional hint, never a block'); }
-{ const s = L.locationStatus({ state: 'SC' }); ok(s.level === 'state' && /add the county or city/i.test(s.note) && /South Carolina/.test(s.note), 'L5b state only: accuracy warning names the state'); }
-{ const s = L.locationStatus({ state: 'SC', county: 'York' }); ok(s.level === 'county' && /outside city limits/.test(s.note) && /flagged estimate/.test(s.note), 'L5c county without city: unincorporated is accepted, transparently'); }
+{ const n = L.locationStatus({}); ok(n.level === 'none' && /Optional/.test(n.note) && /analyze without it/.test(n.note) && /state and city/.test(n.note) && !/county or city\) for a property-specific/.test(n.note), 'L5 nothing entered: an optional hint, never a block, and never implying a county alone is property-specific'); }
+{ const s = L.locationStatus({ state: 'SC' }); ok(s.level === 'state' && /add the city \(or county\)/i.test(s.note) && /South Carolina/.test(s.note) && /not specific to this property/.test(s.note) && !/flagged/.test(s.note), 'L5b state only: accuracy warning names the state and never claims a flag (review 88c648a L3)'); }
+{ const s = L.locationStatus({ state: 'SC', county: 'York' }); ok(s.level === 'county' && /outside city limits/.test(s.note) && /not specific to this property/.test(s.note) && !/flagged/.test(s.note), 'L5c county without city: unincorporated is accepted, transparently'); }
 { const s = L.locationStatus({ state: 'SC', city: 'Rock Hill' }); ok(s.level === 'city' && s.complete && s.note === '', 'L5d city + state: complete, no warning'); }
 { const s = L.locationStatus({ city: 'Rock Hill' }); ok(s.level === 'none' && /Choose the state too/.test(s.note), 'L5e a city without a state asks for the state'); }
 // L6 county suggestions come from the counties DealFit holds data for — suggestions only.
@@ -69,5 +69,14 @@ ok(!/county|zip|-state'/.test(rfSrc.replace(/flip: \['f-addr'[^\]]*\]|ltr:  \['l
 // L12 entitlement wording: a paying Investor is never told the data "comes with a paid plan".
 ok(!/comes with a paid plan/.test(mainSrc) && (mainSrc.match(/is not one of your plan\\u2019s market regions/g) || []).length === 2, 'L12 regional-figures note names the plan regions, not "a paid plan"');
 
+// L13 (review 88c648a L1): a ZIP is filled only from a confident parse whose state it agrees with — never from a bare trailing number.
+ok(/const z = parsed\.state \? zipFromAddress\(addr\.value \|\| ''\) : ''; const zs = z && CPZ\.zipState \? CPZ\.zipState\(z\) : null; fill\(zip, z && \(!zs \|\| zs === parsed\.state\) \? z : ''\);/.test(mainSrc), 'L13 ZIP autofill is gated on the parser and on ZIP / state agreement');
+{ const CP = await import('../docs/src/js/clearpath.js');
+  for (const a of ['12345', 'Oak Street 12345', '4500 County Road 12345', 'PO Box 29730']) ok(!CP.parseCityState(a).state, `L13b "${a}" is not a confident parse, so no ZIP is filled`);
+  ok(CP.parseCityState('121 N Jones Ave, Rock Hill SC 29730').state === 'SC' && CP.zipState('29730') === 'SC', 'L13c a real address still fills, and its ZIP agrees with SC'); }
+// L14 (review 88c648a L2): the note and market grouping follow the review prefill and Clear & New Deal.
+ok((mainSrc.match(/try \{ refreshLocation\(\{ flip: 'f', rental: 'v', ltr: 'l', brrr: 'b' \}\[type\]\); \}/g) || []).length === 2, 'L14 refreshLocation runs after a review prefill and after Clear & New Deal');
+// L15 (review 88c648a I5): a ZIP in another state than the chosen State is pointed out, never silently accepted.
+ok(/' is in ' \+ zs \+ ', not ' \+ s\.state \+ ' — check the State or ZIP\.'/.test(mainSrc), 'L15 ZIP / State disagreement is shown in the note');
 console.log(`location: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

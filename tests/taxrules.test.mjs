@@ -12,8 +12,8 @@ const R = PT.STATE_TAX_RULES;
 
 // ── R. Corrected rule texts (official sources) ────────────────────────────────────────────────────────────────────
 // TN Const. Art. II §28: residential 25%; industrial and commercial 40% (a rental with 2+ units is commercial; AG op 17-032).
-ok(R.TN && R.TN[0] === 'same' && /25%/.test(R.TN[1]) && /2–4 units/.test(R.TN[1]) && /40%/.test(R.TN[1]),
-   'R1 TN: single-unit home 25% either way; a 2–4 unit rental is commercial at 40%');
+ok(R.TN && R.TN[0] === 'same' && /25%/.test(R.TN[1]) && /two or more rental units/.test(R.TN[1]) && /40%/.test(R.TN[1]),
+   'R1 TN: single-unit home 25% either way; residential property with two or more rental units is commercial at 40%');
 // WY 2025 SF0069 (W.S. 39-11-105): from tax year 2026 a 25% exemption on the first $1,000,000 of an owner-occupied residence.
 ok(R.WY && R.WY[0] === 'higher' && /2026/.test(R.WY[1]) && /25%/.test(R.WY[1]) && /\$1 million/.test(R.WY[1]),
    'R2 WY: owner\'s home 25% exemption on the first $1 million from tax year 2026, so investment property pays more');
@@ -60,6 +60,39 @@ const BEFORE = { SC: 'higher', NC: 'same', TX: 'higher', FL: 'higher', GA: 'high
   VA: 'same', CO: 'same', MO: 'same', KS: 'same', KY: 'same', NE: 'same', WA: 'same', OR: 'same', CT: 'same', NJ: 'same', MA: 'higher' };
 const moved = Object.entries(BEFORE).filter(([s, c]) => !R[s] || R[s][0] !== c).map(([s]) => s);
 ok(moved.length === 0 && Object.keys(R).length === 39, 'K6 the other 33 states keep their class; 39 states reviewed (' + (moved.join(', ') || 'none moved') + ')');
+
+
+// ── S. Six incomplete texts completed (official sources read 2026-12-11) ───────────────────────────────────────────────
+// MO SB 3 (2025 1st Ex. Sess.) s137.1120: county-adopted credit for resident owners of a homestead, frozen (0%) or 5%/CPI.
+ok(R.MO && R.MO[0] === 'same' && /19%/.test(R.MO[1]) && /homestead credit/.test(R.MO[1]) && /rental’s is not/.test(R.MO[1]), 'S1 MO: 19% either way; the 2026 county homestead credit is owner-only');
+// NV Clark County Assessor (NRS 361.4723): 3% cap on the owner's primary residence and on low-income-rent rentals (affidavit); up to 8% otherwise.
+ok(R.NV && R.NV[0] === 'higher' && /3%/.test(R.NV[1]) && /low-income rent limits/.test(R.NV[1]) && /8%/.test(R.NV[1]), 'S2 NV: 3% cap also for low-income-rent rentals; other rentals up to 8%');
+// IN DLGF fact sheet (Nov 2025): caps 1% homestead / 2% residential; DLGF memo 2026-05-27 (IC 6-1.1-12-47): 2% properties deduct 6% (2025 pay 2026) … 33.4% (2030 pay 2031).
+ok(R.IN && R.IN[0] === 'higher' && /2% tax cap/.test(R.IN[1]) && /6% of assessed value/.test(R.IN[1]) && /33\.4%/.test(R.IN[1]), 'S3 IN: rentals 2% cap and a 6% → 33.4% deduction');
+// LA Const. Art. VII s20(A)(9): not municipal taxes, except Orleans Parish and municipal school taxes.
+ok(R.LA && R.LA[0] === 'higher' && /\$75,000/.test(R.LA[1]) && /not most city taxes/.test(R.LA[1]) && /Orleans/.test(R.LA[1]), 'S4 LA: homestead exemption does not reach most city taxes');
+// KS PVD memo 2024-06-21 (K.S.A. 79-201x): $75,000 of appraised value for property used for residential purposes, 20-mill school levy only.
+ok(R.KS && R.KS[0] === 'same' && /11\.5%/.test(R.KS[1]) && /\$75,000/.test(R.KS[1]) && /residential purposes/.test(R.KS[1]), 'S5 KS: 11.5% either way; school-levy exemption by residential use');
+// NM NMSA 7-36-21.2 (as shown in 2026 HB 103): 3% cap for residential property, lifted after a change of ownership.
+ok(R.NM && R.NM[0] === 'higher' && /head-of-family/.test(R.NM[1]) && /3%/.test(R.NM[1]) && /purchase resets/.test(R.NM[1]), 'S6 NM: head-of-family owner-only; 3% cap covers rentals but resets on purchase');
+
+// ── U. Tennessee: two or more rental units = commercial at 40% → flagged likely LOW (rate unchanged) ───────────────────
+{
+  const mk = { name: 'Nashville TN', taxRate: 0.0056 };
+  const at = (units) => PT.estimateInvestmentTax({ state: 'TN', city: 'Franklin', value: 300000, market: mk, fallbackPct: 1.25, units });
+  const one = at(1), dup = at(2), four = at(4), eight = at(8), none = at(undefined);
+  ok(one.flag === null && none.flag === null && !/Likely LOW/.test(one.text), 'U1 TN single unit (or units unknown): no flag');
+  ok([dup, four, eight].every(e => e.flag === 'likely-understated' && /Likely LOW for this property/.test(e.text) && /40%/.test(e.text)), 'U2 TN 2, 4 and 8 units: flagged likely LOW, 40% commercial explained');
+  ok([one, dup, four, eight].every(e => e.method === 'market' && e.rate === 0.0056 && e.annual === 1680), 'U3 TN: the rate and the $1,680 estimate on $300,000 are unchanged at every unit count');
+  const oh = PT.estimateInvestmentTax({ state: 'OH', city: 'Dublin', value: 300000, market: { name: 'Columbus OH', taxRate: 0.0162 }, fallbackPct: 1.25, units: 3 });
+  ok(oh.flag === 'likely-understated' && !/Likely LOW for this property/.test(oh.text), 'U4 the unit rule is Tennessee-only (Ohio unaffected)');
+}
+
+// U5 the Long-Term Rental and BRRRR tax notes pass the Units field and re-estimate when it changes (static check of main.js).
+{ const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../docs/src/js/main.js', import.meta.url), 'utf8');
+  ok(/estimateInvestmentTax\(\{[^}]*units: parseInt\(val\(f\.p \+ '-units'\), 10\) \|\| 1 \}\)/.test(src) && /f\.p \+ '-state', f\.p \+ '-units', \.\.\.f\.basis/.test(src),
+     'U5 main.js passes the Units field to the tax estimate and listens to it'); }
 
 console.log(`taxrules: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

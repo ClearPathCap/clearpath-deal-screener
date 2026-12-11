@@ -109,15 +109,15 @@ export const STATE_TAX_RULES = Object.freeze({
   MS: [H, 'Non-homestead residential property is assessed at 15%; a homestead at 10%, with a homestead exemption.'],
   MI: [H, 'Only a principal residence is exempt from up to 18 school operating mills, and a sale uncaps the taxable value.'],
   OH: [H, 'The owner-occupancy credit (5.70% of qualifying levies for tax year 2026, rising to 15.38% from 2029) applies only to an owner’s home, and the rental credit for 1–3 family homes is being phased out.'],
-  IN: [H, 'Homestead deductions apply only to an owner’s home, and rentals sit under the 2% tax cap instead of 1%.'],
+  IN: [H, 'Homestead deductions apply only to an owner’s home, and rentals sit under the 2% tax cap instead of 1%. Rentals get a smaller deduction that grows from 6% of assessed value (taxes paid 2026) to 33.4% (2031).'],
   IL: [H, 'The general homestead exemption applies only to an owner’s home.'],
-  LA: [H, 'The homestead exemption ($75,000 of value) applies only to an owner’s home.'],
+  LA: [H, 'The homestead exemption ($75,000 of value) applies only to an owner’s home; it covers state, parish and school taxes but not most city taxes (Orleans Parish differs).'],
   ID: [H, 'The homeowner’s exemption (half the value, up to a cap) applies only to an owner’s home.'],
   MN: [H, 'Only a homestead gets the market value exclusion (up to $38,000 of value). A single-unit rental has the same class rate as a homestead; a 2–3 unit rental pays 1.25% instead of 1%.'],
   NY: [H, 'STAR school-tax relief applies only to an owner’s primary residence.'],
   AZ: [H, 'Rentals are Class 4 and do not get the homeowner rebate on school primary taxes that owner-occupied homes receive.'],
   UT: [H, 'The 45% primary-residential exemption covers homes used as a primary residence, including long-term rentals, but not short-term rentals or second homes.'],
-  NV: [H, 'The 3% tax-increase cap applies to an owner’s home; other property can rise up to 8% a year.'],
+  NV: [H, 'The 3% cap on the tax bill applies to an owner’s primary residence and to rentals that charge no more than the low-income rent limits (by yearly affidavit); other rentals can rise up to 8% a year.'],
   OK: [H, 'The homestead exemption applies only to an owner’s home, and a homestead’s taxable value can rise at most 3% a year (other property, rentals included, 5%); a sale resets the value.'],
   AR: [H, 'The homestead credit applies only to an owner’s home.'],
   PA: [H, 'Homestead exclusions (including Philadelphia’s and Pittsburgh-area school districts’) apply only to an owner’s home.'],
@@ -125,12 +125,13 @@ export const STATE_TAX_RULES = Object.freeze({
   CA: [H, 'The $7,000 homeowners’ exemption applies only to an owner’s home; a purchase resets the assessed value for every buyer.'],
   WI: [H, 'The lottery and gaming credit applies only to an owner’s primary residence.'],
   IA: [H, 'From assessment year 2026 an owner’s home gets a homestead exemption of 10% of taxable value ($5,500 to $20,000); a rental does not.'],
-  NM: [H, 'The head-of-household exemption applies only to an owner’s home.'],
-  TN: [S, 'Tennessee assesses a single-unit home at 25% whether or not the owner lives there, but a rental with 2–4 units is commercial property assessed at 40% — about 60% more tax than this estimate.'],
+  NM: [H, 'The head-of-family exemption is for a New Mexico resident owner’s home. The 3% yearly valuation cap covers rentals too, but a purchase resets the value.'],
+  TN: [S, 'Tennessee assesses a single-unit home at 25% whether or not the owner lives there, but residential property with two or more rental units is commercial property assessed at 40% — about 60% more tax.',
+       { units: [2, 8], text: 'in Tennessee, residential property with two or more rental units is commercial property assessed at 40%, not the 25% residential rate, so expect about 60% more tax than a market average that mostly reflects single-unit homes.' }],
   VA: [S, 'Virginia taxes investment and owner-occupied homes at the same rate.'],
   CO: [S, 'Colorado applies the residential assessment rate to rentals and owner-occupied homes alike.'],
-  MO: [S, 'Missouri assesses residential property at 19% whether or not the owner lives there.'],
-  KS: [S, 'Kansas assesses residential property at 11.5% whether or not the owner lives there.'],
+  MO: [S, 'Missouri assesses residential property at 19% whether or not the owner lives there. In counties whose voters adopted the 2026 homestead credit, a resident owner’s tax bill is frozen or capped (5% or inflation); a rental’s is not.'],
+  KS: [S, 'Kansas assesses residential property at 11.5% whether or not the owner lives there, and the $75,000 school-levy exemption applies to property used for residential purposes, not only an owner’s home.'],
   KY: [S, 'Kentucky’s homestead exemption is only for owners 65 and older or disabled.'],
   NE: [S, 'Nebraska’s homestead exemption is only for qualifying older or disabled owners.'],
   WA: [S, 'Washington taxes investment and owner-occupied homes at the same rate (relief is for qualifying seniors).'],
@@ -159,7 +160,7 @@ const pct = (r) => (Math.round(r * 10000) / 100).toFixed(2) + '%';
 //   { annual, rate, method: 'jurisdiction'|'market'|'none', flag: null|'likely-understated'|'unreviewed', text, place }
 // fallbackPct: DealFit's single flat placeholder rate (Rapid Fire's RF_TAX_FALLBACK_PCT, passed in by the caller), used
 // only when neither the property's jurisdiction nor a same-state market has data — always flagged.
-export function estimateInvestmentTax({ state, city, value, market, fallbackPct } = {}) {
+export function estimateInvestmentTax({ state, city, value, market, fallbackPct, units } = {}) {
   const v = +value;
   const fb = Number.isFinite(+fallbackPct) && +fallbackPct > 0 ? +fallbackPct / 100 : null;
   const flat = (why) => fb == null ? { annual: null, rate: null, method: 'none', flag: 'unreviewed', place, text: why + ' Enter the county’s figure for an investment property.' }
@@ -190,9 +191,13 @@ export function estimateInvestmentTax({ state, city, value, market, fallbackPct 
   if (mRate == null) {
     return flat(st ? 'No DealFit tax data for ' + place + '. ' + (rule ? rule[1] : '') : 'No market or address selected.');
   }
-  const flag = rule ? (rule[0] === 'higher' ? 'likely-understated' : null) : 'unreviewed';
+  // A unit-count exception (TN: 2–4 unit rentals are commercial) makes a 'same' state 'higher' for that deal.
+  const multi = rule && rule[2] && rule[2].units && +units >= rule[2].units[0] && +units <= rule[2].units[1] ? rule[2] : null;
+  const cls = multi ? H : rule ? rule[0] : null;
+  const flag = rule ? (cls === 'higher' ? 'likely-understated' : null) : 'unreviewed';
   const mName = market.name.replace(/\s*⚠.*$/, '');
   const ruleText = !st ? 'Add the property’s city and state for a property-specific estimate.'
+    : multi ? 'Likely LOW for this property: ' + multi.text
     : rule ? (rule[0] === 'higher' ? 'Likely LOW for an investment property: ' + rule[1] : rule[1])
     : 'DealFit has not reviewed ' + st + '’s rules for investment property.';
   return { annual: v > 0 ? Math.round(v * mRate) : null, rate: mRate, method: 'market', flag, place,

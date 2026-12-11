@@ -3186,7 +3186,7 @@ function refreshRentalTax(type) {
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   const money = (id) => parseComma(val(id)) || 0;
   const value = f.basis.map(money).find(x => x > 0) || 0;
-  const t = estimateInvestmentTax({ state: val(f.p + '-state'), city: val(f.p + '-city'), value, market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT });
+  const t = estimateInvestmentTax({ state: val(f.p + '-state'), city: val(f.p + '-city'), value, market: rentalMarketFor(type), fallbackPct: RF_TAX_FALLBACK_PCT, units: parseInt(val(f.p + '-units'), 10) || 1 });   // DF-TAX-AUDIT: TN 2–4 units
   const show = (noteId, owned, saved, est, unit) => {
     const note = document.getElementById(noteId);
     if (!note) return;
@@ -3232,7 +3232,7 @@ function refreshRentalTax(type) {
   }
 }
 for (const [type, f] of Object.entries(rentalTaxSpec())) {
-  const ids = [f.p + '-addr', f.p + '-city', f.p + '-state', ...f.basis, ...(f.carry ? ['b-price'] : []), ...(f.tax ? [f.tax] : []), ...(f.carry ? [f.carry] : []), ...(f.noteOnly ? [f.noteOnly] : [])];
+  const ids = [f.p + '-addr', f.p + '-city', f.p + '-state', f.p + '-units', ...f.basis, ...(f.carry ? ['b-price'] : []), ...(f.tax ? [f.tax] : []), ...(f.carry ? [f.carry] : []), ...(f.noteOnly ? [f.noteOnly] : [])];
   for (const id of new Set(ids)) {
     const el = document.getElementById(id);
     if (el) { el.addEventListener('input', () => { try { refreshRentalTax(type); } catch {} }); el.addEventListener('change', () => { try { refreshRentalTax(type); } catch {} }); }

@@ -569,7 +569,7 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
       'chooseFinMethod(this.value)': 'funding method (DF-UX UX-04): shows that method\'s boxes; it only CLEARS the other method\'s loan boxes (kept in memory to restore), never fills a figure',
       '#flip-glossary-toggle': 'disclosure (what the result figures mean; writes no field)',   // C2 2026-12-10
       'toggleGuideMode(this.checked)': 'display preference (Guide mode help text)', 'openRapidFire()': 'navigation (opens Rapid Fire)',
-      'analyzeFlip()': 'ordinary analysis', "setRepairTier('light',this)": 'estimator display preference (scope card)',
+      'analyzeFlip()': 'ordinary analysis', '#flip-stale-update': 'ordinary analysis (DF-UX UX-05: "Update results" in the stale notice)', "setRepairTier('light',this)": 'estimator display preference (scope card)',
       "setRepairTier('mid',this)": 'estimator display preference (scope card)', "setRepairTier('full',this)": 'estimator display preference (scope card)',
       '#fv-whatif': 'opens the read-only offer scenario sheet', '#fl-open': 'disclosure (opens the full analysis)', '#flip-save-btn': 'saves the deal',
       "clearNewDeal('flip')": 'Clear & New Deal (unchanged)', '#guc-entry-link': 'navigation (external link)' },

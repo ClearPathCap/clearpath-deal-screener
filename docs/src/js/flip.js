@@ -332,11 +332,23 @@ export function analyzeFlip() {
       whatifBtn.style.display = 'none';
     }
   }
+  // DF-UX UX-07: the negotiation strategy in one sentence, right after the key numbers; the full plan opens from it.
+  { const box = document.getElementById('flip-nego'), txt = document.getElementById('flip-nego-text');
+    if (box && txt) {
+      const s = !nego || nego.noWorkablePrice ? 'No purchase price meets your ' + fmt(target) + ' target under these assumptions — walk away unless the numbers truly change.'
+        : ask <= nego.walkAway ? 'The asking price is already at or below your walk-away price (' + fmt(nego.walkAway) + ') — negotiate from the ask.'
+        : nego.counter !== null ? 'Open at ' + fmt(nego.counter) + ' and walk away above ' + fmt(nego.walkAway) + '.' : 'Walk away above ' + fmt(nego.walkAway) + '.';
+      txt.textContent = s + (fixedLoanAt.length ? ' Your fixed loan would exceed purchase plus repairs at those prices, so they are hypothetical under this financing.' : '');
+      box.style.display = maxOffer > 0 || (nego && nego.noWorkablePrice) ? '' : 'none';
+    } }
 
   document.getElementById('flip-metrics').innerHTML = buildMetrics([
     // Track C: profit signal scales with the user's own Min Profit Target —
     // display law only, verdict math untouched.
-    { label: 'Net Profit', val: fmt(profit),   cls: flipProfitClass(profit, target) },
+    { label: 'Projected profit', val: fmt(profit),   cls: flipProfitClass(profit, target) },
+    // DF-UX UX-07: projected profit, stressed profit and the investor's own target lead the results.
+    { label: 'Stress-tested profit', val: fmt(stressedProfit), cls: stressedProfit < 0 ? 'bad' : stressedProfit < target ? 'warn' : 'good' },
+    { label: 'Your target', val: fmt(target) + (profit >= target ? ' · met' : ' · ' + fmt(target - profit) + ' short'), cls: profit >= target ? 'good' : 'bad' },
     { label: '<span class="pro-only">ROI</span><span class="beginner-only">Cash-on-Cash ROI</span>', val: pct(roi), cls: cClass(roi, 15, 10) },
     { label: 'Margin of Safety', val: mos.label, cls: mos.cls },
     // Underwriting audit 2026-12-10: the rule-of-thumb figure is named as one, and the price that actually clears the

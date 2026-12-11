@@ -1260,3 +1260,8 @@ body.uw-wide .uw-current{display:none}
   .plan-cols.plan-cols-2 .plan-sec-title{min-height:3.2em}
 }
 #maxoffer-body .plan-col .detail-row .dl{min-width:0}
+/* DF-UX UX-07 (2026-12-11): negotiation strategy summary in the results */
+.nego-sum{margin:12px 0;padding:12px 14px;border:1px solid var(--border-strong,rgba(255,255,255,.18));border-radius:12px}.nego-sum .btitle{margin-bottom:6px}.nego-text{font-size:14px;line-height:1.5;margin-bottom:8px}
+/* DF-UX UX-05 (2026-12-11): one recalculation action once a result is on screen */
+#page-flip.uw-has-result .btn-analyze{display:none}
+.stale-notice .stale-update{margin-left:8px;min-height:36px;padding:6px 12px;border-radius:10px;border:1px solid var(--accent,#22c55e);background:var(--accent,#22c55e);color:#04130a;font:inherit;font-size:13px;font-weight:700;cursor:pointer}

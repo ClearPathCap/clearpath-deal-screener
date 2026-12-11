@@ -586,6 +586,9 @@ function formSignature(type) {
 function setStaleUI(type, on) {
   const res = document.getElementById(RESULTS_ID[type]);
   if (res) res.classList.toggle('is-stale', !!on);
+  // DF-UX UX-05: while Fix & Flip shows a result (current or stale) the result itself carries the one recalculation action
+  // ("Update results" in the stale notice), so the separate Analyze button above is not repeated.
+  if (type === 'flip') { const pg = document.getElementById('page-flip'); if (pg && pg.classList) pg.classList.toggle('uw-has-result', staleSignature.flip != null && !!res && res.style.display !== 'none'); }
   const note = document.getElementById(type + '-stale');
   if (note) note.style.display = on ? '' : 'none';
   // The prior-input analysis must not be handed off or explored from the

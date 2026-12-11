@@ -123,6 +123,21 @@ const uw = src('docs/src/js/uwSteps.js');
      'U03b two equal columns from 760px; one column (stacked) below');
   ok(/cols\.push\('<div class="plan-col">' \+ title\('At the opening offer — '/.test(main) && /cols\.push\('<div class="plan-col">' \+ title\('At the walk-away price — '/.test(main), 'U03c each scenario is its own column with the same rows'); }
 
+// ── UX-07 · results order; UX-05 · one recalculation action, stale protection kept ─────────────────────────────────
+{ const html = src('docs/index.html'), flip = src('docs/src/js/flip.js'), main = src('docs/src/js/main.js');
+  const res = html.slice(html.indexOf('id="flip-results"'), html.indexOf('id="guc-entry"'));
+  const at = (s) => res.indexOf(s);
+  const seq = ['id="flip-verdict"', 'id="flip-metrics"', 'id="flip-nego"', 'id="flip-checks"', 'id="flip-firstlook"', 'id="flip-funding-btn"', 'id="flip-breakdown"', 'id="flip-glossary"', 'id="flip-save-btn"'];
+  ok(seq.every((s, i) => at(s) > -1 && (i === 0 || at(s) > at(seq[i - 1]))), 'U07a verdict · key numbers · negotiation strategy · financing limits / checks · details and assumptions · save');
+  ok(/\{ label: 'Projected profit', val: fmt\(profit\),[^\n]*\n[^\n]*\n\s*\{ label: 'Stress-tested profit', val: fmt\(stressedProfit\)[^\n]*\n\s*\{ label: 'Your target', val: fmt\(target\) \+ \(profit >= target \? ' · met' : ' · ' \+ fmt\(target - profit\) \+ ' short'\)/.test(flip),
+     'U07b the first three tiles: projected profit, stress-tested profit, your target (met / short)');
+  ok(/'Open at ' \+ fmt\(nego\.counter\) \+ ' and walk away above ' \+ fmt\(nego\.walkAway\) \+ '\.'/.test(flip) && /<div class="nego-sum" id="flip-nego"[^>]*>[\s\S]*?id="fv-whatif"[\s\S]*?showMaxOfferScenario\('analyzer'\)/.test(res),
+     'U07c a one-sentence negotiation strategy, with the full plan one tap away');
+  ok(/id="flip-stale"[^>]*>Inputs changed — re-analyze to update this result <button type="button" class="stale-update" id="flip-stale-update" onclick="analyzeFlip\(\)">Update results<\/button>/.test(html)
+     && /pg\.classList\.toggle\('uw-has-result', staleSignature\.flip != null && !!res && res\.style\.display !== 'none'\)/.test(main) && /#page-flip\.uw-has-result \.btn-analyze\{display:none\}/.test(css),
+     'U05a with a result on screen the separate Analyze is hidden; the stale notice carries "Update results"');
+  ok((html.match(/>Analyze This Deal<\/button>/g) || []).length >= 2 && /res\.classList\.toggle\('is-stale', !!on\)/.test(main) && /b\.disabled = !!on;/.test(main), 'U05b stale protection kept: the stale result dims and its plan / funding actions stay disabled'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

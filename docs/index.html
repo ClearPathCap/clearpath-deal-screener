@@ -401,19 +401,25 @@
   <button class="btn-analyze btn-analyze-refine" onclick="analyzeFlip()">Analyze This Deal</button>
 
   <div class="results" id="flip-results">
-    <div class="stale-notice" id="flip-stale" style="display:none">Inputs changed — re-analyze to update this result</div>
-    <!-- Underwriting audit 2026-12-10: inputs that may be making this result misleading (flip.js flipResultChecks) -->
-    <div class="flip-checks" id="flip-checks" role="status" style="display:none"></div>
+    <div class="stale-notice" id="flip-stale" style="display:none">Inputs changed — re-analyze to update this result <button type="button" class="stale-update" id="flip-stale-update" onclick="analyzeFlip()">Update results</button></div>
+    <!-- DF-UX UX-07 (2026-12-11): results read top-down — verdict and why · projected / stressed profit and your target ·
+         negotiation strategy · financing limits and inputs to check · details and assumptions · save. -->
     <div class="verdict" id="flip-verdict">
       <div class="vtag" id="fvtag"></div>
       <div class="vlabel" id="fvlabel"></div>
       <div class="vsub" id="fvsub"></div>
+    </div>
+    <div class="metrics" id="flip-metrics"></div>
+    <div class="nego-sum" id="flip-nego" style="display:none">
+      <div class="btitle">Negotiation strategy</div>
+      <div class="nego-text" id="flip-nego-text"></div>
       <!-- Track D: non-mutating max-offer what-if — flip.js fills the label and
            shows it only when maxOffer > 0; nothing on the form changes. -->
       <button class="verdict-whatif" id="fv-whatif" style="display:none"
         onclick="showMaxOfferScenario('analyzer')"></button>
     </div>
-    <div class="metrics" id="flip-metrics"></div>
+    <!-- Underwriting audit 2026-12-10: inputs that may be making this result misleading (flip.js flipResultChecks) -->
+    <div class="flip-checks" id="flip-checks" role="status" style="display:none"></div>
     <!-- DF-P1 mobile quick read: says the result is preliminary, lists the
          assumptions behind it with their source (your entry / market estimate /
          DealFit default / planning estimate), separates missing information from
@@ -428,7 +434,7 @@
     </div>
     <!-- Wave A · A8 (2026-09-06): the funding CTA sits above the long breakdown for mobile discoverability. Same container, same renderer, same gating — placement only. -->
     <div id="flip-funding-btn"></div>
-    <div class="breakdown"><div class="btitle">Cost Breakdown</div><div id="flip-breakdown"></div></div>
+    <div class="breakdown"><div class="btitle">Cost breakdown and assumptions</div><div id="flip-breakdown"></div></div>
     <!-- 2026-12-10 owner direction §6: every figure named, with what it is measured against. Static text; changes no number. -->
     <div class="fl-glossary" id="flip-glossary">
       <button type="button" class="fl-gloss-toggle" id="flip-glossary-toggle" aria-expanded="false" aria-controls="flip-glossary-body" onclick="const b=document.getElementById('flip-glossary-body');const o=b.hidden;b.hidden=!o;this.setAttribute('aria-expanded',String(o))">What these numbers mean</button>

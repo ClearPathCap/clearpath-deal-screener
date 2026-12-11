@@ -69,6 +69,8 @@ import { initUwSteps, touchSelects, uwRefresh } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
+import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
+import { TAX_JURISDICTIONS } from './propertyTax.js';
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 
@@ -284,16 +286,17 @@ const REVIEW_FIELDS = {
          ['f-loan','loan','$0'], ['f-rate','rate','x100'], ['f-points','points','x100'],
          ['f-lev-p','levPurchase','n0'], ['f-lev-r','levRehab','n0'],   // audit 2026-12-10: percentage financing (blank on older records)
          ['f-ptype','ptype','sel'], ['f-units','units','n0'],   // A4: optional facts — a record without them resets to blank
-         ['f-city','city','t'], ['f-state','state','t']],        // A1: structured City / State (blank when the record lacks them)
-  ltr:  [['l-addr','addr','t'], ['l-city','city','t'], ['l-state','state','t'], ['l-price','price','$'], ['l-rent','rent','$'], ['l-units','units','n'], ['l-down','down','n'],
+         ['f-city','city','t'], ['f-state','state','t'],
+         ['f-county','county','t'], ['f-zip','zip','t']],   // DF-LOCATION: optional; blank when the record lacks them        // A1: structured City / State (blank when the record lacks them)
+  ltr:  [['l-addr','addr','t'], ['l-city','city','t'], ['l-state','state','t'], ['l-county','county','t'], ['l-zip','zip','t'], ['l-price','price','$'], ['l-rent','rent','$'], ['l-units','units','n'], ['l-down','down','n'],
          ['l-vac','vac','n'], ['l-tax','tax','$','taxStatus'], ['l-ins','ins','$','insStatus'], ['l-hoa','hoa','$'], ['l-util','util','$'], ['l-maint','maint','n'],
          ['l-pm','pm','pm'], ['l-capex','capex','n'], ['l-rate','rate','n'], ['l-amort','amort','n'], ['l-points','points','n'],
          ['l-cc','cc','n'], ['l-target','target','n'], ['l-ptype','ptype','sel']],
-  rental: [['v-addr','addr','t'], ['v-city','city','t'], ['v-state','state','t'], ['v-price','price','$'], ['v-rent','rent','$'], ['v-down','down','n'], ['v-occ','occ','n'],
+  rental: [['v-addr','addr','t'], ['v-city','city','t'], ['v-state','state','t'], ['v-county','county','t'], ['v-zip','zip','t'], ['v-price','price','$'], ['v-rent','rent','$'], ['v-down','down','n'], ['v-occ','occ','n'],
            ['v-mgmt','mgmt','n'], ['v-pm','pm','pm'], ['v-tax','tax','$','taxStatus'], ['v-maint','maint','$'], ['v-util','util','$'], ['v-hoa','hoa','$'], ['v-furnish','furnish','$'],
            ['v-target','tgtCoc','n'], ['v-interest-rate','interestRate','x100'],
            ['v-ptype','ptype','sel'], ['v-units','units','n0']],   // A4: optional facts — a record without them resets to blank
-  brrr: [['b-addr','addr','t'], ['b-city','city','t'], ['b-state','state','t'], ['b-price','price','$'], ['b-rehab','rehab','$'], ['b-arv','arv','$'], ['b-rent','rent','$'],
+  brrr: [['b-addr','addr','t'], ['b-city','city','t'], ['b-state','state','t'], ['b-county','county','t'], ['b-zip','zip','t'], ['b-price','price','$'], ['b-rehab','rehab','$'], ['b-arv','arv','$'], ['b-rent','rent','$'],
          ['b-units','units','n'], ['b-contingency','contingency','n'], ['b-cc','cc','n'], ['b-hold','hold','n'], ['b-carry','carry','$'],
          ['b-acqloan','acqLoan','$0'], ['b-acqrate','acqRate','n'], ['b-acqpoints','acqPoints','n'], ['b-refiltv','refiLtv','n'],
          ['b-refirate','refiRate','n'], ['b-refiamort','refiAmort','n'], ['b-reficost','reficost','n'], ['b-season','season','n'],
@@ -327,7 +330,8 @@ function reviewSetField(id, value, kind, status) {
     return true;
   }
   if (value == null || (kind !== 't' && !Number.isFinite(+value))) return false;
-  if (kind === 't')         el.value = String(value);
+  if (kind === 't' && el.tagName === 'SELECT') setStateField(el, value);   // DF-LOCATION: the State picker never drops a saved value
+  else if (kind === 't')    el.value = String(value);
   else if (kind === '$')    el.value = (+value).toLocaleString('en-US');
   else if (kind === '$0')   el.value = +value > 0 ? (+value).toLocaleString('en-US') : '';
   else if (kind === 'n0')   el.value = +value > 0 ? String(+value) : '';
@@ -637,6 +641,8 @@ function autofillAddressComponents(prefix) {
   };
   fill(city, parsed.city || '');
   fill(state, parsed.state || '');
+  const zip = document.getElementById(prefix + '-zip');
+  if (zip) fill(zip, zipFromAddress(addr.value || ''));   // DF-LOCATION: a ZIP at the end of the address, same rules as City / State
 }
 function wireAddressComponents(prefix) {
   const addr = document.getElementById(prefix + '-addr'), city = document.getElementById(prefix + '-city'), state = document.getElementById(prefix + '-state');
@@ -644,6 +650,7 @@ function wireAddressComponents(prefix) {
   const markUser = (el) => (e) => { if (!e || e.isTrusted) { el.dataset.userEdited = '1'; delete el.dataset.autoFilled; delete el.dataset.explicitBlank; delete el.dataset.reviewPrefill; } };
   city.addEventListener('input', markUser(city));
   state.addEventListener('input', markUser(state));
+  for (const id of [prefix + '-county', prefix + '-zip']) { const el = document.getElementById(id); if (el) el.addEventListener('input', markUser(el)); }
   // A real keystroke in the ADDRESS during a saved-deal review hands a City / State
   // the review PREFILL owns back to the parser: the pair was derived from the address
   // being replaced, and left protected it froze "Charlotte, NC" under a Myrtle Beach
@@ -653,7 +660,7 @@ function wireAddressComponents(prefix) {
   const releasePrefillOwned = (e) => {
     if (e && !e.isTrusted) return;
     delete addr.dataset.reviewPrefill;   // a retyped address is the user's own, like any other field
-    for (const el of [city, state]) {
+    for (const el of [city, state, document.getElementById(prefix + '-zip')].filter(Boolean)) {
       if (el.dataset.reviewPrefill && el.dataset.userEdited) { delete el.dataset.userEdited; delete el.dataset.reviewPrefill; if (el.value) el.dataset.autoFilled = '1'; }
     }
   };
@@ -716,7 +723,7 @@ function clearNewDeal(type) {
   { const rid = getReviewingDealId(); const rd = rid != null ? getDeals().find(d => d.id === rid) : null; if (rid != null && (!rd || rd.type === type)) cancelDealReview(type); }
   if (type === 'flip') {
     if (typeof resetLoanMode === 'function') resetLoanMode();   // review r1 H1
-    ['f-addr','f-city','f-state','f-ask','f-arv','f-rep','sqft','f-lev-p','f-lev-r'].forEach(id => {
+    ['f-addr','f-city','f-state','f-county','f-zip','f-ask','f-arv','f-rep','sqft','f-lev-p','f-lev-r'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
     });
@@ -748,7 +755,7 @@ function clearNewDeal(type) {
     if (typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: percentage financing cleared → the loan box is editable again
     refreshFlipSummaries();   // DF-P1: collapsed section summaries follow the cleared form
   } else if (type === 'ltr') {
-    ['l-addr','l-city','l-state','l-price','l-rent','l-tax','l-ins'].forEach(id => {
+    ['l-addr','l-city','l-state','l-county','l-zip','l-price','l-rent','l-tax','l-ins'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
     });
@@ -759,7 +766,7 @@ function clearNewDeal(type) {
     if (btn) { btn.textContent = 'Save'; btn.classList.remove('saved'); }
     const dn = document.getElementById('ltr-deal-name'); if (dn) dn.value = '';
   } else if (type === 'brrr') {
-    ['b-addr','b-city','b-state','b-price','b-rehab','b-arv','b-rent','b-acqloan','b-tax','b-ins'].forEach(id => {
+    ['b-addr','b-city','b-state','b-county','b-zip','b-price','b-rehab','b-arv','b-rent','b-acqloan','b-tax','b-ins'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
     });
@@ -770,7 +777,7 @@ function clearNewDeal(type) {
     if (btn) { btn.textContent = 'Save'; btn.classList.remove('saved'); }
     const dn = document.getElementById('brrr-deal-name'); if (dn) dn.value = '';
   } else {
-    ['v-addr','v-city','v-state','v-price','v-rent'].forEach(id => {
+    ['v-addr','v-city','v-state','v-county','v-zip','v-price','v-rent'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
     });
@@ -2695,7 +2702,7 @@ Object.assign(window, {
   undoRepairEstimate: (...a) => { const r = undoRepairEstimate(...a); refreshStale('flip'); refreshFinNote(); return r; },
   updateSelfReno,
   // pipeline
-  saveDeal: (type, ...a) => { attachRentalDealMarket(type); return saveDeal(type, ...a); },   // 2026-12-10: a rental deal keeps the market chosen for it
+  saveDeal: (type, ...a) => { attachRentalDealMarket(type); attachLocationExtras(type); return saveDeal(type, ...a); },   // DF-LOCATION: county / ZIP ride on the saved result   // 2026-12-10: a rental deal keeps the market chosen for it
   renderPipeline,
   filterPipeline,
   toggleDeal,
@@ -3070,7 +3077,7 @@ function refreshDealMarketNote() {
   const using = dm ? dm.id : slotId;
   const parts = [];
   if (dm && dm.auto) parts.push('Using ' + dm.name + (s && s.how === 'metro' ? ', the nearest supported market to ' + city + ', ' + st : '') + ' for this deal \u2014 change it above if you prefer.');
-  if (dm && dm.regionalOnly) parts.push(dm.name + ' market data comes with a paid plan or one of your market regions, so this deal uses ' + dm.region + ' regional figures \u2014 never another market\u2019s.');
+  if (dm && dm.regionalOnly) parts.push(dm.name + ' is not one of your plan\u2019s market regions, so this deal uses ' + dm.region + ' regional figures \u2014 never another market\u2019s.');
   else if (dm && !dm.auto) parts.push('This deal uses ' + dm.name + ' benchmarks.');
   if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its benchmarks for this deal.');
   else if (!s && city && st && slotId && !dm) {
@@ -3121,7 +3128,7 @@ function refreshRentalMarketNote(type) {
   const dm = rentalDM()[type], slotId = getActiveMarketId(), using = dm ? dm.id : slotId;
   const parts = [];
   if (dm && dm.auto) parts.push('Using ' + dm.name + ' for this deal \u2014 change it above if you prefer.');
-  if (dm && dm.regionalOnly) parts.push(dm.name + ' market data comes with a paid plan or one of your market regions, so this deal uses ' + (type === 'rental' ? 'DealFit\u2019s defaults' : dm.region + ' regional figures') + ' \u2014 never another market\u2019s.');
+  if (dm && dm.regionalOnly) parts.push(dm.name + ' is not one of your plan\u2019s market regions, so this deal uses ' + (type === 'rental' ? 'DealFit\u2019s defaults' : dm.region + ' regional figures') + ' \u2014 never another market\u2019s.');
   else if (dm && !dm.auto) parts.push('This deal uses ' + dm.name + ' figures.');
   if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its figures for this deal.');
   if (city || st || dm) parts.push('Property tax follows the property\u2019s own county, whatever market you choose.');
@@ -3136,8 +3143,8 @@ function setRentalDealMarket(type, id, auto) {
 }
 function injectRentalMarketSelects() {
   for (const [type, p] of Object.entries(RENTAL_DM_P)) {
-    const st = document.getElementById(p + '-state');
-    const row = st && st.closest ? st.closest('.field-row') : null;
+    const st = document.getElementById(p + '-state'), ln = document.getElementById(p + '-loc-note');
+    const row = ln && ln.parentElement ? ln.parentElement : st && st.closest ? st.closest('.field-row') : null;   // DF-LOCATION: below County / ZIP
     if (!row || document.getElementById(p + '-deal-market')) continue;
     const box = document.createElement('div'); box.className = 'field full';
     const opts = PICKER_ALL.filter(m => (m.types || []).includes(RENTAL_DM_TYPE[type])).map(m => [m.id, String(m.name).replace(/\s*\u26a0.*$/, '').trim()]).sort((a, b) => a[1].localeCompare(b[1]));
@@ -3344,3 +3351,70 @@ function syncBandDefaults(prefix) {
   if (propertyBand(parseNumOpt(u.value)) !== u.dataset.band) syncBandDefaults(p);   // early-typed 5–8 count gets its band defaults (userEdited respected)
   u.addEventListener('input', () => syncBandDefaults(p));
 });
+
+// ─── DF-LOCATION (owner direction 2026-12-10) · where the property is ──────────────────────────────────────────────
+// State is a picker (no address needed); County, City, ZIP and Address stay optional. The note under them says how
+// complete the location is and never blocks an analysis. County suggestions are the counties DealFit holds tax data
+// for in the chosen state (any county may be typed). The "Market for this deal" list puts the property's own state's
+// markets first — a suggestion, never a choice made for the investor. Location, tax jurisdiction, market benchmarks and
+// plan entitlements stay separate (location.js / propertyTax.js / dealMarket.js / tiers.js). Rapid Fire asks for none of it.
+function setStateField(el, value) {
+  const code = toStateCode(value);
+  if (code || !value) { el.value = code; return; }
+  const raw = String(value);   // a saved value DealFit cannot read is kept, shown as saved — never silently dropped
+  if (![...(el.options || [])].some(o => o.value === raw) && document.createElement) {
+    const o = document.createElement('option'); o.value = raw; o.textContent = raw + ' (as saved)'; el.appendChild(o);
+  }
+  el.value = raw;
+}
+const LOC_PREFIXES = ['f', 'v', 'l', 'b'];
+const LOC_DEAL_MARKET = { f: 'f-deal-market', v: 'v-deal-market', l: 'l-deal-market', b: 'b-deal-market' };
+function fillStatePicker(el) {
+  if (!el || el.tagName !== 'SELECT' || el.dataset.filled || !document.createElement) return;
+  for (const [v, t] of stateOptions('').slice(1)) { const o = document.createElement('option'); o.value = v; o.textContent = t; el.appendChild(o); }
+  el.dataset.filled = '1';
+}
+function groupMarketSelect(sel, st) {
+  if (!sel || !sel.querySelectorAll || sel.dataset.groupedFor === (st || '')) return;
+  const keep = sel.value;
+  const opts = [...sel.querySelectorAll('option')];
+  const first = opts.find(o => o.value === ''), rest = opts.filter(o => o.value !== '');
+  const inSt = st ? rest.filter(o => String(o.textContent).trim().endsWith(' ' + st)) : [];
+  for (const g of [...sel.querySelectorAll('optgroup')]) g.remove();
+  if (first) sel.appendChild(first);
+  if (inSt.length) {
+    const g1 = document.createElement('optgroup'); g1.label = 'In ' + stateName(st); inSt.forEach(o => g1.appendChild(o)); sel.appendChild(g1);
+    const g2 = document.createElement('optgroup'); g2.label = 'All other markets'; rest.filter(o => !inSt.includes(o)).forEach(o => g2.appendChild(o)); sel.appendChild(g2);
+  } else rest.forEach(o => sel.appendChild(o));
+  sel.value = keep; sel.dataset.groupedFor = st || '';
+}
+function refreshLocation(p) {
+  const v = (id) => (document.getElementById(id)?.value || '').trim();
+  const s = locationStatus({ state: v(p + '-state'), county: v(p + '-county'), city: v(p + '-city'), zip: v(p + '-zip') });
+  const note = document.getElementById(p + '-loc-note');
+  if (note) note.textContent = s.note + (v(p + '-zip') && !s.zip ? (s.note ? ' ' : '') + 'A ZIP has 5 digits.' : '');
+  const dl = document.getElementById(p + '-county-list');
+  if (dl && dl.dataset.st !== s.state) { dl.innerHTML = countiesFor(s.state, TAX_JURISDICTIONS).map(c => '<option value="' + escapeHtml(c) + '">').join(''); dl.dataset.st = s.state; }
+  try { groupMarketSelect(document.getElementById(LOC_DEAL_MARKET[p]), s.state); } catch { /* sliced test pages */ }
+}
+for (const p of LOC_PREFIXES) {
+  try {
+    fillStatePicker(document.getElementById(p + '-state'));
+    for (const id of ['-addr', '-city', '-state', '-county', '-zip']) {
+      const el = document.getElementById(p + id);
+      if (el) { el.addEventListener('input', () => { try { refreshLocation(p); } catch {} }); el.addEventListener('change', () => { try { refreshLocation(p); } catch {} }); }
+    }
+    refreshLocation(p);
+  } catch (e) { console.warn('Location fields unavailable:', e); }
+}
+// The optional County and ZIP the investor entered, stamped on the result being saved (absent when blank, so an older
+// record keeps its exact shape). The engines never read them; the saved deal, the review prefill and the handoff can.
+function attachLocationExtras(type) {
+  const p = { flip: 'f', rental: 'v', ltr: 'l', brrr: 'b' }[type];
+  const r = type === 'flip' ? getLastFlipResult() : type === 'ltr' ? getLastLtrResult() : type === 'brrr' ? getLastBrrrResult() : type === 'rental' ? getLastRentalResult() : null;
+  if (!p || !r) return;
+  const g = (id) => (document.getElementById(id)?.value || '').trim();
+  const county = cleanCounty(g(p + '-county')), zip = cleanZip(g(p + '-zip'));
+  if (county) r.county = county; else delete r.county;
+  if (zip) r.zip = zip; else delete r.zip;
+}

@@ -264,7 +264,7 @@ console.log('— §F source pins —');
   ok(/ADDRESS_PREFIXES\.forEach\(wireAddressComponents\)/.test(mainSrc) && /if \(el\.dataset\.userEdited \|\| el\.dataset\.explicitBlank\) return;/.test(mainSrc), 'F3 the auto-fill is wired for f / v / l / b and yields to a user edit or an explicit blank');
   ok(/if \(value === null && \/-\(city\|state\)\$\/\.test\(id\)\) \{ el\.value = ''; el\.dataset\.explicitBlank = '1';/.test(mainSrc), 'F5 review hydration keeps a record\'s explicit null City / State blank AND protected (never resurrected by the parser)');
   ok(/delete el\.dataset\.explicitBlank;\s+\/\/ A1/.test(mainSrc), 'F6 resetAnalyzerProtection releases the marker');
-  for (const p of ['f', 'v', 'l', 'b']) ok(new RegExp(`id="${p}-city"[^>]*autocomplete="off"`).test(html) && new RegExp(`id="${p}-state"[^>]*autocapitalize="characters"`).test(html), `F4 ${p}-city / ${p}-state inputs exist with the expected attributes`);
+  for (const p of ['f', 'v', 'l', 'b']) ok(new RegExp(`id="${p}-city"[^>]*autocomplete="off"`).test(html) && new RegExp(`<select id="${p}-state"[^>]*>`).test(html) && new RegExp(`id="${p}-county"`).test(html) && new RegExp(`id="${p}-zip"[^>]*inputmode="numeric"`).test(html), `F4 ${p}-city input, ${p}-state picker and optional ${p}-county / ${p}-zip exist (re-pinned: DF-LOCATION, owner direction 2026-12-10 — State is chosen without an address)`);
 }
 
 console.log(`\naddrfields: ${pass} passed, ${fail} failed`);

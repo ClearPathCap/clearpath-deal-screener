@@ -136,7 +136,7 @@ if (have) {
   const ALLOWED = ['docs/index.html', 'docs/src/css/styles.css', 'docs/src/js/main.js', 'docs/src/js/sheetfocus.js'];
   const RF_NEW = ['docs/src/js/rapidFire.js', 'docs/src/js/rapidFireView.js'];
   // Underwriting C2 (2026-12-10, owner direction): ONE new pure module — investment-property tax and itemized holding costs. New at the base only.
-  const UW2_NEW = ['docs/src/js/propertyTax.js', 'docs/src/js/dealMarket.js', 'docs/src/js/uwSteps.js'];
+  const UW2_NEW = ['docs/src/js/propertyTax.js', 'docs/src/js/dealMarket.js', 'docs/src/js/uwSteps.js', 'docs/src/js/location.js'];   // DF-LOCATION (owner direction 2026-12-10)
   const RF_LOAN_SWAPS = [
     ["\n    // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.\n    assumedLoan: flag('f-loan', 'rfDefault'),", ''],
     ['adoptedTarget = null, assumedLoan = false, repSource', 'adoptedTarget = null, repSource'],

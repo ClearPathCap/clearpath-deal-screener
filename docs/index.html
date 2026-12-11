@@ -341,10 +341,22 @@
       <input type="text" id="f-city" placeholder="e.g. Charlotte" autocomplete="off">
     </div>
     <div class="field">
-      <label for="f-state">State <span>(2-letter)</span></label>
-      <input type="text" id="f-state" placeholder="e.g. NC" maxlength="20" autocapitalize="characters" autocomplete="off">
+      <label for="f-state">State <span>(optional)</span></label>
+      <select id="f-state" autocomplete="address-level1"><option value="">Choose state</option></select>
     </div>
   </div>
+  <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
+  <div class="field-row">
+    <div class="field">
+      <label for="f-county">County <span>(optional)</span></label>
+      <input type="text" id="f-county" list="f-county-list" placeholder="e.g. York" autocomplete="off"><datalist id="f-county-list"></datalist>
+    </div>
+    <div class="field">
+      <label for="f-zip">ZIP <span>(optional)</span></label>
+      <input type="text" id="f-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+    </div>
+  </div>
+  <div class="field full"><div class="field-hint" id="f-loc-note" aria-live="polite"></div></div>
   <!-- 2026-12-10 owner direction: the market for THIS deal (benchmarks). Property tax always follows the property's own county. -->
   <div class="field full">
     <label for="f-deal-market">Market for this deal</label>
@@ -507,10 +519,22 @@
       <input type="text" id="v-city" placeholder="e.g. Myrtle Beach" autocomplete="off">
     </div>
     <div class="field">
-      <label for="v-state">State <span>(2-letter)</span></label>
-      <input type="text" id="v-state" placeholder="e.g. SC" maxlength="20" autocapitalize="characters" autocomplete="off">
+      <label for="v-state">State <span>(optional)</span></label>
+      <select id="v-state" autocomplete="address-level1"><option value="">Choose state</option></select>
     </div>
   </div>
+  <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
+  <div class="field-row">
+    <div class="field">
+      <label for="v-county">County <span>(optional)</span></label>
+      <input type="text" id="v-county" list="v-county-list" placeholder="e.g. York" autocomplete="off"><datalist id="v-county-list"></datalist>
+    </div>
+    <div class="field">
+      <label for="v-zip">ZIP <span>(optional)</span></label>
+      <input type="text" id="v-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+    </div>
+  </div>
+  <div class="field full"><div class="field-hint" id="v-loc-note" aria-live="polite"></div></div>
   <!-- Wave A · A4 (2026-09-06): optional property facts for the CPC handoff. Blank = unknown — nothing is defaulted, stored or serialized until the user supplies it; no STR computation depends on either. -->
   <div class="field-row">
     <div class="field">
@@ -680,10 +704,22 @@
         <input type="text" id="l-city" placeholder="e.g. Memphis" autocomplete="off">
       </div>
       <div class="field">
-        <label for="l-state">State <span>(2-letter)</span></label>
-        <input type="text" id="l-state" placeholder="e.g. TN" maxlength="20" autocapitalize="characters" autocomplete="off">
+        <label for="l-state">State <span>(optional)</span></label>
+        <select id="l-state" autocomplete="address-level1"><option value="">Choose state</option></select>
       </div>
     </div>
+    <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
+    <div class="field-row">
+      <div class="field">
+        <label for="l-county">County <span>(optional)</span></label>
+        <input type="text" id="l-county" list="l-county-list" placeholder="e.g. York" autocomplete="off"><datalist id="l-county-list"></datalist>
+      </div>
+      <div class="field">
+        <label for="l-zip">ZIP <span>(optional)</span></label>
+        <input type="text" id="l-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+      </div>
+    </div>
+    <div class="field full"><div class="field-hint" id="l-loc-note" aria-live="polite"></div></div>
     <div class="field-row">
       <div class="field">
         <label for="l-price">Purchase price</label>
@@ -855,10 +891,22 @@
         <input type="text" id="b-city" placeholder="e.g. Indianapolis" autocomplete="off">
       </div>
       <div class="field">
-        <label for="b-state">State <span>(2-letter)</span></label>
-        <input type="text" id="b-state" placeholder="e.g. IN" maxlength="20" autocapitalize="characters" autocomplete="off">
+        <label for="b-state">State <span>(optional)</span></label>
+        <select id="b-state" autocomplete="address-level1"><option value="">Choose state</option></select>
       </div>
     </div>
+    <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
+    <div class="field-row">
+      <div class="field">
+        <label for="b-county">County <span>(optional)</span></label>
+        <input type="text" id="b-county" list="b-county-list" placeholder="e.g. York" autocomplete="off"><datalist id="b-county-list"></datalist>
+      </div>
+      <div class="field">
+        <label for="b-zip">ZIP <span>(optional)</span></label>
+        <input type="text" id="b-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+      </div>
+    </div>
+    <div class="field full"><div class="field-hint" id="b-loc-note" aria-live="polite"></div></div>
     <div class="field-row">
       <div class="field">
         <label for="b-price">Purchase price</label>

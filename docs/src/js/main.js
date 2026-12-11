@@ -3321,6 +3321,45 @@ function chooseFinMethod(mode) {
 }
 if (typeof window !== 'undefined') window.chooseFinMethod = chooseFinMethod;   // the radios call it inline (no ids: they mirror the loan fields, they are not deal data)
 for (const id of ['f-rate', 'f-points']) document.getElementById(id)?.addEventListener('input', refreshFinNote);
+// ─── DF-UX UX-11 (2026-12-11): in-context "What is this?" for the key Fix & Flip figures ───────────────────────────
+// Each tile / breakdown row whose label matches gets a small ? button that opens a one-paragraph explanation beside it.
+// Display only: the explanations restate the glossary (which stays) and change no number.
+const METRIC_HELP = [
+  [/^Projected profit|^Net profit/i, 'The estimated profit: the sale price (ARV) minus selling costs, purchase, repairs, buying costs, holding costs, loan interest and points. An estimate (est.), not a promise.'],
+  [/^Stress-test(ed)? profit/i, 'A simple what-if: profit if the sale price comes in 5% lower, repairs run 10% higher and the hold lasts one more month. If it stays positive, one surprise is less likely to erase the profit.'],
+  [/^Your target/i, 'The least profit you will accept. You set it, and it sets your walk-away price. “Met” or “short” compares it with the projected profit.'],
+  [/ROI|^Return on cash/i, 'Return on cash: profit ÷ the cash you put in — the part of the purchase and repairs not financed, plus buying costs, holding costs, interest and points.', 'Return on cash (ROI)'],
+  [/^Margin of Safety/i, 'How much cushion the deal has, from the stress test: Strong when the stressed profit is still at least half your target, Tight when it stays positive but below that, and Fails when the stress test loses money.'],
+  [/^Max price for your target/i, 'The highest purchase price that still leaves your minimum profit target, with every other number as entered.'],
+  [/rule price$/i, 'A quick screening rule of thumb: 70% of the after-repair value minus repairs (75% if you do the work yourself). A first filter, not your ceiling.'],
+  [/^LTV/i, 'Loan-to-value: the loan ÷ the after-repair value (ARV). Lower means less leverage against what the finished property is worth.'],
+  [/^LTC/i, 'Loan-to-cost: the loan ÷ the purchase price plus repairs — how much of the project the loan covers. Over 100% means the loan is larger than the cost, which is not a realistic loan.'],
+  [/^Price \/ ARV|^Price\/ARV/i, 'The purchase price ÷ the after-repair value. Lower leaves more room for costs and profit.'],
+  [/^Return on total cost/i, 'Return on total cost: profit ÷ the whole project cost (purchase, repairs, buying, holding and financing costs, before selling costs). It compares deals whatever the financing.'],
+  [/^Break-even resale/i, 'The sale price at which the profit is $0 after selling costs.'],
+];
+function addMetricHelp(root) {
+  if (!root || !root.querySelectorAll) return;
+  for (const lab of root.querySelectorAll('.metric .mlabel, .brow .bl')) {
+    if (lab.querySelector && lab.querySelector('.mhelp')) continue;
+    const name = String(lab.textContent || '').trim();
+    const hit = METRIC_HELP.find(([re]) => re.test(name));
+    if (!hit) continue;
+    const host = lab.closest ? lab.closest('.metric, .brow') : null;
+    if (!host) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mhelp'; b.textContent = '?'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', 'What is ' + (hit[2] || name) + '?');
+    const p = document.createElement('div'); p.className = 'mhelp-text'; p.hidden = true; p.textContent = hit[1];
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); });
+    lab.appendChild(b); host.appendChild(p);
+  }
+}
+for (const id of ['flip-metrics', 'flip-breakdown']) {
+  const el = document.getElementById(id);
+  if (!el) continue;
+  addMetricHelp(el);
+  if (typeof MutationObserver === 'function') new MutationObserver(() => addMetricHelp(el)).observe(el, { childList: true });
+}
 // The loan box is a plain dollar field again before a saved deal or a cleared form writes into it (review r1 H1).
 function resetLoanMode() {
   const loan = document.getElementById('f-loan');

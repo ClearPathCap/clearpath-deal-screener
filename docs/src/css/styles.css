@@ -1265,3 +1265,8 @@ body.uw-wide .uw-current{display:none}
 /* DF-UX UX-05 (2026-12-11): one recalculation action once a result is on screen */
 #page-flip.uw-has-result .btn-analyze{display:none}
 .stale-notice .stale-update{margin-left:8px;min-height:36px;padding:6px 12px;border-radius:10px;border:1px solid var(--accent,#22c55e);background:var(--accent,#22c55e);color:#04130a;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+/* DF-UX UX-11 (2026-12-11): in-context metric help */
+.mhelp{display:inline-grid;place-items:center;width:20px;height:20px;min-width:20px;margin-left:6px;padding:0;border-radius:50%;border:1px solid var(--border-strong,rgba(255,255,255,.3));background:transparent;color:inherit;font:inherit;font-size:11px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle;opacity:.8}
+.mhelp:focus-visible{outline:2px solid var(--accent,#22c55e);outline-offset:2px}
+.mhelp-text{flex-basis:100%;width:100%;margin-top:6px;font-size:12px;line-height:1.45;opacity:.85;text-transform:none;letter-spacing:normal;font-weight:400}
+.brow{flex-wrap:wrap}

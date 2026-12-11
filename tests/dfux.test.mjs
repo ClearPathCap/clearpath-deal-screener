@@ -138,6 +138,17 @@ const uw = src('docs/src/js/uwSteps.js');
      'U05a with a result on screen the separate Analyze is hidden; the stale notice carries "Update results"');
   ok((html.match(/>Analyze This Deal<\/button>/g) || []).length >= 2 && /res\.classList\.toggle\('is-stale', !!on\)/.test(main) && /b\.disabled = !!on;/.test(main), 'U05b stale protection kept: the stale result dims and its plan / funding actions stay disabled'); }
 
+// ── UX-11 · in-context explanations for the key figures; the full glossary stays ─────────────────────────────────────
+{ const main = src('docs/src/js/main.js'), html = src('docs/index.html'), fin = src('docs/src/js/finance.js');
+  ok(/const METRIC_HELP = \[/.test(main) && /function addMetricHelp\(root\)/.test(main) && /for \(const id of \['flip-metrics', 'flip-breakdown'\]\)/.test(main) && /id="flip-glossary-body"/.test(html),
+     'U11a every key tile and breakdown row gets a "?" explanation; the full glossary is kept');
+  ok(/Loan-to-cost: the loan ÷ the purchase price plus repairs/.test(main) && /Loan-to-value: the loan ÷ the after-repair value \(ARV\)/.test(main)
+     && /Return on cash: profit ÷ the cash you put in/.test(main) && /Return on total cost: profit ÷ the whole project cost/.test(main), 'U11b LTC, LTV, return on cash and return on cost explained as DealFit computes them');
+  // the stress test and margin of safety, checked against the engine itself
+  ok(/arv: arv \* 0\.95, rep: rep \* 1\.1, hold: hold \+ 1,/.test(fin) && /sale price comes in 5% lower, repairs run 10% higher and the hold lasts one more month/.test(main)
+     && /const strongBar = target > 0 \? 0\.5 \* target : 25000;/.test(fin) && /Strong when the stressed profit is still at least half your target, Tight when it stays positive but below that, and Fails when the stress test loses money/.test(main),
+     'U11c the stress-test and margin-of-safety explanations match finance.js (ARV −5%, rehab +10%, +1 month; Strong ≥ half the target)'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

@@ -144,25 +144,28 @@ export const STATE_TAX_RULES = Object.freeze({
 
 // DF-TAX-PLANNING (Aaron 2026-12-11): official state-level planning rates for DC, WA and WI. Used ONLY when DealFit has
 // neither the property's own jurisdiction (TAX_JURISDICTIONS) nor a same-state market rate; every other state keeps the
-// flagged 1.25% fallback. Always flagged: none is the property's own bill. Evidence, tax years and excerpts:
-// _scratch taxnat\DC_WA_WI_PLANNING_RATE_EVIDENCE_2026-12-11.md (+ the 2026-12-11 pre-build addendum).
+// flagged 1.25% fallback. Always flagged: none is the property's own bill. Official sources: D.C. Code § 47-812 and § 47-813;
+// otr.cfo.dc.gov/page/real-property-tax-rates and /page/real-property-faqs; WA DOR "Property Tax Levies Due in 2025"; WI DOR tvc25.
 // Refresh triggers (re-check, never auto-applied):
-//   DC — an enacted Council act changing the Class 1A/1B rates or the Class 1B threshold (draft +$0.01 / +$0.10 proposals were
+//   DC — the yearly Class 1B threshold indexing (each Oct. 1 tax year; $2,500,000 TY2025 → $2,558,000 TY2026 → $2,645,000 TY2027);
+//        the Mayor's Class 1A/1B rate computation under § 47-812(b-12)(4) (submitted by Jan. 5); an enacted Council act changing the
+//        Class 1A/1B rates or the Class 1B threshold (draft +$0.01 / +$0.10 proposals were
 //        circulated 2026-09-15, not enacted when checked 2026-12-11); enactment of B26-0802 (Class 1C, $2.50 on non-homestead
-//        1–2 unit property over the threshold, long-term market-rent rentals exempt as introduced); each Oct. 1 tax year.
+//        1–2 unit property over the threshold, long-term market-rent rentals exempt as introduced); any change on OTR's rate or FAQ pages.
 //   WA — DOR's next statewide levy statistics (DOR: "Reformatted 2026 Property Tax Statistics Coming Winter 2027").
 //   WI — DOR's "2026 Town, Village and City Taxes" (taxes levied 2026, collected 2027).
 export const STATE_PLANNING_RATES = Object.freeze({
   DC: Object.freeze({
-    rate: 0.0085, tier: Object.freeze({ maxUnits: 2, above: 2558000, rate: 0.01 }), confidence: 'High',
-    label: 'District of Columbia residential rate', taxYear: 'tax year 2025 onward (in force for tax year 2027, Oct. 1, 2026 – Sept. 30, 2027)',
-    source: 'D.C. Code § 47-812(b-12); DC Office of Tax and Revenue, Real Property Tax Rates', url: 'https://otr.cfo.dc.gov/page/real-property-tax-rates',
+    rate: 0.0085, tier: Object.freeze({ maxUnits: 2, above: 2645000, rate: 0.01 }), confidence: 'High',
+    label: 'District of Columbia residential rate', taxYear: 'rate: tax year 2025 onward, as published for tax year 2027 (Oct. 1, 2026 – Sept. 30, 2027); Class 1B threshold: $2,645,000 for tax year 2027, indexed yearly',
+    source: 'D.C. Code § 47-812(b-12); DC Office of Tax and Revenue, Real Property Tax Rates and Real Property FAQs', url: 'https://otr.cfo.dc.gov/page/real-property-tax-rates',
+    thresholdUrl: 'https://otr.cfo.dc.gov/page/real-property-faqs',
     text: 'Estimated at the District of Columbia’s residential rate, $0.85 per $100 of assessed value (D.C. Code § 47-812, tax year 2025 onward; confidence: High). '
-      + 'A rental pays it on its full value: the homestead deduction and the 10% yearly assessment cap apply only to an owner’s own home. '
-      + 'A 1–2 unit property pays $1.00 per $100 on value above $2,558,000. '
+      + 'An investment property pays it on its full value: the homestead deduction and the 10% yearly assessment cap apply only to an owner’s own home. '
+      + 'A 1–2 unit property (other than a housing cooperative) pays $1.00 per $100 on value above $2,645,000 (tax year 2027; the threshold rises each year). '
       + 'Exceptions: property DC lists as vacant is taxed at $5 and blighted property at $10 per $100, and transient use such as a hotel is commercial (from $1.65 per $100); a licensed short-term rental stays residential. '
       + 'DC assesses at market value, which may differ from the price. '
-      + 'Source: DC Office of Tax and Revenue, Real Property Tax Rates (otr.cfo.dc.gov/page/real-property-tax-rates). Not a tax bill — verify with DC’s Office of Tax and Revenue.' }),
+      + 'Source: DC Office of Tax and Revenue, Real Property Tax Rates and Real Property FAQs (otr.cfo.dc.gov). Not a tax bill — verify with DC’s Office of Tax and Revenue.' }),
   WA: Object.freeze({
     rate: 0.00896, confidence: 'Medium',
     label: 'Washington statewide average rate', taxYear: 'taxes due in 2025 (latest DOR statewide figure)',

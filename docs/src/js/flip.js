@@ -52,9 +52,9 @@ export function flipHoldMarket(slug) {
   const name = String((entry && entry.name) || (FLIP_MARKETS[slug] && FLIP_MARKETS[slug].name) || '').trim();
   return name ? { name, taxRate: LTR_MARKETS[slug] ? LTR_MARKETS[slug].taxRate : null } : null;
 }
-export function flipHoldingFor({ slug = null, price = 0, city = '', state = '', regionalOnly = false } = {}) {
+export function flipHoldingFor({ slug = null, price = 0, city = '', state = '', regionalOnly = false, units } = {}) {
   const mk = flipHoldMarket(slug);
-  return holdingEstimate({ state, city, value: price, market: mk && regionalOnly ? { ...mk, taxRate: null } : mk, fallbackPct: RF_TAX_FALLBACK_PCT });   // C2 §4A L2: a locked market's own rate is not used
+  return holdingEstimate({ state, city, value: price, market: mk && regionalOnly ? { ...mk, taxRate: null } : mk, fallbackPct: RF_TAX_FALLBACK_PCT, units });   // C2 §4A L2: a locked market's own rate is not used
 }
 // The four itemized inputs. Each holds DealFit's estimate until the investor types in it; the total in Monthly hold
 // cost is their sum while the investor has not typed a total of their own.
@@ -86,7 +86,7 @@ export function refreshFlipHolding() {
   const carryEl = document.getElementById('f-carry');
   if (!carryEl) return null;
   const v = (id) => (document.getElementById(id)?.value || '').trim();
-  const est = flipHoldingFor({ slug: _presetMarket ? _presetMarket.slug : null, price: parseComma(v('f-ask')) || 0, city: v('f-city'), state: v('f-state'), regionalOnly: !!(_dealMarket && _dealMarket.regionalOnly) });
+  const est = flipHoldingFor({ slug: _presetMarket ? _presetMarket.slug : null, price: parseComma(v('f-ask')) || 0, city: v('f-city'), state: v('f-state'), regionalOnly: !!(_dealMarket && _dealMarket.regionalOnly), units: parseInt(v('f-units'), 10) || undefined });   // DF-TAX-PLANNING: units unknown = 1–2
   est.basis = parseComma(v('f-ask')) || 0;
   _holdEst = est;
   const items = holdItemsNow(est);

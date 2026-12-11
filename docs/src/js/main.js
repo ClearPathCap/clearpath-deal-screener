@@ -3032,7 +3032,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 // chose to itemize). Nothing here touches a reviewed saved deal's total.
 {
   const refreshHold = () => { try { refreshFlipHolding(); updateCarryTotal(); } catch { /* sliced test pages */ } };
-  for (const id of ['f-ask', 'f-addr', 'f-city', 'f-state']) {
+  for (const id of ['f-ask', 'f-addr', 'f-city', 'f-state', 'f-units']) {   // DF-TAX-PLANNING: f-units (DC Class 1B tier)
     const el = document.getElementById(id);
     if (el) { el.addEventListener('input', refreshHold); el.addEventListener('change', refreshHold); }
   }

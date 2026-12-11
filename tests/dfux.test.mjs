@@ -71,7 +71,7 @@ const uw = src('docs/src/js/uwSteps.js');
      && /self-perform repair estimates run about 30–40% below hired-contractor estimates, mostly from labor/.test(html) && !/saves 20–35% on labor/.test(html),
      'U10c self-renovation copy says what the estimator does: about 30–40% below hired estimates (' + offs.map(x => Math.round(x * 100) + '%').join(', ') + ')');
   ok(/Add roughly 40–60% to self-perform ranges/.test(html) && offs.every(x => { const up = 1 / (1 - x) - 1; return up >= 0.40 && up <= 0.62; }), 'U10d hiring out adds roughly 40–60% (inverse of the same ratios)');
-  ok(/if \(!repEl\.dataset\.userEdited\)|!el\.dataset\.userEdited|dataset\.userEdited/.test(rep), 'U10e the repair estimator still respects a typed repair budget (userEdited)'); }
+  ok(/if \(repField && !repField\.dataset\.userEdited\) \{/.test(rep), 'U10e the repair estimator still respects a typed repair budget (userEdited)'); }
 
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');

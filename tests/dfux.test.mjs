@@ -115,6 +115,14 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(/so those price scenarios are hypothetical under this financing — this result at the asking price stands\./.test(flip) && /\(fixedLoanAt\.length \? ' \(hypothetical with your fixed loan\)' : ''\)/.test(flip),
      'U02c the verdict and its plan button say so, while the asking-price result is not suppressed'); }
 
+// ── UX-03 · wider negotiation plan on desktop, opening offer and walk-away side by side; stacked on phones ───────────
+{ const html = src('docs/index.html'), main = src('docs/src/js/main.js');
+  ok(/<div class="modal-backdrop" id="modal-maxoffer">\n\s*<div class="modal modal-wide" role="dialog"/.test(html), 'U03a the negotiation sheet is a wide modal');
+  ok(/@media \(min-width:760px\)\{\n\s*#modal-maxoffer \.modal\.modal-wide\{max-width:880px;width:calc\(100vw - 48px\);max-height:90vh\}/.test(css)
+     && /\.plan-cols\.plan-cols-2\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(css) && /\.plan-cols\{display:block\}/.test(css),
+     'U03b two equal columns from 760px; one column (stacked) below');
+  ok(/cols\.push\('<div class="plan-col">' \+ title\('At the opening offer — '/.test(main) && /cols\.push\('<div class="plan-col">' \+ title\('At the walk-away price — '/.test(main), 'U03c each scenario is its own column with the same rows'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

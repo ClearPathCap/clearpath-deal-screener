@@ -1251,3 +1251,12 @@ body.uw-wide .uw-current{display:none}
 .fin-opt.is-on{border-color:var(--accent,#22c55e);background:rgba(34,197,94,.07)}
 .fin-opt input{margin-top:3px;accent-color:var(--accent,#22c55e)}.fin-opt span{display:flex;flex-direction:column;gap:2px}.fin-opt small{font-size:12px;opacity:.75;line-height:1.35}
 .fin-explain{margin:0 0 10px}.pts-out,.lev-out{line-height:1.45}
+/* DF-UX UX-03 (2026-12-11): a wider negotiation plan on desktop; opening offer and walk-away side by side; stacked on phones */
+.plan-cols{display:block}.plan-col{min-width:0}
+@media (min-width:760px){
+  #modal-maxoffer .modal.modal-wide{max-width:880px;width:calc(100vw - 48px);max-height:90vh}
+  #modal-maxoffer .plan-ladder{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plan-cols.plan-cols-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px;align-items:start}
+  .plan-cols.plan-cols-2 .plan-sec-title{min-height:3.2em}
+}
+#maxoffer-body .plan-col .detail-row .dl{min-width:0}

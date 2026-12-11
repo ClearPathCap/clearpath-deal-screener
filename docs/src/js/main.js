@@ -1665,14 +1665,11 @@ function renderFlipPlanHTML(data) {
   } else if (sc.counter === null) {
     parts.push('<p style="margin:10px 0 0">DealFit&#8217;s suggested project-profit range is not achievable under current assumptions, so no comfortable opening offer is suggested. Your walk-away price above still holds.</p>');
   }
-  if (sc.atCounter && !sc.askBelowWalkAway && sc.counter !== null) {
-    parts.push(title('At the opening offer — ' + fmt(sc.counter)));
-    parts.push(scenarioRows(sc.atCounter));
-  }
-  if (sc.atWalkAway) {
-    parts.push(title('At the walk-away price — ' + fmt(sc.walkAway)));
-    parts.push(scenarioRows(sc.atWalkAway));
-  }
+  // DF-UX UX-03: the two scenarios sit side by side on a wide screen (stacked on phones) so the same rows compare across.
+  const cols = [];
+  if (sc.atCounter && !sc.askBelowWalkAway && sc.counter !== null) cols.push('<div class="plan-col">' + title('At the opening offer — ' + fmt(sc.counter)) + scenarioRows(sc.atCounter) + '</div>');
+  if (sc.atWalkAway) cols.push('<div class="plan-col">' + title('At the walk-away price — ' + fmt(sc.walkAway)) + scenarioRows(sc.atWalkAway) + '</div>');
+  if (cols.length) parts.push('<div class="plan-cols' + (cols.length === 2 ? ' plan-cols-2' : '') + '">' + cols.join('') + '</div>');
   parts.push(title('Your numbers vs DealFit'));
   parts.push(row('Your Min Profit Target', fmt(sc.target)));
   parts.push(row('DealFit suggested project profit', fmt(g.low) + '–' + fmt(g.high) + ' (est.)'));

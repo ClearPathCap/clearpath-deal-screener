@@ -302,17 +302,20 @@ export function analyzeFlip() {
   const mos = mosLabel(marginOfSafety);
   refreshFlipGuide(nego, target);
   const carryEl0 = document.getElementById('f-carry');
+  // DF-UX UX-02: the negotiation prices at which the entered FIXED loan would exceed purchase plus repairs.
+  const fixedLoanAt = financed && !pctMode && nego ? [['opening offer', nego.counter], ['walk-away price', nego.walkAway]].filter(([, P]) => P > 0 && loan > P + rep).map(([w, P]) => ({ w, P, loan, ltc: loan / (P + rep) * 100 })) : [];
   renderFlipChecks(flipResultChecks({
     warnings: vErr.warnings, financed, carrySource: _presetText['f-carry'] != null && carryEl0 && String(carryEl0.value).trim() === _presetText['f-carry'] && !carryEl0.dataset.userEdited ? 'estimate' : 'other',
     taxEstimate: _holdEst ? _holdEst.tax : null,
-    fixedLoanAt: financed && !pctMode && nego ? [['opening offer', nego.counter], ['walk-away price', nego.walkAway]].filter(([, P]) => P > 0 && loan > P + rep).map(([w, P]) => ({ w, P, loan, ltc: loan / (P + rep) * 100 })) : [],
+    fixedLoanAt,
     carry, market: _presetMarket, city: (document.getElementById('f-city')?.value || '').trim(), state: (document.getElementById('f-state')?.value || '').trim(),
   }));
 
   document.getElementById('flip-verdict').className = 'verdict ' + cls;
   document.getElementById('fvtag').textContent   = cls === 'hot' ? 'STRONG SIGNAL' : cls === 'warm' ? 'NEEDS REVIEW' : 'NOT A DEAL';
   document.getElementById('fvlabel').textContent = verdict;
-  document.getElementById('fvsub').textContent   = vsub + (cls === 'hot' && marginOfSafety === 'tight' ? ' Strong signal, thin cushion.' : '');
+  document.getElementById('fvsub').textContent   = vsub + (cls === 'hot' && marginOfSafety === 'tight' ? ' Strong signal, thin cushion.' : '')
+    + (fixedLoanAt.length ? ' At the ' + fixedLoanAt.map(x => x.w).join(' and the ') + ' your fixed ' + fmt(loan) + ' loan would be more than the purchase plus repairs, so those price scenarios are hypothetical under this financing — this result at the asking price stands.' : '');   // DF-UX UX-02
 
   // Track D → design wave: the verdict is explorable — a NON-MUTATING
   // negotiation plan (counter, walk-away, both scenarios). Offered whenever a
@@ -323,7 +326,7 @@ export function analyzeFlip() {
     if (maxOffer > 0) {
       whatifBtn.style.display = '';
       whatifBtn.textContent = (nego && !nego.noWorkablePrice && nego.counter !== null && ask > nego.walkAway)
-        ? 'Plan it: counter ' + fmt(nego.counter) + ' · walk above ' + fmt(nego.walkAway) + ' →'
+        ? 'Plan it: counter ' + fmt(nego.counter) + ' · walk above ' + fmt(nego.walkAway) + (fixedLoanAt.length ? ' (hypothetical with your fixed loan)' : '') + ' →'
         : 'Open your negotiation plan →';
     } else {
       whatifBtn.style.display = 'none';

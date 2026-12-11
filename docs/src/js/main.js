@@ -1622,19 +1622,23 @@ function renderFlipPlanHTML(data) {
       : a.rangeStatus === 'above' ? 'Above DealFit range' : 'Below DealFit range';
     const stressTxt = fmt(Math.round(a.stressedProfit)) + (a.stressedProfit >= 0 && a.stressedProfit < sc.target ? ' — ' + fmt(Math.round(sc.target - a.stressedProfit)) + ' short of your target' : '');
     const out = [];
+    // DF-UX UX-02: under a fixed loan larger than purchase plus rehab the scenario is HYPOTHETICAL — the math stays, but no
+    // green, PASS or "Inside" signal may suggest it is a viable deal.
+    const hypo = !!a.loanExceedsCost, noGreen = (c) => hypo && c === 'good' ? '' : c;
+    if (hypo) out.push('<div class="plan-flag bad plan-hypo">Hypothetical — not realistic under the financing you entered. The figures below show the math only.</div>');
     if (a.loan > 0) {
       out.push(row('Loan (est.)' + (sc.loanMode === 'pct' ? ' — ' + sc.levPurchase + '% of price + ' + sc.levRehab + '% of rehab' : ' — fixed'), fmt(Math.round(a.loan)) + ' · ' + (Math.round(a.ltc * 10) / 10) + '% LTC', a.loanExceedsCost ? 'bad' : ''));
       if (a.loanExceedsCost) out.push('<div class="plan-flag bad">At this price the ' + fmt(Math.round(a.loan)) + ' loan is more than the purchase plus rehab (' + (Math.round(a.ltc * 10) / 10) + '% of cost). That is not a realistic loan, so the cash and ROI figures below are not meaningful. Enter your financing as percentages to re-figure the loan at each price.</div>');
     }
     out.push(
-      row('Projected profit', fmt(a.profit), pCls),
+      row('Projected profit' + (hypo ? ' (hypothetical)' : ''), fmt(a.profit), noGreen(pCls)),
       row('Cash invested', a.loanExceedsCost ? 'n/a' : fmt(Math.round(a.cashIn))),
       row('Cash-on-Cash ROI', a.loanExceedsCost ? 'n/a' : pct(a.roi), a.loanExceedsCost ? '' : pCls),
       row('Total project cost (incl. selling costs)', fmt(Math.round(a.totalProject))),
-      row('Your Min Profit Target', a.targetMet ? 'PASS' : 'FAIL — ' + fmt(sc.target - a.profit) + ' short', a.targetMet ? 'good' : 'bad'),
-      row('DealFit suggested range', range, a.rangeStatus === 'below' ? 'warn' : 'good'),
-      row('Stress-test profit (ARV −5%, rehab +10%, +1mo)', stressTxt, a.stressedProfit < 0 ? 'bad' : a.stressedProfit < sc.target ? 'warn' : 'good'),
-      row('Margin of safety', mos.label, mos.cls),
+      row('Your Min Profit Target', a.targetMet ? (hypo ? 'Met on paper only — not under this financing' : 'PASS') : 'FAIL — ' + fmt(sc.target - a.profit) + ' short', a.targetMet ? noGreen('good') : 'bad'),
+      row('DealFit suggested range', range, a.rangeStatus === 'below' ? 'warn' : noGreen('good')),
+      row('Stress-test profit (ARV −5%, rehab +10%, +1mo)', stressTxt, a.stressedProfit < 0 ? 'bad' : a.stressedProfit < sc.target ? 'warn' : noGreen('good')),
+      row('Margin of safety', mos.label, noGreen(mos.cls)),
     );
     return out.join('');
   };

@@ -102,6 +102,19 @@ const uw = src('docs/src/js/uwSteps.js');
      'U04e the method is read from the fields (saved deals, transfers and Clear & New show their own); loanMode saving unchanged');
   ok(!/f-fin-method/.test(src('docs/src/js/finance.js')), 'U04f the engine is untouched'); }
 
+// ── UX-02 · a fixed loan larger than purchase + rehab at a negotiation price: that scenario is hypothetical ─────────
+{ const main = src('docs/src/js/main.js'), flip = src('docs/src/js/flip.js'), F = await import('../docs/src/js/finance.js');
+  // Rock Hill with the fixed $164,750 loan: at the opening offer and walk-away price the loan exceeds purchase + rehab.
+  const sc = F.computeNegotiationScenario({ ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 2, cc2: 8, carry: 712, loan: 164750, rate: 0.11, points: 0.03, self: false, target: 30000 });   // cc in percent here
+  const both = [sc && sc.atCounter, sc && sc.atWalkAway].filter(Boolean);
+  ok(both.length === 2 && both.every(a => a.loanExceedsCost === true && 164750 > a.price + 50000 && Number.isFinite(a.profit)), 'U02a Rock Hill fixed $164,750: opening offer $' + (sc && sc.counter) + ' and walk-away $' + (sc && sc.walkAway) + ' both exceed purchase + rehab; the profit math is still computed');
+  ok(/const hypo = !!a\.loanExceedsCost, noGreen = \(c\) => hypo && c === 'good' \? '' : c;/.test(main) && /Hypothetical — not realistic under the financing you entered\. The figures below show the math only\./.test(main)
+     && /'Projected profit' \+ \(hypo \? ' \(hypothetical\)' : ''\), fmt\(a\.profit\), noGreen\(pCls\)\)/.test(main) && /Met on paper only — not under this financing/.test(main)
+     && /a\.targetMet \? noGreen\('good'\) : 'bad'/.test(main) && /'warn' : noGreen\('good'\)\),\n\s*row\('Stress-test profit/.test(main) && /row\('Margin of safety', mos\.label, noGreen\(mos\.cls\)\)/.test(main),
+     'U02b hypothetical scenarios keep their math but lose every green / PASS / "inside range" signal');
+  ok(/so those price scenarios are hypothetical under this financing — this result at the asking price stands\./.test(flip) && /\(fixedLoanAt\.length \? ' \(hypothetical with your fixed loan\)' : ''\)/.test(flip),
+     'U02c the verdict and its plan button say so, while the asking-price result is not suppressed'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

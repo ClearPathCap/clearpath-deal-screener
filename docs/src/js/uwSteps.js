@@ -183,8 +183,13 @@ export function initUwSteps({ analyze } = {}) {
   tagBlocks(page);
   page.classList.add('uw-steps');
   // Desktop workspace: the app column widens only while Fix & Flip is the page showing (a body class; no :has()).
-  const wide = () => { document.body.classList.toggle('uw-wide', page.classList.contains('active')); if (page.classList.contains('active')) uwRefresh(); };   // arriving on the page (e.g. from Rapid Fire) refreshes the live result
+  // DF-UX UX-01: one condition for the whole desktop layout — Fix & Flip showing AND a viewport of 1024px or more — re-checked on
+  // resize / zoom (matchMedia) and when the page is restored from the back-forward cache, so the CSS never mixes the two layouts.
+  const mq = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
+  const wide = () => { document.body.classList.toggle('uw-wide', page.classList.contains('active') && (!mq || mq.matches)); if (page.classList.contains('active')) uwRefresh(); };   // arriving on the page (e.g. from Rapid Fire) refreshes the live result
   wide(); if (typeof MutationObserver === 'function') new MutationObserver(wide).observe(page, { attributes: true, attributeFilter: ['class'] });
+  if (mq) { if (mq.addEventListener) mq.addEventListener('change', wide); else if (mq.addListener) mq.addListener(wide); }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pageshow', wide);
   const anchor = $('flip-review-banner');
   if (anchor) anchor.insertAdjacentHTML('afterend',
     '<nav class="uw-nav" id="uw-nav" aria-label="Underwriting steps"><div class="uw-current" id="uw-current" aria-live="polite"></div><ol class="uw-steplist" id="uw-steplist"></ol></nav>'

@@ -1207,38 +1207,38 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 .uw-lr{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.uw-lr b{font-variant-numeric:tabular-nums}
 .uw-lr.uw-neg b{color:#f87171}
 .uw-live-note,.uw-live-empty{margin-top:6px;font-size:12px;opacity:.75}
-/* Phone: the live panel collapses to its first three rows so the step stays in view */
-@media (max-width:1023px){.uw-live .uw-lr:nth-of-type(n+5){display:none}.uw-live-note{display:none}}
+/* DF-UX UX-01 (2026-12-11): the desktop workspace and the phone layout are keyed on ONE condition, body.uw-wide, which
+   uwSteps.js sets only while Fix & Flip shows on a viewport of 1024px or more. The three-column grid can therefore never
+   appear inside the 500px phone column (Aaron's 12-11 desktop walkthrough). */
+/* Phone and narrow windows: the live panel collapses to its first three rows so the step stays in view */
+body:not(.uw-wide) .uw-live .uw-lr:nth-of-type(n+5){display:none}body:not(.uw-wide) .uw-live-note{display:none}
 /* Desktop workspace: steps left, inputs centre, live results right */
-@media (min-width:1024px){
-  #page-flip.uw-steps{display:grid;grid-template-columns:230px minmax(0,1fr) 300px;column-gap:24px;align-items:start}
-  #page-flip.uw-steps>*{grid-column:2}
-  #page-flip.uw-steps>.uw-nav{grid-column:1;grid-row:1/span 60;position:sticky;top:76px}
-  #page-flip.uw-steps>.uw-live{grid-column:3;grid-row:1/span 60;position:sticky;top:76px;margin-top:0}
-  .uw-steplist{flex-direction:column;overflow:visible}
-  .uw-step{width:100%;border-radius:10px;flex-wrap:wrap;white-space:normal;text-align:left}
-  .uw-step .uw-sum{display:block;width:100%;padding-left:28px;font-size:12px;opacity:.7}
-  .uw-stepbar{position:static}
-}
+body.uw-wide #page-flip.uw-steps{display:grid;grid-template-columns:230px minmax(0,1fr) 300px;column-gap:24px;align-items:start}
+body.uw-wide #page-flip.uw-steps>*{grid-column:2;min-width:0}
+body.uw-wide #page-flip.uw-steps>.uw-nav{grid-column:1;grid-row:1/span 60;position:sticky;top:76px}
+body.uw-wide #page-flip.uw-steps>.uw-live{grid-column:3;grid-row:1/span 60;position:sticky;top:76px;margin-top:0;max-height:calc(100vh - 96px);overflow-y:auto}
+body.uw-wide .uw-steplist{flex-direction:column;overflow:visible}
+body.uw-wide .uw-step{width:100%;border-radius:10px;flex-wrap:wrap;white-space:normal;text-align:left}
+body.uw-wide .uw-step .uw-sum{display:block;width:100%;padding-left:28px;font-size:12px;opacity:.7;overflow-wrap:anywhere}
+body.uw-wide .uw-stepbar{position:static}
+/* Intermediate desktop widths (and browser zoom): narrower side columns so the inputs keep room */
+@media (max-width:1279px){body.uw-wide #page-flip.uw-steps{grid-template-columns:196px minmax(0,1fr) 256px;column-gap:16px}body.uw-wide .uw-step .uw-sum{padding-left:0}}
 .hold-src-toggle{background:none;border:0;padding:0 2px;font:inherit;font-size:12px;font-weight:600;color:var(--accent,#22c55e);cursor:pointer;min-height:24px}
-@media (min-width:1024px){body.uw-wide{max-width:1240px}body.uw-wide .tabbar{max-width:1240px}}
+body.uw-wide{max-width:1240px}body.uw-wide .tabbar{max-width:1240px}
 .deal-flag{margin-top:6px;font-size:12px;line-height:1.4;color:#f59e0b}
 
 /* Owner UX items 2, 5, 6 (2026-12-10) */
 .uw-current{font-size:15px;font-weight:700;margin:2px 0 8px}.uw-current .uw-cur-n{font-weight:400;opacity:.7;margin-right:4px}
-@media (max-width:1023px){
-  .uw-step .uw-t,.uw-step.uw-cur .uw-t{display:none}   /* final review D2: the current step is named in the heading above; the strip is numbers only */
-  .uw-steplist{gap:6px;overflow-x:auto;flex-wrap:nowrap;max-width:100%;justify-content:space-between}
-  .uw-step{padding:4px;min-width:40px;justify-content:center;flex:0 0 auto}
-  #page-flip.uw-steps{padding-bottom:84px}
-  body.kb-open .uw-stepbar{bottom:0}
-}
-@media (min-width:1024px){
-  #page-flip.uw-steps[data-uw-active="7"]>*:not(.uw-nav){grid-column:2/4}
-  #page-flip.uw-steps[data-uw-active="7"]>.uw-live{display:none}
-  #page-flip.uw-steps[data-uw-active="7"] .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .uw-current{display:none}
-}
+body:not(.uw-wide) .uw-step .uw-t,body:not(.uw-wide) .uw-step.uw-cur .uw-t{display:none}   /* final review D2: the current step is named in the heading above; the strip is numbers only */
+body:not(.uw-wide) .uw-steplist{gap:6px;overflow-x:auto;flex-wrap:nowrap;max-width:100%;justify-content:space-between}
+body:not(.uw-wide) .uw-step{padding:4px;min-width:40px;justify-content:center;flex:0 0 auto}
+body:not(.uw-wide) #page-flip.uw-steps{padding-bottom:84px}
+body.kb-open:not(.uw-wide) .uw-stepbar{bottom:0}
+body.uw-wide #page-flip.uw-steps[data-uw-active="7"]>*:not(.uw-nav){grid-column:2/4}
+body.uw-wide #page-flip.uw-steps[data-uw-active="7"]>.uw-live{display:none}
+body.uw-wide #page-flip.uw-steps[data-uw-active="7"] .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1279px){body.uw-wide #page-flip.uw-steps[data-uw-active="7"] .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+body.uw-wide .uw-current{display:none}
 .hold-rows{margin:4px 0}.hold-row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.hold-row b{font-variant-numeric:tabular-nums}.hold-total{border-top:1px solid var(--line,rgba(255,255,255,.14));margin-top:4px;padding-top:6px;font-weight:700}.hold-flag-line{margin:4px 0;font-size:12px}.hold-src{margin-top:4px;font-size:12px;opacity:.85}
 .uw-live-flag{margin-top:6px;font-size:12px;color:#f59e0b}
 @media (max-width:1023px){html{scroll-padding-bottom:calc(var(--tabbar-h) + var(--safe-bottom) + var(--sp-4) + 72px)}}

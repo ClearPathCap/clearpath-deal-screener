@@ -3299,6 +3299,21 @@ refreshFinNote();
 // don't fire 'input', so they stay "default"; user typing marks it edited).
 // + f-hold / v-occ (2026-09-05): the flip and STR presets now honour the same
 // user-edited law for the fields they used to overwrite unconditionally.
+// DF-UX UX-12 (2026-12-11): a single-unit property type fills a BLANK Units field with 1 (Fix & Flip and Short-Term, whose
+// Units start blank). It never touches a count the investor typed; a later multi-unit type clears only the 1 it filled itself.
+const ONE_UNIT_TYPES = new Set(['SFR', 'Condo', 'Townhome']);
+function unitsFromType(prefix) {
+  const t = document.getElementById(prefix + '-ptype'), u = document.getElementById(prefix + '-units');
+  if (!t || !u) return;
+  const filled = u.dataset && u.dataset.unitsFromType === '1';
+  if (ONE_UNIT_TYPES.has(t.value)) { if (u.value === '' || filled) { u.value = '1'; u.dataset.unitsFromType = '1'; u.dispatchEvent(new Event('input', { bubbles: true })); u.dataset.unitsFromType = '1'; } }
+  else if (filled) { u.value = ''; delete u.dataset.unitsFromType; u.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+for (const p of ['f', 'v']) {
+  const t = document.getElementById(p + '-ptype'), u = document.getElementById(p + '-units');
+  if (t) t.addEventListener('change', () => unitsFromType(p));
+  if (u) u.addEventListener('input', (e) => { if (!e || e.isTrusted) delete u.dataset.unitsFromType; });   // the investor's own count is theirs
+}
 function syncBandDefaults(prefix) {
   const unitsEl = document.getElementById(prefix + '-units');
   // Numeric-input integrity: a half-typed or blank unit count is not a band change.

@@ -57,8 +57,8 @@ console.log('— §A form law: blank initial state, no default fact ─');
 {
   const strSel = (html.match(/<select id="v-ptype">[\s\S]*?<\/select>/) || [''])[0];
   const flipSel = (html.match(/<select id="f-ptype">[\s\S]*?<\/select>/) || [''])[0];
-  ok(/<option value="">Not specified<\/option>/.test(strSel) && strSel.indexOf('<option value="">') < strSel.indexOf('<option>SFR'), 'A1 v-ptype opens on a blank "Not specified" option (unselected state)');
-  ok(/<option value="">Not specified<\/option>/.test(flipSel) && flipSel.indexOf('<option value="">') < flipSel.indexOf('<option>SFR'), 'A2 f-ptype opens on a blank "Not specified" option');
+  ok(/<option value="">Not specified<\/option>/.test(strSel) && strSel.indexOf('<option value="">') < strSel.indexOf('<option value="SFR">SFR (Single Family Residence)')  /* DF-UX UX-12: spelled-out label, stored value unchanged */, 'A1 v-ptype opens on a blank "Not specified" option (unselected state)');
+  ok(/<option value="">Not specified<\/option>/.test(flipSel) && flipSel.indexOf('<option value="">') < flipSel.indexOf('<option value="SFR">SFR (Single Family Residence)')  /* DF-UX UX-12 */, 'A2 f-ptype opens on a blank "Not specified" option');
   const vUnits = (html.match(/<input[^>]*id="v-units"[^>]*>/) || [''])[0], fUnits = (html.match(/<input[^>]*id="f-units"[^>]*>/) || [''])[0];
   ok(vUnits && !/\bvalue=/.test(vUnits) && /type="number"/.test(vUnits), 'A3 v-units ships with NO value attribute (blank, not 1)');
   ok(fUnits && !/\bvalue=/.test(fUnits) && /type="number"/.test(fUnits), 'A4 f-units ships with NO value attribute (blank, not 1)');

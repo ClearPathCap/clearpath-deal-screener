@@ -48,6 +48,15 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(L.toStateCode('texas') === 'TX' && L.toStateCode('South Carolina') === 'SC' && L.stateName('DC') === 'District of Columbia' && L.stateOptions('').length === 52,
      'U09e names resolve to codes; the property State picker still lists all 51 + "Choose state"'); }
 
+// ── UX-12 · spelled-out property types (stored values unchanged); a single-unit type fills only a BLANK Units field ─
+{ const html = src('docs/index.html'), main = src('docs/src/js/main.js');
+  const L = { 'SFR': 'SFR (Single Family Residence)', '2–4 Unit': '2–4 units (duplex, triplex, fourplex)', '5–8 Unit': '5–8 units (small multifamily)', '9+ Unit': '9+ units (multifamily)', 'Condo': 'Condo (condominium unit)', 'Townhome': 'Townhome (townhouse / row house)' };
+  ok(Object.entries(L).every(([v, lab]) => html.split('<option value="' + v + '">' + lab + '</option>').length === 5) && !/<option>(SFR|Condo|Townhome|2–4 Unit|5–8 Unit|9\+ Unit)<\/option>/.test(html),
+     'U12a all four property-type pickers show spelled-out labels; the stored values (SFR, 2–4 Unit, …) are unchanged');
+  ok(/const ONE_UNIT_TYPES = new Set\(\['SFR', 'Condo', 'Townhome'\]\);/.test(main) && /if \(u\.value === '' \|\| filled\)/.test(main) && /else if \(filled\) \{ u\.value = '';/.test(main)
+     && /if \(!e \|\| e\.isTrusted\) delete u\.dataset\.unitsFromType;/.test(main),
+     'U12b a single-unit type fills Units only when blank (or when it filled it); a typed count is never overwritten'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

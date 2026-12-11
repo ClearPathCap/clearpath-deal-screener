@@ -57,6 +57,22 @@ const uw = src('docs/src/js/uwSteps.js');
      && /if \(!e \|\| e\.isTrusted\) delete u\.dataset\.unitsFromType;/.test(main),
      'U12b a single-unit type fills Units only when blank (or when it filled it); a typed count is never overwritten'); }
 
+// ── UX-10 · 70% / 75% rules in plain language; self-renovation wording matches the estimator; typed repairs kept ─────
+{ const html = src('docs/index.html'), rep = src('docs/src/js/repair.js'), fin = src('docs/src/js/finance.js');
+  ok(/const maxOffer = arv \* \(self \? 0\.75 : 0\.70\) - rep;/.test(fin) && 230000 * 0.70 - 50000 === 111000
+     && /ARV \$230,000 &#215; 70% = \$161,000, minus \$50,000 of repairs = \$111,000/.test(html) && /DealFit uses 75%, because your repair costs are lower/.test(html),
+     'U10a the glossary explains the 70% / 75% rule in plain words with a worked example that matches the engine');
+  ok(/MAO — Maximum Allowable Offer \(the 70% rule\)/.test(html) && /It is not your profit target/.test(html) && !/The highest price you can pay and still hit your profit target\. Never offer more than your MAO/.test(html),
+     'U10b the Guide no longer calls the 70% rule price the price that hits your profit target');
+  // self-perform vs hired, from repair.js itself: market ranges self = 0.62 × hired (38% below); defaults 30–36% below
+  const D = { light: [12, 22, 18, 35], mid: [28, 48, 42, 70], full: [60, 95, 90, 130] };
+  const offs = Object.values(D).map(([sl, sh, hl, hh]) => 1 - (sl + sh) / (hl + hh)).concat([1 - 0.62]);
+  ok(/selfLow:   Math\.round\(lo \* 0\.62\)/.test(rep) && /mid:   \{ selfLow: 28, selfHigh: 48, hiredLow: 42, hiredHigh: 70 \}/.test(rep) && offs.every(x => x >= 0.29 && x <= 0.40)
+     && /self-perform repair estimates run about 30–40% below hired-contractor estimates, mostly from labor/.test(html) && !/saves 20–35% on labor/.test(html),
+     'U10c self-renovation copy says what the estimator does: about 30–40% below hired estimates (' + offs.map(x => Math.round(x * 100) + '%').join(', ') + ')');
+  ok(/Add roughly 40–60% to self-perform ranges/.test(html) && offs.every(x => { const up = 1 / (1 - x) - 1; return up >= 0.40 && up <= 0.62; }), 'U10d hiring out adds roughly 40–60% (inverse of the same ratios)');
+  ok(/if \(!repEl\.dataset\.userEdited\)|!el\.dataset\.userEdited|dataset\.userEdited/.test(rep), 'U10e the repair estimator still respects a typed repair budget (userEdited)'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

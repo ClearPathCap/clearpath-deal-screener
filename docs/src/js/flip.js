@@ -123,12 +123,19 @@ function renderHoldingBreakdown(est, items, total, owned) {
   const t = est.tax;
   const typedItem = Object.values(HOLD_ITEM_IDS).some(id => { const el = document.getElementById(id); return el && el.dataset && el.dataset.userEdited; });
   // Owner UX item 4 (2026-12-10): the items and their total lead; how DealFit estimated them is one tap away.
-  const status = owned && (carryEl0Saved() || _holdFrozen)
-    ? 'The saved deal’s total is used — DealFit does not re-estimate a saved deal. Today’s estimate is below for reference.'
+  // DF-UX UX-14: a reviewed saved deal says which figures are the deal's own and which are today's estimate (never used).
+  const saved = owned && (carryEl0Saved() || _holdFrozen);
+  const savedItems = saved && Object.values(HOLD_ITEM_IDS).every(id => { const el = document.getElementById(id); return el && el.dataset && el.dataset.reviewPrefill; });
+  const carryNow = parseComma((document.getElementById('f-carry') || {}).value) || 0;
+  const status = saved
+    ? (savedItems ? 'Saved with this deal — these figures are used. DealFit does not re-estimate a saved deal.'
+       : 'This deal’s saved total, ' + fmt(carryNow) + '/mo, is used. The lines below are today’s estimate for reference only — they are not this deal’s figures.')
     : owned ? 'Your total is used; DealFit’s estimate is below for reference.'
-    : typedItem ? 'Your itemized figures (estimates where you have not entered one).' : 'Planning estimate for this property — edit any line under “Itemize the holding cost”.';
+    : typedItem ? 'Your itemized figures (estimates where you have not entered one).' : 'Planning estimate for this property — tap “Edit individual monthly expenses” to change any line.';
   const rows = Object.keys(HOLD_ITEM_IDS).map(k => '<div class="hold-row"><span>' + escapeText(HOLD_ITEM_LABELS[k]) + '</span><b>' + fmt(items[k]) + '/mo</b></div>').join('')
-    + '<div class="hold-row hold-total"><span>Total (excludes loan interest and points)</span><b>' + fmt(total) + '/mo</b></div>';
+    + '<div class="hold-row hold-total"><span>' + (saved && !savedItems ? 'Today’s estimate (not used)' : 'Total (excludes loan interest and points)') + '</span><b>' + fmt(total) + '/mo</b></div>'
+    + (savedItems && est.items ? '<div class="hold-row hold-today"><span>Today’s estimate for this property (not used)</span><b>' + fmt(Object.values(est.items).reduce((a, x) => a + (x || 0), 0)) + '/mo</b></div>' : '')
+    + (t && t.brief ? '<div class="hold-taxline">' + escapeText((saved ? 'Today’s property tax basis: ' : 'Property tax: ') + t.brief) + '</div>' : '');   // DF-UX UX-06: jurisdiction, rate, source and year in one line
   const basis = t && est.basis > 0 ? 'Taxes are on the ' + fmt(est.basis) + ' purchase price — a purchase is reassessed, so the seller’s bill does not carry over. ' : '';   // C2 §4A L1
   const detail = (t ? basis + t.text + ' ' : '') + 'Insurance, utilities and upkeep are DealFit planning placeholders, not verified property expenses — replace them with your quotes.';
   const flag = t && t.flag ? '<div class="hold-flag hold-flag-line">' + escapeText(t.method === 'market' && t.flag === 'likely-understated' ? 'The tax line may be low for an investment property here.' : t.method === 'state-planning' ? 'The tax line uses the ' + t.planning.label + ' — a planning figure, not this property’s own bill.' : 'The tax line is a placeholder — DealFit has no tax data for this place.') + '</div>' : '';

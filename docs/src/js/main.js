@@ -3053,6 +3053,9 @@ if (typeof document !== 'undefined' && document.addEventListener) {
       el.dataset.userEdited = '1'; delete el.dataset.reviewPrefill;
       const c = document.getElementById('f-carry');
       if (c) { delete c.dataset.userEdited; delete c.dataset.reviewPrefill; delete c.dataset.zeroEntered; delete c.dataset.holdTyped; delete c.dataset.rfCarried; c.value = ''; }
+      // DF-UX UX-14: typing an item during a saved-deal review is the investor's deliberate change — the total becomes the sum of
+      // the items (before, the frozen review left the total blank and the analysis silently fell back to $900).
+      if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(false);
       refreshHold();
     });
   }

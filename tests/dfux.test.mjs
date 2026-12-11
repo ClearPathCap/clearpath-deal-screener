@@ -73,6 +73,19 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(/Add roughly 40–60% to self-perform ranges/.test(html) && offs.every(x => { const up = 1 / (1 - x) - 1; return up >= 0.40 && up <= 0.62; }), 'U10d hiring out adds roughly 40–60% (inverse of the same ratios)');
   ok(/if \(repField && !repField\.dataset\.userEdited\) \{/.test(rep), 'U10e the repair estimator still respects a typed repair budget (userEdited)'); }
 
+// ── UX-06 / UX-14 · holding: an obvious edit control, a one-line tax basis, saved vs today's estimate, no silent $900 ──
+{ const html = src('docs/index.html'), flip = src('docs/src/js/flip.js'), main = src('docs/src/js/main.js');
+  const PT = await import('../docs/src/js/propertyTax.js');
+  ok(/id="f-hold-items-toggle"[^>]*>Edit individual monthly expenses<\/button>/.test(html) && !/>Itemize the holding cost</.test(html) && /id="f-carry"/.test(html), 'U06a "Edit individual monthly expenses"; the total box is kept');
+  const rh = PT.estimateInvestmentTax({ state: 'SC', city: 'Rock Hill', value: 135000, market: { name: 'Charlotte NC', taxRate: 0.0083 }, fallbackPct: 1.25 });
+  const dc = PT.estimateInvestmentTax({ state: 'DC', value: 300000, fallbackPct: 1.25 }), wy = PT.estimateInvestmentTax({ state: 'WY', value: 200000, fallbackPct: 1.25 });
+  ok(/^Rock Hill, SC \(York County\) · 2\.55% of value · tax year 2026 · /.test(rh.brief) && rh.annual === 3443 && /^District of Columbia residential rate · 0\.85% of value · TY2027 · DC Office of Tax and Revenue \(confidence: High\)$/.test(dc.brief)
+     && /flat 1\.25% placeholder/.test(wy.brief), 'U06b one-line tax basis: place, rate, year, source (figures unchanged: Rock Hill $3,443)');
+  ok(/'<div class="hold-taxline">' \+ escapeText\(\(saved \? 'Today’s property tax basis: ' : 'Property tax: '\) \+ t\.brief\)/.test(flip) && /How DealFit estimated these/.test(flip), 'U06c the breakdown shows the tax line; the full method stays one tap away');
+  ok(/Saved with this deal — these figures are used\. DealFit does not re-estimate a saved deal\./.test(flip) && /are not this deal’s figures/.test(flip) && /Today’s estimate \(not used\)/.test(flip),
+     'U14a a reviewed saved deal labels its own figures and marks today\'s estimate "not used"');
+  ok(/if \(typeof setFlipHoldingFrozen === 'function'\) setFlipHoldingFrozen\(false\);\n\s*refreshHold\(\);/.test(main), 'U14b an item typed during a review recomputes the total from the items (no silent $900 fallback)'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

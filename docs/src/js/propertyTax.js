@@ -156,6 +156,7 @@ export const STATE_TAX_RULES = Object.freeze({
 //   WI — DOR's "2026 Town, Village and City Taxes" (taxes levied 2026, collected 2027).
 export const STATE_PLANNING_RATES = Object.freeze({
   DC: Object.freeze({
+    yearShort: 'TY2027', sourceShort: 'DC Office of Tax and Revenue',
     rate: 0.0085, tier: Object.freeze({ maxUnits: 2, above: 2645000, rate: 0.01 }), confidence: 'High',
     label: 'District of Columbia residential rate', taxYear: 'rate: tax year 2025 onward, as published for tax year 2027 (Oct. 1, 2026 – Sept. 30, 2027); Class 1B threshold: $2,645,000 for tax year 2027, indexed yearly',
     source: 'D.C. Code § 47-812(b-12); DC Office of Tax and Revenue, Real Property Tax Rates and Real Property FAQs', url: 'https://otr.cfo.dc.gov/page/real-property-tax-rates',
@@ -167,6 +168,7 @@ export const STATE_PLANNING_RATES = Object.freeze({
       + 'DC assesses at market value, which may differ from the price. '
       + 'Source: DC Office of Tax and Revenue, Real Property Tax Rates and Real Property FAQs (otr.cfo.dc.gov). Not a tax bill — verify with DC’s Office of Tax and Revenue.' }),
   WA: Object.freeze({
+    yearShort: 'taxes due 2025', sourceShort: 'WA Dept. of Revenue',
     rate: 0.00896, confidence: 'Medium',
     label: 'Washington statewide average rate', taxYear: 'taxes due in 2025 (latest DOR statewide figure)',
     source: 'Washington Department of Revenue, Property Tax Levies Due in 2025', url: 'https://dor.wa.gov/sites/default/files/2025-10/2025%20Levies%20Due.pdf',
@@ -175,6 +177,7 @@ export const STATE_PLANNING_RATES = Object.freeze({
       + 'Washington taxes rentals and owner-occupied homes alike; its exemption is only for income-qualified seniors, people with disabilities and disabled veterans living in the home. '
       + 'Source: WA Department of Revenue, Property Tax Levies Due in 2025 (dor.wa.gov/sites/default/files/2025-10/2025%20Levies%20Due.pdf). Not a tax bill.' }),
   WI: Object.freeze({
+    yearShort: 'levied 2025', sourceShort: 'WI Dept. of Revenue',
     rate: 0.01338, confidence: 'Medium',
     label: 'Wisconsin statewide average effective rate', taxYear: 'taxes levied 2025, collected 2026',
     source: 'Wisconsin Department of Revenue, 2025 Town, Village and City Taxes', url: 'https://www.revenue.wi.gov/SLFReportscotvc/tvc25.PDF',
@@ -215,6 +218,7 @@ export function estimateInvestmentTax({ state, city, value, market, fallbackPct,
   const fb = Number.isFinite(+fallbackPct) && +fallbackPct > 0 ? +fallbackPct / 100 : null;
   const flat = (why) => fb == null ? { annual: null, rate: null, method: 'none', flag: 'unreviewed', place, text: why + ' Enter the county’s figure for an investment property.' }
     : { annual: v > 0 ? Math.round(v * fb) : null, rate: fb, method: 'fallback', flag: 'unreviewed', place,
+        brief: 'DealFit’s flat ' + pct(fb) + ' placeholder — no tax data for this place',   // DF-UX UX-06: the one-line summary
         text: why + ' Using DealFit’s flat ' + pct(fb) + ' placeholder — replace it with the county’s figure for an investment property.' };
   const st = normState(state);
   const mState = market ? marketState(market.name) : '';
@@ -229,6 +233,7 @@ export function estimateInvestmentTax({ state, city, value, market, fallbackPct,
       : j.parts + ' = ' + pct(rate) + ' of value (tax year ' + j.year + ')';
     const cmp = owner < rate * 0.98 ? ' An owner-occupied home here would pay about ' + pct(owner) + '.' : '';
     return { annual: v > 0 ? Math.round(v * rate) : null, rate, method: 'jurisdiction', flag: null, place: j.city + ', ' + j.state,
+      brief: j.city + ', ' + j.state + ' (' + j.county + ') · ' + pct(rate) + ' of value · tax year ' + j.year + ' · ' + j.source,
       text: 'Estimated investment-property tax for ' + j.city + ', ' + j.state + ' (' + j.county + (j.school ? ', ' + j.school : '') + '): '
         + how + '.' + cmp + (j.note ? ' ' + j.note : '') + ' Source: ' + j.source + '. Excludes fees and any local sales-tax credit. Not a tax bill — verify with the county.' };
   }
@@ -238,6 +243,7 @@ export function estimateInvestmentTax({ state, city, value, market, fallbackPct,
   const planned = (lead) => {
     const annual = planningAnnual(st, v, units);
     return { annual, rate: annual != null ? annual / v : plan.rate, method: 'state-planning', flag: 'planning', place,
+      brief: plan.label + ' · ' + pct(annual != null ? annual / v : plan.rate) + ' of value · ' + plan.yearShort + ' · ' + plan.sourceShort + ' (confidence: ' + plan.confidence + ')',
       planning: { state: st, label: plan.label, confidence: plan.confidence, taxYear: plan.taxYear, source: plan.source, url: plan.url },
       text: lead + plan.text };
   };
@@ -260,6 +266,7 @@ export function estimateInvestmentTax({ state, city, value, market, fallbackPct,
     : rule ? (rule[0] === 'higher' ? 'Likely LOW for an investment property: ' + rule[1] : rule[1])
     : 'DealFit has not reviewed ' + st + '’s rules for investment property.';
   return { annual: v > 0 ? Math.round(v * mRate) : null, rate: mRate, method: 'market', flag, place,
+    brief: mName + ' market average · ' + pct(mRate) + ' of value · mostly owner-occupied homes',
     text: 'Estimated from ' + mName + '’s market-average rate (' + pct(mRate) + ' of value), which mostly reflects owner-occupied homes. ' + ruleText + ' Verify with the county.' };
 }
 

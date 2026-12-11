@@ -29,5 +29,21 @@ const uw = src('docs/src/js/uwSteps.js');
      'U13 the referral says "to explore funding options", never "for broker review"');
   ok(!/\b(approv|guarantee|we lend|our loan)/i.test((html.match(/<div class="guc-entry"[\s\S]*?<\/div>/) || [''])[0]), 'U13b no lending, approval or guarantee language in the referral'); }
 
+// ── UX-08 · fresh guided sessions begin at Step 1; same-tab resume kept ─────────────────────────────────────────────
+{ const main = src('docs/src/js/main.js');
+  ok(/let start = 1; try \{[^\n]*\n\s*const s = \+sessionStorage\.getItem\('uwStep'\); if \(s >= 1 && s <= 7\) start = s;/.test(uw) || /let start = 1; try \{[^}]*sessionStorage\.getItem\('uwStep'\)/.test(uw),
+     'U08a a fresh session starts at Step 1; a stored step in this tab (deliberate resume) still wins');
+  ok(!/let start = 2/.test(uw), 'U08b the old Step 2 start is gone');
+  ok(/uwRefresh\(\);[^\n]*\n\s*if \(typeof uwShow === 'function'\) uwShow\(1\);/.test(main) && /import \{ initUwSteps, touchSelects, uwRefresh, uwShow \} from '\.\/uwSteps\.js';/.test(main),
+     'U08c Clear & New Deal returns the guide to Step 1'); }
+
+// ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
+{ const F = await import('../docs/src/js/finance.js');
+  const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };
+  const hand = (cc2, carry) => 230000 * (1 - cc2) - (135000 + 50000 + 135000 * 0.02 + carry * 8 + 164750 * 0.11 / 12 * 8 + 164750 * 0.03);
+  const a = F.computeFlip({ ...RH, cc2: 0.06, carry: 712 }), b = F.computeFlip({ ...RH, cc2: 0.08, carry: 715 });
+  ok(Math.round(a.profit) === 5780 && Math.abs(a.profit - hand(0.06, 712)) < 0.01, 'R1 6% selling, $712/mo holding: profit $5,780 (hand model ' + Math.round(hand(0.06, 712)) + ')');
+  ok(Math.round(b.profit) === 1156 && Math.abs(b.profit - hand(0.08, 715)) < 0.01, 'R2 8% selling, $715/mo holding: profit $1,156'); }
+
 console.log(`dfux: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

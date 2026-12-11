@@ -65,7 +65,7 @@ import { pendingSave, createPlanIntent, saveResumeDecision,
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
 import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate } from './flip.js';
 import { suggestMarket, dealMarketPlan } from './dealMarket.js';
-import { initUwSteps, touchSelects, uwRefresh } from './uwSteps.js';
+import { initUwSteps, touchSelects, uwRefresh, uwShow } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
@@ -753,6 +753,7 @@ function clearNewDeal(type) {
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(false);   // a fresh form is no saved deal
     if (typeof refreshFlipHolding === 'function') refreshFlipHolding();   // 2026-12-10: the fresh form's holding cost is this property's estimate
     if (typeof uwRefresh === 'function') uwRefresh();   // final review A: the live result empties with the form
+    if (typeof uwShow === 'function') uwShow(1);   // DF-UX UX-08: a new deal starts at Step 1
     updateCarryTotal();
     if (typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: percentage financing cleared → the loan box is editable again
     refreshFlipSummaries();   // DF-P1: collapsed section summaries follow the cleared form

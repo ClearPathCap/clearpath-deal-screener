@@ -215,7 +215,8 @@ export function initUwSteps({ analyze } = {}) {
   let t = null;
   const live = () => { clearTimeout(t); t = setTimeout(() => { renderLive(); renderNav(); }, 120); };
   page.addEventListener('input', live); page.addEventListener('change', live);
-  let start = 2; try { const s = +sessionStorage.getItem('uwStep'); if (s >= 1 && s <= 7) start = s; } catch { /* private mode */ }
+  let start = 1; try {   // DF-UX UX-08: a fresh guided session begins at Step 1; a same-tab reload resumes its own step
+  const s = +sessionStorage.getItem('uwStep'); if (s >= 1 && s <= 7) start = s; } catch { /* private mode */ }
   uwGoTo(start); renderLive();
 }
 // After a Rapid Fire transfer or a saved-deal review: show the numbers that just arrived.

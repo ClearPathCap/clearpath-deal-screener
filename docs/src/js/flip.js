@@ -131,7 +131,7 @@ function renderHoldingBreakdown(est, items, total, owned) {
     + '<div class="hold-row hold-total"><span>Total (excludes loan interest and points)</span><b>' + fmt(total) + '/mo</b></div>';
   const basis = t && est.basis > 0 ? 'Taxes are on the ' + fmt(est.basis) + ' purchase price — a purchase is reassessed, so the seller’s bill does not carry over. ' : '';   // C2 §4A L1
   const detail = (t ? basis + t.text + ' ' : '') + 'Insurance, utilities and upkeep are DealFit planning placeholders, not verified property expenses — replace them with your quotes.';
-  const flag = t && t.flag ? '<div class="hold-flag hold-flag-line">' + escapeText(t.method === 'market' && t.flag === 'likely-understated' ? 'The tax line may be low for an investment property here.' : 'The tax line is a placeholder — DealFit has no tax data for this place.') + '</div>' : '';
+  const flag = t && t.flag ? '<div class="hold-flag hold-flag-line">' + escapeText(t.method === 'market' && t.flag === 'likely-understated' ? 'The tax line may be low for an investment property here.' : t.method === 'state-planning' ? 'The tax line uses the ' + t.planning.label + ' — a planning figure, not this property’s own bill.' : 'The tax line is a placeholder — DealFit has no tax data for this place.') + '</div>' : '';
   box.innerHTML = '<div class="hold-head">' + escapeText(status) + '</div><div class="hold-rows">' + rows + '</div>' + flag
     + '<button type="button" class="hold-src-toggle" aria-expanded="false" onclick="const s=this.nextElementSibling;s.hidden=!s.hidden;this.setAttribute(\'aria-expanded\',String(!s.hidden));this.textContent=s.hidden?\'How DealFit estimated these\':\'Hide\'">How DealFit estimated these</button>'
     + '<div class="hold-src" hidden>' + escapeText(detail) + '</div>';
@@ -448,7 +448,7 @@ export function flipResultChecks({ warnings = [], financed = false, carrySource 
   if (fixedLoanAt.length) out.push({ field: 'f-loan', text: 'Loan: your fixed ' + fmt(fixedLoanAt[0].loan) + ' loan stays the same at every price, so at the ' + fixedLoanAt.map(x => x.w + ' (' + fmt(x.P) + ', ' + Math.round(x.ltc) + '% of cost)').join(' and the ')
     + ' it would exceed purchase plus repairs \u2014 not a realistic loan. Use "% of price / % of rehab" financing to see the deal re-figured at each price.' });
   if (carrySource === 'estimate' && taxEstimate && taxEstimate.flag) out.push({ field: 'f-carry', text: 'Monthly hold cost: the property-tax part is '
-    + (taxEstimate.method === 'market' && taxEstimate.flag === 'likely-understated' ? 'likely LOW for an investment property' : 'a rough placeholder')
+    + (taxEstimate.method === 'market' && taxEstimate.flag === 'likely-understated' ? 'likely LOW for an investment property' : taxEstimate.method === 'state-planning' ? 'a planning rate, not this property’s own bill' : 'a rough placeholder')
     + ' \u2014 ' + taxEstimate.text });
   return out;
 }

@@ -142,6 +142,53 @@ export const STATE_TAX_RULES = Object.freeze({
   MA: [H, 'Some Massachusetts cities give owner-occupied homes a residential exemption.'],
 });
 
+// DF-TAX-PLANNING (Aaron 2026-12-11): official state-level planning rates for DC, WA and WI. Used ONLY when DealFit has
+// neither the property's own jurisdiction (TAX_JURISDICTIONS) nor a same-state market rate; every other state keeps the
+// flagged 1.25% fallback. Always flagged: none is the property's own bill. Evidence, tax years and excerpts:
+// _scratch taxnat\DC_WA_WI_PLANNING_RATE_EVIDENCE_2026-12-11.md (+ the 2026-12-11 pre-build addendum).
+// Refresh triggers (re-check, never auto-applied):
+//   DC — an enacted Council act changing the Class 1A/1B rates or the Class 1B threshold (draft +$0.01 / +$0.10 proposals were
+//        circulated 2026-09-15, not enacted when checked 2026-12-11); enactment of B26-0802 (Class 1C, $2.50 on non-homestead
+//        1–2 unit property over the threshold, long-term market-rent rentals exempt as introduced); each Oct. 1 tax year.
+//   WA — DOR's next statewide levy statistics (DOR: "Reformatted 2026 Property Tax Statistics Coming Winter 2027").
+//   WI — DOR's "2026 Town, Village and City Taxes" (taxes levied 2026, collected 2027).
+export const STATE_PLANNING_RATES = Object.freeze({
+  DC: Object.freeze({
+    rate: 0.0085, tier: Object.freeze({ maxUnits: 2, above: 2558000, rate: 0.01 }), confidence: 'High',
+    label: 'District of Columbia residential rate', taxYear: 'tax year 2025 onward (in force for tax year 2027, Oct. 1, 2026 – Sept. 30, 2027)',
+    source: 'D.C. Code § 47-812(b-12); DC Office of Tax and Revenue, Real Property Tax Rates', url: 'https://otr.cfo.dc.gov/page/real-property-tax-rates',
+    text: 'Estimated at the District of Columbia’s residential rate, $0.85 per $100 of assessed value (D.C. Code § 47-812, tax year 2025 onward; confidence: High). '
+      + 'A rental pays it on its full value: the homestead deduction and the 10% yearly assessment cap apply only to an owner’s own home. '
+      + 'A 1–2 unit property pays $1.00 per $100 on value above $2,558,000. '
+      + 'Exceptions: property DC lists as vacant is taxed at $5 and blighted property at $10 per $100, and transient use such as a hotel is commercial (from $1.65 per $100); a licensed short-term rental stays residential. '
+      + 'DC assesses at market value, which may differ from the price. '
+      + 'Source: DC Office of Tax and Revenue, Real Property Tax Rates (otr.cfo.dc.gov/page/real-property-tax-rates). Not a tax bill — verify with DC’s Office of Tax and Revenue.' }),
+  WA: Object.freeze({
+    rate: 0.00896, confidence: 'Medium',
+    label: 'Washington statewide average rate', taxYear: 'taxes due in 2025 (latest DOR statewide figure)',
+    source: 'Washington Department of Revenue, Property Tax Levies Due in 2025', url: 'https://dor.wa.gov/sites/default/files/2025-10/2025%20Levies%20Due.pdf',
+    text: 'Estimated at Washington’s statewide average rate, $8.96 per $1,000 of assessed value, for taxes due in 2025 — the latest the Department of Revenue has published (confidence: Medium). '
+      + 'This is a statewide average, not this property’s rate: rates differ by county, city and taxing district, so verify with the county assessor. '
+      + 'Washington taxes rentals and owner-occupied homes alike; its exemption is only for income-qualified seniors, people with disabilities and disabled veterans living in the home. '
+      + 'Source: WA Department of Revenue, Property Tax Levies Due in 2025 (dor.wa.gov/sites/default/files/2025-10/2025%20Levies%20Due.pdf). Not a tax bill.' }),
+  WI: Object.freeze({
+    rate: 0.01338, confidence: 'Medium',
+    label: 'Wisconsin statewide average effective rate', taxYear: 'taxes levied 2025, collected 2026',
+    source: 'Wisconsin Department of Revenue, 2025 Town, Village and City Taxes', url: 'https://www.revenue.wi.gov/SLFReportscotvc/tvc25.PDF',
+    text: 'Estimated at Wisconsin’s 2025 average effective full-value tax rate, 1.338% (Department of Revenue; taxes levied 2025, collected 2026; confidence: Medium). '
+      + 'The effective rate is general property tax less the state property tax credit (not including the lottery and gaming credit or first dollar credit), divided by full value. '
+      + 'The lottery and gaming credit applies only to an owner’s primary residence, so the rate is not understated for a rental. '
+      + 'This is a statewide average, not this property’s rate: rates vary widely by municipality and school district, so verify with the municipality. '
+      + 'Source: WI Department of Revenue, 2025 Town, Village and City Taxes (revenue.wi.gov/SLFReportscotvc/tvc25.PDF). Not a tax bill.' }),
+});
+// The annual tax at a state planning rate (DC's 1–2 unit Class 1B tier above its threshold; units unknown counts as 1–2).
+export function planningAnnual(st, value, units) {
+  const p = STATE_PLANNING_RATES[st], v = +value;
+  if (!p || !(v > 0)) return null;
+  const u = +units, tier = p.tier && !(u > p.tier.maxUnits) && v > p.tier.above ? p.tier : null;
+  return Math.round(tier ? tier.above * p.rate + (v - tier.above) * tier.rate : v * p.rate);
+}
+
 const norm = (s) => String(s || '').toLowerCase().replace(/^city of\s+|^town of\s+/, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 export function normState(s) { const t = String(s || '').trim().toUpperCase(); return /^[A-Z]{2}$/.test(t) ? t : ''; }
 // "Charlotte NC" / "Asheville NC ⚠️" → 'NC'.
@@ -157,7 +204,7 @@ const pct = (r) => (Math.round(r * 10000) / 100).toFixed(2) + '%';
 // value: what the county will assess — the purchase price while a flip is held (a sale triggers re-appraisal),
 // the after-repair value once a rental's work is done. market: { name, taxRate } of the market in use, or null.
 // Returns null when there is nothing to estimate from; otherwise
-//   { annual, rate, method: 'jurisdiction'|'market'|'none', flag: null|'likely-understated'|'unreviewed', text, place }
+//   { annual, rate, method: 'jurisdiction'|'market'|'state-planning'|'fallback'|'none', flag: null|'likely-understated'|'planning'|'unreviewed', text, place }
 // fallbackPct: DealFit's single flat placeholder rate (Rapid Fire's RF_TAX_FALLBACK_PCT, passed in by the caller), used
 // only when neither the property's jurisdiction nor a same-state market has data — always flagged.
 export function estimateInvestmentTax({ state, city, value, market, fallbackPct, units } = {}) {
@@ -184,11 +231,20 @@ export function estimateInvestmentTax({ state, city, value, market, fallbackPct,
   }
   const mRate = market && market.taxRate != null && Number.isFinite(+market.taxRate) && +market.taxRate > 0 ? +market.taxRate : null;
   // A property in another state than the market never borrows that market's tax rate.
+  const plan = st ? STATE_PLANNING_RATES[st] : null;
+  const planned = (lead) => {
+    const annual = planningAnnual(st, v, units);
+    return { annual, rate: annual != null ? annual / v : plan.rate, method: 'state-planning', flag: 'planning', place,
+      planning: { state: st, label: plan.label, confidence: plan.confidence, taxYear: plan.taxYear, source: plan.source, url: plan.url },
+      text: lead + plan.text };
+  };
   if (st && mState && st !== mState) {
+    if (plan) return planned(market.name.replace(/\s*⚠.*$/, '') + '’s rate is not used: tax follows the property’s own state and county. ');
     return flat('No DealFit tax data for ' + place + '. ' + market.name.replace(/\s*⚠.*$/, '') + '’s rate is not used: tax follows the property’s own state and county. '
       + (rule ? rule[1] : ''));
   }
   if (mRate == null) {
+    if (plan) return planned('');
     return flat(st ? 'No DealFit tax data for ' + place + '. ' + (rule ? rule[1] : '') : 'No market or address selected.');
   }
   // A unit-count exception (TN: residential property with two or more rental units is commercial) makes a 'same' state 'higher' for that deal.

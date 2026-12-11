@@ -1130,18 +1130,22 @@ function _pickerSetTitle(text) {
 }
 function _pickerSetBack(code) {
   const nav = document.getElementById('picker-nav');
-  if (nav) nav.innerHTML = `<button class="picker-back" onclick="pickerBack()">&#8592; Back</button><div class="picker-title" id="picker-headline">${code}</div>`;   // keeps the sheet's aria-labelledby target (a11y review r2)
+  if (nav) nav.innerHTML = `<button class="picker-back" onclick="pickerBack()">&#8592; Back</button><div class="picker-title" id="picker-headline">${stateName(code) ? stateName(code) + ' (' + code + ')' : code}</div>`;   // DF-UX UX-09: full state name   // keeps the sheet's aria-labelledby target (a11y review r2)
 }
 
+// DF-UX UX-09: each state row reads "South Carolina (SC)" with its market count; states sort by full name.
+function _pickerStateRows(codes) {
+  const map = getPickerStateMap();
+  return codes.slice().sort((a, b) => (stateName(a) || a).localeCompare(stateName(b) || b)).map(code => {
+    const count = map[code].length;
+    return `<div class="picker-item picker-state-btn" role="button" tabindex="0" onclick="pickerSelectState('${code}')"><div><div class="picker-item-label">${stateName(code) ? stateName(code) + ' (' + code + ')' : code}</div><div class="picker-item-sub">${count} market${count === 1 ? '' : 's'}</div></div><div class="picker-item-arrow">&#8250;</div></div>`;
+  }).join('');
+}
 function _pickerRenderStateList(codes) {
-  const map  = getPickerStateMap();
   const list = document.getElementById('picker-results');
   if (!list) return;
   if (!codes.length) { list.innerHTML = '<div class="picker-item disabled"><div class="picker-item-label">No results found</div></div>'; return; }
-  list.innerHTML = codes.map(code => {
-    const count = map[code].length;
-    return `<div class="picker-item picker-state-btn" role="button" tabindex="0" onclick="pickerSelectState('${code}')"><div class="picker-item-label">${code} (${count})</div><div class="picker-item-arrow">&#8250;</div></div>`;
-  }).join('');
+  list.innerHTML = _pickerStateRows(codes);
 }
 function _pickerRenderMarkets(markets) {
   const list = document.getElementById('picker-results');
@@ -1150,13 +1154,13 @@ function _pickerRenderMarkets(markets) {
     `<div class="picker-item" role="button" tabindex="0" onclick="pickerSelectMarket('${m.id}')"><div class="picker-item-label">${pickerMarketDisplay(m)}</div><div class="picker-item-arrow">&#10003;</div></div>`
   ).join('');
 }
-function _pickerRenderSearchResults(markets) {
+function _pickerRenderSearchResults(markets, stateCodes = []) {
   const list = document.getElementById('picker-results');
   if (!list) return;
-  list.innerHTML = markets
+  list.innerHTML = _pickerStateRows(stateCodes) + markets
     .sort((a, b) => pickerMarketDisplay(a).localeCompare(pickerMarketDisplay(b)))
     .map(m =>
-      `<div class="picker-item" role="button" tabindex="0" onclick="pickerSelectMarket('${m.id}')"><div><div class="picker-item-label">${pickerMarketDisplay(m)}</div><div class="picker-item-sub">${marketStateCode(m)}</div></div><div class="picker-item-arrow">&#10003;</div></div>`
+      `<div class="picker-item" role="button" tabindex="0" onclick="pickerSelectMarket('${m.id}')"><div><div class="picker-item-label">${pickerMarketDisplay(m)}</div><div class="picker-item-sub">${stateName(marketStateCode(m)) || marketStateCode(m)}</div></div><div class="picker-item-arrow">&#10003;</div></div>`
     ).join('');
 }
 
@@ -1178,12 +1182,16 @@ function pickerSearch(query) {
     return;
   }
 
-  // 2. City name substring (2+ chars only — prevents single-letter flood)
+  // 2. Full state name (DF-UX UX-09): "Texas", "south car" — an exact name opens that state; a partial one lists matching states
+  //    above any matching markets. Then the market name substring (2+ chars only — prevents single-letter flood).
   if (q.length >= 2) {
+    const exact = toStateCode(q);
+    if (exact && q.length > 2 && map[exact]) { _pickerSetBack(exact); _pickerRenderMarkets(map[exact]); return; }
+    const nameStates = Object.keys(map).filter(s => (stateName(s) || '').toUpperCase().includes(q));
     const cityMatches = PICKER_MARKETS.filter(m => pickerMarketDisplay(m).toUpperCase().includes(q));
-    if (cityMatches.length > 0) {
+    if (cityMatches.length > 0 || nameStates.length > 0) {
       _pickerSetTitle('Search Results');
-      _pickerRenderSearchResults(cityMatches);
+      _pickerRenderSearchResults(cityMatches, nameStates);
       return;
     }
   }

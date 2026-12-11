@@ -37,6 +37,17 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(/uwRefresh\(\);[^\n]*\n\s*if \(typeof uwShow === 'function'\) uwShow\(1\);/.test(main) && /import \{ initUwSteps, touchSelects, uwRefresh, uwShow \} from '\.\/uwSteps\.js';/.test(main),
      'U08c Clear & New Deal returns the guide to Step 1'); }
 
+// ── UX-09 · full state names; search by state name, abbreviation and market name (first-load market picker) ──────
+{ const main = src('docs/src/js/main.js'), html = src('docs/index.html');
+  ok(/stateName\(code\) \? stateName\(code\) \+ ' \(' \+ code \+ '\)' : code/.test(main) && /market\$\{count === 1 \? '' : 's'\}/.test(main), 'U09a state rows read "South Carolina (SC)" with a market count');
+  ok(/const exact = toStateCode\(q\);/.test(main) && /\(stateName\(s\) \|\| ''\)\.toUpperCase\(\)\.includes\(q\)/.test(main) && /_pickerRenderSearchResults\(cityMatches, nameStates\)/.test(main),
+     'U09b search matches a full state name (exact opens it; partial lists states) as well as market names');
+  ok(/if \(q\.length === 2 && map\[q\]\)/.test(main), 'U09c a two-letter abbreviation still opens that state');
+  ok(/placeholder="State or market — e\.g\. Texas, TX, Charlotte"/.test(html), 'U09d the search box says what it searches');
+  const L = await import('../docs/src/js/location.js');
+  ok(L.toStateCode('texas') === 'TX' && L.toStateCode('South Carolina') === 'SC' && L.stateName('DC') === 'District of Columbia' && L.stateOptions('').length === 52,
+     'U09e names resolve to codes; the property State picker still lists all 51 + "Choose state"'); }
+
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────
 { const F = await import('../docs/src/js/finance.js');
   const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };

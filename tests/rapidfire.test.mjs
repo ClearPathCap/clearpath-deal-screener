@@ -944,7 +944,7 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   // 5. One formula: the analyzer's estimate comes from propertyTax.js; Rapid Fire holds no copy of the market-median formula.
   const rfCode = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   // RE-PINNED 2026-12-10 (C2 §4A L2): a locked deal market's own rate is withheld (taxRate null) — the formula is unchanged.
-  ok(/export function flipHoldingFor\(/.test(flipSrc) && /const mk = flipHoldMarket\(slug\);\r?\n  return holdingEstimate\(\{ state, city, value: price, market: mk && regionalOnly \? \{ \.\.\.mk, taxRate: null \} : mk, fallbackPct: RF_TAX_FALLBACK_PCT \}\)/.test(flipSrc)
+  ok(/export function flipHoldingFor\(/.test(flipSrc) && /const mk = flipHoldMarket\(slug\);\r?\n  return holdingEstimate\(\{ state, city, value: price, market: mk && regionalOnly \? \{ \.\.\.mk, taxRate: null \} : mk, fallbackPct: RF_TAX_FALLBACK_PCT(?:, units)? \}\)/.test(flipSrc)   /* DF-TAX-PLANNING: flip.js may pass its Units field */
      && /  refreshFlipHolding\(\);   \/\/ owner direction 2026-12-10/.test(flipSrc) && !/carryEl\.value = carry\.toLocaleString\(\)/.test(flipSrc)
      && (ltrSrc.match(/vacancyRate \* 100/g) || []).length === 1
      // RE-PINNED 2026-12-10 (owner item 5, per-deal market on rentals): the one vacancy rule may take the market's region.

@@ -23,5 +23,11 @@ const uw = src('docs/src/js/uwSteps.js');
      'U01f uw-wide = Fix & Flip active AND ≥1024px, re-checked on resize / zoom and back-forward restore');
 }
 
+// ── UX-13 · ground-up referral wording (CPC is a broker, not a lender) ─────────────────────────────────────────────
+{ const html = src('docs/index.html');
+  ok(/id="guc-entry-link">Send a Ground-Up Construction deal to Clear Path Capital to explore funding options &rarr;<\/a>/.test(html) && !/for broker review/.test(html),
+     'U13 the referral says "to explore funding options", never "for broker review"');
+  ok(!/\b(approv|guarantee|we lend|our loan)/i.test((html.match(/<div class="guc-entry"[\s\S]*?<\/div>/) || [''])[0]), 'U13b no lending, approval or guarantee language in the referral'); }
+
 console.log(`dfux: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -3315,9 +3315,12 @@ function chooseFinMethod(mode) {
   if (mode !== 'pct' && (String(lp.value).trim() !== '' || String(lr.value).trim() !== '')) { _finStash.p = lp.value; _finStash.r = lr.value; lp.value = ''; lr.value = ''; fire(lp); fire(lr); }
   if (mode === 'cash' && String(loan.value).trim() !== '') { if (!loan.readOnly) _finStash.loan = loan.value; loan.value = ''; fire(loan); }
   if (mode === 'amount' && !loan.readOnly && String(loan.value).trim() === '' && _finStash.loan) { loan.value = _finStash.loan; fire(loan); }
+  // DF-UX review r1 F2: choosing percentages while a typed dollar loan is on screen (a Rapid Fire transfer, a reopened deal)
+  // keeps that loan in memory and clears the box, so the choice holds instead of the fields snapping back to 'amount'.
+  if (mode === 'pct' && !loan.readOnly && String(loan.value).trim() !== '') { _finStash.loan = loan.value; loan.value = ''; fire(loan); }
   if (mode === 'pct' && String(lp.value).trim() === '' && String(lr.value).trim() === '' && (_finStash.p || _finStash.r)) { lp.value = _finStash.p; lr.value = _finStash.r; fire(lp); fire(lr); }
   _finChosen = mode; refreshFinNote();   // the chosen method shows even before a number is typed
-  const focus = mode === 'amount' ? loan : mode === 'pct' ? lp : null; if (focus && focus.focus) try { focus.focus({ preventScroll: true }); } catch {}
+  // DF-UX review r1 L2: focus stays on the method radios, so arrow keys keep moving between methods.
 }
 if (typeof window !== 'undefined') window.chooseFinMethod = chooseFinMethod;   // the radios call it inline (no ids: they mirror the loan fields, they are not deal data)
 for (const id of ['f-rate', 'f-points']) document.getElementById(id)?.addEventListener('input', refreshFinNote);

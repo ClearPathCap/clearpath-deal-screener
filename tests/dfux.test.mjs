@@ -101,6 +101,56 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(/const derived = pct \? 'pct' : none \? null : 'amount';/.test(main) && /_finChosen = null; if \(_finStash\)/.test(main) && /loanMode/.test(src('docs/src/js/flip.js')),
      'U04e the method is read from the fields (saved deals, transfers and Clear & New show their own); loanMode saving unchanged');
   ok(!/f-fin-method/.test(src('docs/src/js/finance.js')), 'U04f the engine is untouched'); }
+// ── UX-04 behavior (independent review r1 F1/F2/L2): the method selector driven on a small fake DOM ─────────────────
+// The real refreshFinNote / finMethodSync / chooseFinMethod / resetLoanMode source runs against stand-in elements; every
+// start state × every choice is checked for the checked radio, which rows show, and the investor's own values kept.
+{ const main = src('docs/src/js/main.js'), cssAll = css;
+  ok(/#f-fin-amount-row\[hidden\],#f-fin-pct-row\[hidden\]\{display:none\}/.test(cssAll), 'U04g the hidden method rows really hide (.field-row display:grid no longer overrides [hidden])');
+  const a = main.indexOf('function refreshFinNote()'), b = main.indexOf("if (typeof window !== 'undefined') window.chooseFinMethod");
+  const r0 = main.indexOf('function resetLoanMode()'), r1 = main.indexOf('\n}\n', r0) + 2;
+  ok(a > 0 && b > a && r0 > 0 && r1 > r0, 'U04h selector source located');
+  const parseComma = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : NaN; };
+  const mk = (id, value = '') => ({ id, value, readOnly: false, hidden: false, dataset: {}, listeners: [], focused: 0,
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, on) { if (on) this.set.add(c); else this.set.delete(c); } },
+    closest() { return null; }, focus() { this.focused++; },
+    addEventListener(t, f) { this.listeners.push(f); }, dispatchEvent() { for (const f of this.listeners) f(); return true; } });
+  const make = () => {
+    const els = {}; for (const id of ['f-loan', 'f-fin-note', 'f-lev-p', 'f-lev-r', 'f-lev-out', 'f-ask', 'f-rep', 'f-fin-amount-row', 'f-fin-pct-row', 'f-pts-out', 'f-points', 'f-rate']) els[id] = mk(id);
+    const radios = ['cash', 'amount', 'pct'].map(v => Object.assign(mk('r-' + v, v), { checked: false }));
+    const document = { getElementById: (id) => els[id] || null, querySelectorAll: () => radios };
+    const api = new Function('document', 'parseComma', 'window', main.slice(a, b) + '\n' + main.slice(r0, r1) + '\nreturn { refreshFinNote, chooseFinMethod, resetLoanMode };')(document, parseComma, undefined);
+    for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep']) els[id].addEventListener('input', api.refreshFinNote);
+    const state = () => ({ m: (radios.find(r => r.checked) || {}).value, amt: !els['f-fin-amount-row'].hidden, pctRow: !els['f-fin-pct-row'].hidden, loan: els['f-loan'].value, p: els['f-lev-p'].value, r: els['f-lev-r'].value });
+    return { els, api, state, focused: () => ['f-loan', 'f-lev-p'].reduce((n, id) => n + els[id].focused, 0) };
+  };
+  const start = (kind) => { const t = make(); t.els['f-ask'].value = '135,000'; t.els['f-rep'].value = '50,000'; t.els['f-points'].value = '3';
+    if (kind === 'amount') t.els['f-loan'].value = '101,250';              // e.g. carried by a Rapid Fire transfer
+    if (kind === 'pct') { t.els['f-lev-p'].value = '85'; t.els['f-lev-r'].value = '100'; }
+    t.api.refreshFinNote(); return t; };
+  const rows = { cash: [false, false], amount: [true, false], pct: [true, true] };
+  for (const from of ['cash', 'amount', 'pct']) for (const to of ['cash', 'amount', 'pct']) {
+    const t = start(from); ok(t.state().m === from, `U04i start state ${from} is read from the fields`);
+    t.api.chooseFinMethod(to); const s = t.state();
+    ok(s.m === to, `U04j ${from} → ${to}: the chosen method stays selected (got ${s.m})`);
+    ok(s.amt === rows[to][0] && s.pctRow === rows[to][1], `U04k ${from} → ${to}: only that method's boxes show (amount ${s.amt}, pct ${s.pctRow})`);
+    if (to === 'cash') ok(s.loan === '' && s.p === '' && s.r === '', `U04l ${from} → cash: no loan figure is left in use`);
+    if (to === 'pct' && from === 'pct') ok(s.loan === '164,750', `U04l pct stays 85/100 = $164,750 (got ${s.loan})`);
+    if (to === 'pct' && from === 'amount') ok(s.loan === '' && s.p === '' && s.r === '', `U04l amount → pct: the dollar loan steps aside until percentages are typed`);
+    ok(t.focused() === 0, `U04m ${from} → ${to}: focus is not pulled off the radios (review r1 L2)`);
+  }
+  // Round trips give back what the investor typed.
+  { const t = start('amount'); t.api.chooseFinMethod('pct'); t.els['f-lev-p'].value = '80'; t.els['f-lev-p'].dispatchEvent(); t.els['f-lev-r'].value = '90'; t.els['f-lev-r'].dispatchEvent();
+    ok(t.state().m === 'pct' && t.state().loan === '153,000', 'U04n after amount → pct, typed 80/90 derive $153,000 (135,000×80% + 50,000×90%)');
+    t.api.chooseFinMethod('amount'); ok(t.state().m === 'amount' && t.state().loan === '101,250' && !t.els['f-loan'].readOnly, 'U04o back to amount restores the investor\'s $101,250, editable');
+    t.api.chooseFinMethod('pct'); ok(t.state().m === 'pct' && t.state().p === '80' && t.state().r === '90' && t.state().loan === '153,000', 'U04p back to pct restores 80/90');
+    t.api.chooseFinMethod('cash'); t.api.chooseFinMethod('amount'); ok(t.state().loan === '101,250', 'U04q cash → amount restores the dollar loan'); }
+  // An explicit 0% is a typed value: it is percentage financing (loan $0), never treated as blank.
+  { const t = start('cash'); t.api.chooseFinMethod('pct'); t.els['f-lev-p'].value = '0'; t.els['f-lev-p'].dispatchEvent(); t.els['f-lev-r'].value = '0'; t.els['f-lev-r'].dispatchEvent();
+    ok(t.state().m === 'pct' && t.state().pctRow, 'U04r explicit 0% / 0% stays percentage financing'); }
+  // A reviewed deal / Clear & New: resetLoanMode lets the fields decide again.
+  { const t = start('cash'); t.api.chooseFinMethod('pct'); t.api.resetLoanMode(); t.els['f-loan'].value = '164,750'; t.api.refreshFinNote();
+    ok(t.state().m === 'amount' && t.state().amt && !t.state().pctRow, 'U04s a saved dollar-loan deal shows "Enter my loan amount" after resetLoanMode'); }
+}
 
 // ── UX-02 · a fixed loan larger than purchase + rehab at a negotiation price: that scenario is hypothetical ─────────
 { const main = src('docs/src/js/main.js'), flip = src('docs/src/js/flip.js'), F = await import('../docs/src/js/finance.js');

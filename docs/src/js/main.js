@@ -945,7 +945,7 @@ function renderMarketSlots(containerId, tabType) {
       // those figures came from (none, when they were DealFit's defaults). The live result carries it as its dealMarket, which the
       // save stamps (pipeline.js), instead of the market the sign-in brought. Same object, so the resume's identity check holds.
       const prev = _presetMarket[tabType];
-      try { const r = currentResultFor(tabType); if (r && !r.dealMarket) r.dealMarket = prev ? { id: prev, regionalOnly: false } : { id: null, regionalOnly: true }; } catch { /* no live result */ }
+      try { const r = currentResultFor(tabType); if (r && !r.dealMarket) { r.dealMarket = prev ? { id: prev, regionalOnly: false } : { id: null, regionalOnly: true }; e1Kept().add(r); } } catch { /* no live result */ }
       _presetMarket[tabType] = activeId;
       const note = getMarketLabel(activeId) + ' is now your selected market. This deal keeps the figures you analysed, not ' + getMarketLabel(activeId) + '’s estimates.';
       _toastCarry = { text: note, until: Date.now() + 15000 };   // re-check r2 N1: the save confirmation that follows carries it
@@ -3268,10 +3268,14 @@ function rentalDM() { return _rdm || (_rdm = { ltr: null, brrr: null, rental: nu
 const RENTAL_DM_P = { ltr: 'l', brrr: 'b', rental: 'v' };
 const RENTAL_DM_TYPE = { ltr: 'ltr', brrr: 'ltr', rental: 'str' };
 const RENTAL_SLOTS = { ltr: 'ltr-slots', brrr: 'brrr-slots', rental: 'rental-slots' };
+// Re-check r4 N4 (fix 2026-12-14): a result whose market E-1 kept through a sign-in (the market its figures came from, or none)
+// keeps it on a later manual Save too; only a per-deal market the person chooses replaces it. Held in memory, never stored.
+var _e1KeptSet = null;   // var: renderMarketSlots can run before this line
+function e1Kept() { return _e1KeptSet || (_e1KeptSet = new WeakSet()); }
 function attachRentalDealMarket(type) {
   const dm = rentalDM()[type];
   const r = type === 'ltr' ? getLastLtrResult() : type === 'brrr' ? getLastBrrrResult() : type === 'rental' ? getLastRentalResult() : null;
-  if (r) { if (dm) r.dealMarket = { id: dm.id, regionalOnly: !!dm.regionalOnly }; else delete r.dealMarket; }
+  if (r) { if (dm) r.dealMarket = { id: dm.id, regionalOnly: !!dm.regionalOnly }; else if (!e1Kept().has(r)) delete r.dealMarket; }
 }
 function refreshRentalMarketNote(type) {
   const p = RENTAL_DM_P[type], note = document.getElementById(p + '-market-note');

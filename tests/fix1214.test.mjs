@@ -167,7 +167,7 @@ const { fmt } = await import('../docs/src/js/format.js');
   // Review r1 L1: the waiting save is stamped with the market its figures came from (none for DealFit's defaults), and the person is told.
   const keep = slice(main, 'if (resumeHolds && _presetMarket[tabType] !== activeId) {', '\n    }\n');
   ok(/const prev = _presetMarket\[tabType\];/.test(keep) && keep.indexOf('const prev') < keep.indexOf('_presetMarket[tabType] = activeId')
-     && /const r = currentResultFor\(tabType\); if \(r && !r\.dealMarket\) r\.dealMarket = prev \? \{ id: prev, regionalOnly: false \} : \{ id: null, regionalOnly: true \};/.test(keep)
+     && /const r = currentResultFor\(tabType\); if \(r && !r\.dealMarket\) \{ r\.dealMarket = prev \? \{ id: prev, regionalOnly: false \} : \{ id: null, regionalOnly: true \}; e1Kept\(\)\.add\(r\); \}/.test(keep)
      && /const note = getMarketLabel\(activeId\) \+ ' is now your selected market\. This deal keeps the figures you analysed, not '/.test(keep) && /showToast\(note, 5200\)/.test(keep),
      'E02 r1 L1: the earlier market (or none) is captured before adoption and stamped on the live result; a notice says the new market\'s estimates were not applied');
   // Re-check r2 N1 / r3 N3: the notice is carried ONLY into the save confirmation, once, within 15 s; never into another message
@@ -182,6 +182,15 @@ const { fmt } = await import('../docs/src/js/format.js');
   ok(otherFirst === 'Link copied' && refusal === 'Inputs changed — analyze again before saving' && confirmed === SAVED + '. ' + NOTE && again === SAVED && expired === SAVED
      && /_toastCarry = \{ text: note, until: Date\.now\(\) \+ 15000 \};/.test(main) && /RESUME_WAIT_MSG, RESUME_SAVED_MSG \} from '\.\/resumeIntent\.js'/.test(main),
      'E04 r2 N1 / r3 N3: the notice joins only the save confirmation, once, before it expires; other messages are untouched');
+  // Re-check r4 N4: a manual rental Save after a failed resume keeps the E-1 market (only a chosen per-deal market replaces it)
+  const att = new Function('rentalDM', 'getLastLtrResult', 'getLastBrrrResult', 'getLastRentalResult', slice(main, 'var _e1KeptSet = null;', '\nfunction refreshRentalMarketNote') + '\nreturn { attachRentalDealMarket, e1Kept };');
+  let dms = { ltr: null }; const kept = { v: 1, dealMarket: { id: 'charlotte-nc', regionalOnly: false } }, plain = { v: 2, dealMarket: { id: 'x', regionalOnly: false } };
+  let cur = kept; const A = att(() => dms, () => cur, () => null, () => null);
+  A.e1Kept().add(kept); A.attachRentalDealMarket('ltr'); const k1 = JSON.stringify(kept.dealMarket);
+  cur = plain; A.attachRentalDealMarket('ltr'); const p1 = plain.dealMarket;
+  cur = kept; dms = { ltr: { id: 'raleigh-nc', regionalOnly: false } }; A.attachRentalDealMarket('ltr'); const k2 = kept.dealMarket.id;
+  ok(k1 === '{"id":"charlotte-nc","regionalOnly":false}' && p1 === undefined && k2 === 'raleigh-nc' && /e1Kept\(\)\.add\(r\);/.test(main),
+     'E05 r4 N4: the kept market survives a manual Save; an ordinary result still drops a stale market; a chosen per-deal market still wins');
   // the save path stamps a result's dealMarket (regionalOnly → no market), which is what makes E02 effective
   ok(/const marketId = result && result\.dealMarket \? \(result\.dealMarket\.regionalOnly \? null : result\.dealMarket\.id\) : getActiveMarketId\(\);/.test(src('docs/src/js/pipeline.js')), 'E03 a save stamps the result\'s own market when it carries one');
 }

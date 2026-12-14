@@ -11,7 +11,7 @@
 // (computeFlip / computeFlipStress / flipNegotiationGuidance) with the analyzer's own reading rules; "Analyze" still
 // produces the full result.
 import { computeFlip, computeFlipStress, flipNegotiationGuidance } from './finance.js';
-import { parseComma, fmt } from './format.js';
+import { parseComma, fmt, pct } from './format.js';
 import { flipZeroEntered } from './flip.js';
 
 // Which existing block belongs to which step. Blocks are found by id, by the field an input sits in, or by class;
@@ -168,7 +168,7 @@ export function renderLive() {
     + row('Projected profit', fm(p.profit), neg(p.profit))
     + row('Your target', fmt(p.target))
     + row('Stress-tested profit', fm(p.stressedProfit), neg(p.stressedProfit))
-    + row('Return on cash', (Math.round(p.roi * 10) / 10) + '%')
+    + row('Return on cash', pct(p.roi))   // review r1 L2 (fix 2026-12-14): the tile's own pct, so a negative reads "\u22123.3%" here too
     + row('Cash you put in', fmt(p.cashIn))
     + (p.loan > 0 ? row('Loan', fmt(p.loan) + (p.ltc ? ' · ' + Math.round(p.ltc) + '% LTC' : '')) : row('Financing', 'All cash'))
     + row('Holding (excl. loan)', fmt(p.holdCost)) + row('Loan interest & points', fmt(p.finCost || 0)) + row('Selling costs', fmt(p.sellCost))

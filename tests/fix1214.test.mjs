@@ -17,6 +17,10 @@ const { fmt } = await import('../docs/src/js/format.js');
   ok(fmt(5780) === '$5,780' && fmt(1155.5) === '$1,156' && fmt(164750) === '$164,750', 'N02 fmt: positive figures are unchanged');
   const { pct } = await import('../docs/src/js/format.js');
   ok(pct(-41.62) === '\u221241.6%' && pct(12.66) === '12.7%' && pct(-0.04) === '0%' && pct(0) === '0%', 'N06 pct: a negative percentage uses the same minus sign; positives unchanged');
+  // Review r1 L2: the live result panel and the Guide examples follow the same minus sign
+  const gp = new Function(slice(src('docs/src/js/guideTerms.js'), 'const pct1 = (n) =>', '\n') + '\nreturn pct1;')();
+  ok(gp(-3.33) === '\u22123.3%' && gp(12.66) === '12.7%' && gp(0) === '0.0%' && /row\('Return on cash', pct\(p\.roi\)\)/.test(src('docs/src/js/uwSteps.js')),
+     'N07 live panel uses pct; Guide examples write "\u22123.3%" (r1 L2)');
   const uw = src('docs/src/js/uwSteps.js');
   ok(/const fm = fmt;/.test(uw), 'N03 the live panel uses fmt itself (it used to round negatives its own way)');
   // the same three formatters that write money for the investor now agree on every half-dollar case
@@ -119,10 +123,13 @@ const { fmt } = await import('../docs/src/js/format.js');
   const G = await import('../docs/src/js/guideTerms.js');
   const ft = (t) => (G.findTerm(t) || {});
   ok(ft('Loan / ARV').key === 'ltv' && ft('Loan / ARV').length === 10 && ft('LTV').key === 'ltv', 'W05 the Guide still explains it (tapping "Loan / ARV" opens LTV)');
-  // DF-TAX-AUDIT N1: Tennessee's commercial rule has no upper unit bound
-  const tn = (units) => T.estimateInvestmentTax({ state: 'TN', city: 'Nowhere', value: 400000, market: { id: 'nashville-tn', name: 'Nashville TN' }, fallbackPct: 1.25, units });
-  const t12 = tn(12), t1 = tn(1);
-  ok(t12 && t1 && /two or more rental units is commercial/.test(t12.text) && !/two or more rental units is commercial property assessed at 40%, not/.test(t1.text), 'W06 Tennessee: 12 units is flagged as commercial (40%), a single unit is not');
+  // DF-TAX-AUDIT N1: Tennessee's commercial rule has no upper unit bound. Review r1 L3: exercised on the MARKET-RATE path (a city
+  // with no DealFit jurisdiction, a Tennessee market with a rate), the only path where the unit count changes the answer.
+  const tn = (units) => T.estimateInvestmentTax({ state: 'TN', city: 'Nowhere', value: 400000, market: { id: 'nashville-tn', name: 'Nashville TN', taxRate: 0.0072 }, fallbackPct: 1.25, units });
+  const t1 = tn(1), t2 = tn(2), t8 = tn(8), t9 = tn(9), t40 = tn(40);
+  const low = (t) => t && t.method === 'market' && t.flag === 'likely-understated' && /^Estimated from .*Likely LOW for this property: in Tennessee, residential property with two or more rental units is commercial/.test(t.text);
+  ok(low(t2) && low(t8) && low(t9) && low(t40) && t1 && t1.method === 'market' && t1.flag === null && !/Likely LOW/.test(t1.text),
+     'W06 Tennessee on the market-rate path: 2, 8, 9 and 40 units are flagged "Likely LOW" (commercial, 40%); 1 unit is not');
 }
 
 // ── Inputs: decimals in percentage fields (RF-P1 H9) ─────────────────────────────────────────────────────────────────────
@@ -156,7 +163,15 @@ const { fmt } = await import('../docs/src/js/format.js');
 {
   ok(/try \{ resumeHolds = !!activeId && _resumeArmed && staleSignature\[tabType\] != null && pendingSave\.peek\(\)\?\.type === tabType; \} catch \{ resumeHolds = false; \}/.test(main)
      && /const keepInputs = !!activeId && staleSignature\[tabType\] != null && \(_presetMarket\[tabType\] === activeId \|\| resumeHolds\);/.test(main)
-     && /if \(resumeHolds\) _presetMarket\[tabType\] = activeId;/.test(main), 'E01 while a save waits for sign-in on this analyzer, a new market is adopted without applying its preset');
+     && /if \(resumeHolds && _presetMarket\[tabType\] !== activeId\) \{/.test(main) && /_presetMarket\[tabType\] = activeId;\n/.test(main), 'E01 while a save waits for sign-in on this analyzer, a new market is adopted without applying its preset');
+  // Review r1 L1: the waiting save is stamped with the market its figures came from (none for DealFit's defaults), and the person is told.
+  const keep = slice(main, 'if (resumeHolds && _presetMarket[tabType] !== activeId) {', '\n    }\n');
+  ok(/const prev = _presetMarket\[tabType\];/.test(keep) && keep.indexOf('const prev') < keep.indexOf('_presetMarket[tabType] = activeId')
+     && /const r = currentResultFor\(tabType\); if \(r && !r\.dealMarket\) r\.dealMarket = prev \? \{ id: prev, regionalOnly: false \} : \{ id: null, regionalOnly: true \};/.test(keep)
+     && /showToast\(getMarketLabel\(activeId\) \+ ' is now your selected market\. This deal keeps the figures you analysed, not '/.test(keep),
+     'E02 r1 L1: the earlier market (or none) is captured before adoption and stamped on the live result; a notice says the new market\'s estimates were not applied');
+  // the save path stamps a result's dealMarket (regionalOnly → no market), which is what makes E02 effective
+  ok(/const marketId = result && result\.dealMarket \? \(result\.dealMarket\.regionalOnly \? null : result\.dealMarket\.id\) : getActiveMarketId\(\);/.test(src('docs/src/js/pipeline.js')), 'E03 a save stamps the result\'s own market when it carries one');
 }
 
 console.log(`\nfix1214: ${pass} passed, ${fail} failed`);

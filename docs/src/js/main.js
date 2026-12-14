@@ -934,7 +934,15 @@ function renderMarketSlots(containerId, tabType) {
   try { resumeHolds = !!activeId && _resumeArmed && staleSignature[tabType] != null && pendingSave.peek()?.type === tabType; } catch { resumeHolds = false; }   // _resumeArmed is declared further down
   const keepInputs = !!activeId && staleSignature[tabType] != null && (_presetMarket[tabType] === activeId || resumeHolds);
   if (activeId && keepInputs) {
-    if (resumeHolds) _presetMarket[tabType] = activeId;   // E-1: the market is adopted; its preset is not applied
+    if (resumeHolds && _presetMarket[tabType] !== activeId) {   // E-1: the market is adopted; its preset is not applied
+      // Review r1 L1 (fix 2026-12-14): the waiting save keeps the figures the person analysed, so it must also keep the market
+      // those figures came from (none, when they were DealFit's defaults). The live result carries it as its dealMarket, which the
+      // save stamps (pipeline.js), instead of the market the sign-in brought. Same object, so the resume's identity check holds.
+      const prev = _presetMarket[tabType];
+      try { const r = currentResultFor(tabType); if (r && !r.dealMarket) r.dealMarket = prev ? { id: prev, regionalOnly: false } : { id: null, regionalOnly: true }; } catch { /* no live result */ }
+      _presetMarket[tabType] = activeId;
+      try { if (typeof showToast === 'function') showToast(getMarketLabel(activeId) + ' is now your selected market. This deal keeps the figures you analysed, not ' + getMarketLabel(activeId) + '’s estimates.', 5200); } catch { /* sliced test pages */ }
+    }
     const el = container.querySelector('[data-slot="' + _activeSlot + '"]');
     if (el) el.classList.add(tabType === 'flip' ? 'active' : 'slot-active');   // what the preset call would add
     if (tabType === 'rental') updateRentRangeHint(activeId);                    // display only

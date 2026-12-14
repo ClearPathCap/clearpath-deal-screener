@@ -8,7 +8,7 @@
 // read a half-typed field and never change anything. Every figure is an estimate (est.); lender limits vary by lender.
 
 const money = (n) => { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString('en-US'); };   // DF-FORMAT-NEG: one rounding rule
-const pct1 = (n) => (Math.round(n * 10) / 10).toFixed(1) + '%';
+const pct1 = (n) => { const r = Math.round(n * 10) / 10; return (r < 0 ? '\u2212' + (-r).toFixed(1) : r.toFixed(1)) + '%'; };   // review r1 L2: same minus sign as pct
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const has = (...v) => v.every(x => num(x) !== null);
 const res = (ctx, scope) => (ctx && ctx[scope]) || null;

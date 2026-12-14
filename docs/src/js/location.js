@@ -95,11 +95,19 @@ export function splitCityState(text) {
   const st = toStateCode(m[2]);
   return st ? { city: m[1].trim(), state: st } : null;
 }
-// The county for a city DealFit holds tax data for — only when exactly one county is on record for that city and state.
-// An unknown or ambiguous place returns '' (the investor chooses; DealFit never infers a jurisdiction from ambiguity).
-export function countyForCity(state, city, jurisdictions) {
+// The county DealFit's tax data uses for a city, as a SUGGESTION (r1 M2: never filled in on its own; the investor confirms).
+// { county, partial } — partial = the data itself says it covers only part of the city (a city spanning counties). Unknown,
+// or more than one county on record → null: DealFit never infers a jurisdiction from an ambiguous location.
+export function countySuggestion(state, city, jurisdictions) {
   const st = toStateCode(state), c = String(city || '').trim().toLowerCase().replace(/^(city|town) of\s+/, '');
-  if (!st || !c) return '';
-  const hits = new Set((jurisdictions || []).filter(j => j.state === st && j.county && String(j.city || '').trim().toLowerCase() === c).map(j => cleanCounty(j.county)));
-  return hits.size === 1 ? [...hits][0] : '';
+  if (!st || !c) return null;
+  const rows = (jurisdictions || []).filter(j => j.state === st && j.county && String(j.city || '').trim().toLowerCase() === c);
+  const counties = new Set(rows.map(j => cleanCounty(j.county)));
+  if (counties.size !== 1) return null;
+  return { county: [...counties][0], partial: rows.some(j => /\bpart\b|\bportion\b/i.test(String(j.note || ''))) };
+}
+// Kept for callers that only need a confident single county: '' when unknown, ambiguous or covering only part of the city.
+export function countyForCity(state, city, jurisdictions) {
+  const x = countySuggestion(state, city, jurisdictions);
+  return x && !x.partial ? x.county : '';
 }

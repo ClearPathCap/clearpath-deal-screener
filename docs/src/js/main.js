@@ -70,7 +70,7 @@ import { initUwSteps, touchSelects, uwRefresh, uwShow } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
-import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countyForCity } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
+import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -3090,7 +3090,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     });
   }
   const carryEl = document.getElementById('f-carry');
-  if (carryEl) carryEl.addEventListener('input', (e) => { if (!e || e.isTrusted) { carryEl.dataset.holdTyped = '1'; try { refreshFlipHolding(); } catch {} } });   // the investor's own total; breakdown says "your total is used"
+  if (carryEl) carryEl.addEventListener('input', (e) => { if (!e || e.isTrusted) { carryEl.dataset.holdTyped = '1'; try { holdReplacedNote(''); } catch {}   /* r1 L6 */ try { refreshFlipHolding(); } catch {} } });   // the investor's own total; breakdown says "your total is used"
 }
 // One line under the holding-cost lines (DF-UX r1 L1); '' hides it.
 function holdReplacedNote(text) {
@@ -3105,8 +3105,8 @@ function unitTypeNote(p) {
   const t = document.getElementById(p + '-ptype'), u = document.getElementById(p + '-units');
   if (!t || !u) return;
   const n = parseInt(u.value, 10), ty = t.value;
-  const msg = ty === '2–4 Unit' && n === 1 ? 'Property type is 2–4 Unit but Units is 1 — check the unit count; rent, vacancy and tax rules follow the units.'
-    : ONE_UNIT_TYPES.has(ty) && n >= 2 ? 'Property type is ' + ty + ' but Units is ' + n + ' — check the property type; rent, vacancy and tax rules follow the units.' : '';
+  const R = { SFR: [1, 1], Condo: [1, 1], Townhome: [1, 1], '2–4 Unit': [2, 4], '5–8 Unit': [5, 8], '9+ Unit': [9, Infinity] }[ty];   // r1 L7: every range
+  const msg = R && Number.isFinite(n) && n >= 1 && (n < R[0] || n > R[1]) ? 'Property type is ' + ty + ' but Units is ' + n + ' — check the property type and unit count; rent, vacancy and tax rules follow the units.' : '';
   let el = document.getElementById(p + '-units-note');
   if (!el && msg) { const f = u.closest ? u.closest('.field') : null; if (!f) return; el = document.createElement('div'); el.id = p + '-units-note'; el.className = 'field-hint units-note'; el.setAttribute('role', 'status'); f.appendChild(el); }
   if (el) { el.textContent = msg; el.hidden = !msg; }
@@ -3205,7 +3205,7 @@ function refreshDealMarketNote() {
   const dm = getFlipDealMarket();
   const r = dealMarketSentences({ dm, s, city, st, slotId: getActiveMarketId(), reviewing, live: staleSignature.flip != null });
   note.textContent = r.text;
-  dealMarketUseButton(note, r.offer, () => { if (sel) { sel.value = r.offer; sel.dataset.chosen = '1'; } applyDealMarket(r.offer); });
+  dealMarketUseButton(note, r.offer, () => { if (sel) { sel.value = r.offer; sel.dataset.chosen = '1'; } _presetMarket.flip = null; applyDealMarket(r.offer); try { refreshStale('flip'); } catch {} });   // r1 L2: the benchmarks are applied, not only named; a result they change is marked out of date
   if (sel && !dm && sel.value) sel.value = '';
 }
 function applyDealMarket(id, { auto = false } = {}) {
@@ -3250,7 +3250,7 @@ function refreshRentalMarketNote(type) {
   const r = dealMarketSentences({ dm, s, city, st, slotId: getActiveMarketId(), reviewing, live: staleSignature[type] != null,
     defaultsWord: type === 'rental' ? 'DealFit\u2019s defaults' : '', figures: type === 'rental' ? 'figures' : 'benchmarks' });
   note.textContent = r.text;
-  dealMarketUseButton(note, r.offer, () => { if (sel) { sel.value = r.offer; sel.dataset.chosen = '1'; } setRentalDealMarket(type, r.offer, false); });
+  dealMarketUseButton(note, r.offer, () => { if (sel) { sel.value = r.offer; sel.dataset.chosen = '1'; } _presetMarket[type] = null; setRentalDealMarket(type, r.offer, false); try { refreshStale(type); } catch {} });   // r1 L2
 }
 function setRentalDealMarket(type, id, auto) {
   const plan = id ? dealMarketPlan({ id, unlocked: planHasMarket(id) }) : null;
@@ -3583,6 +3583,26 @@ function knownPlaces() {
   for (const [st, places] of Object.entries(METRO_PLACES)) for (const k of Object.keys(places)) out.push({ city: k.replace(/\b[a-z]/g, (x) => x.toUpperCase()), state: st });
   return (_knownPlaces = out);
 }
+// r1 M2: one line under County, shown only while County is blank: which county DealFit's tax rate for the city belongs to, and
+// a "Use … County" action. It says when the data covers only part of the city. Nothing is written until the investor taps.
+function countySuggest(p, s, co) {
+  const sug = s.city && s.state ? countySuggestion(s.state, s.city, TAX_JURISDICTIONS) : null;
+  const want = sug && String(co.value).trim() === '' ? sug : null;
+  let el = document.getElementById(p + '-county-sug');
+  if (!el && !want) return;
+  if (!el) { const f = co.closest ? co.closest('.field') : null; if (!f) return; el = document.createElement('div'); el.id = p + '-county-sug'; el.className = 'field-hint county-sug'; el.setAttribute('aria-live', 'polite'); f.appendChild(el); }
+  el.hidden = !want;
+  if (!want) { el.textContent = ''; delete el.dataset.key; return; }
+  // Rebuild only when the suggestion changes: a refresh between a tap's press and release (the City box losing focus fires
+  // "change") would otherwise replace the button under the finger and swallow the tap.
+  const key = s.state + '|' + s.city + '|' + want.county + '|' + want.partial;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.textContent = 'DealFit’s tax rate for ' + s.city + ' is the ' + want.county + ' County rate' + (want.partial ? ' (its data covers only part of ' + s.city + ', which spans more than one county)' : '') + '. If the property is in ' + want.county + ' County: ';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'dm-use'; b.textContent = 'Use ' + want.county + ' County';
+  b.addEventListener('click', (e) => { e.preventDefault(); co.value = want.county; co.dispatchEvent(new Event('input', { bubbles: true })); co.dispatchEvent(new Event('change', { bubbles: true })); });
+  el.appendChild(b);
+}
 // "Rock Hill, SC" chosen from the suggestions → City "Rock Hill" and State SC (an explicit choice, so it sets the state).
 function applyCityChoice(p) {
   const city = document.getElementById(p + '-city'), state = document.getElementById(p + '-state');
@@ -3603,16 +3623,13 @@ function refreshLocation(p) {
   const dl = document.getElementById(p + '-county-list');
   if (dl && dl.dataset.st !== s.state) { dl.innerHTML = countiesFor(s.state, TAX_JURISDICTIONS).map(c => '<option value="' + escapeHtml(c) + '">').join(''); dl.dataset.st = s.state; }
   // Wave 2026-12-13 (owner direction §5): city suggestions filtered by the chosen state ("City, ST" across states while none
-  // is chosen); the county fills itself only when DealFit's tax data holds exactly one county for that city — never over the
-  // investor's own entry, never during a saved-deal review (the record's own location stands).
+  // is chosen). The county is a SUGGESTION the investor confirms (independent review r1 M2): never filled on its own, never
+  // saved unless chosen — a city can span counties, and DealFit never infers a tax jurisdiction from an ambiguous location.
   const cl = document.getElementById(p + '-city-list');
   if (cl && cl.dataset.st !== s.state) { cl.innerHTML = placeSuggestions(s.state, knownPlaces()).map(c => '<option value="' + escapeHtml(c) + '">').join(''); cl.dataset.st = s.state; }
   const co = document.getElementById(p + '-county');
-  if (co && !(typeof getReviewingDealId === 'function' && getReviewingDealId() != null)) {
-    const auto = co.dataset.autoCounty === '1', want = countyForCity(s.state, s.city, TAX_JURISDICTIONS);
-    if (want && (co.value.trim() === '' || auto) && co.value !== want) { co.value = want; co.dataset.autoCounty = '1'; }
-    else if (!want && auto) { co.value = ''; delete co.dataset.autoCounty; }
-  }
+  if (co) { try { countySuggest(p, s, co); } catch { /* sliced test pages */ } }
+
   try { groupMarketSelect(document.getElementById(LOC_DEAL_MARKET[p]), s.state); } catch { /* sliced test pages */ }
 }
 for (const p of LOC_PREFIXES) {
@@ -3623,7 +3640,6 @@ for (const p of LOC_PREFIXES) {
       if (el) { el.addEventListener('input', () => { try { refreshLocation(p); } catch {} }); el.addEventListener('change', () => { try { refreshLocation(p); } catch {} }); }
     }
     { const c = document.getElementById(p + '-city'); if (c) { c.addEventListener('change', () => { try { applyCityChoice(p); } catch {} }); c.addEventListener('input', (e) => { if (e && e.inputType === 'insertReplacementText') { try { applyCityChoice(p); } catch {} } }); } }
-    { const co = document.getElementById(p + '-county'); if (co) co.addEventListener('input', (e) => { if (!e || e.isTrusted) delete co.dataset.autoCounty; }); }   // the investor's own county is theirs
     refreshLocation(p);
   } catch (e) { console.warn('Location fields unavailable:', e); }
 }

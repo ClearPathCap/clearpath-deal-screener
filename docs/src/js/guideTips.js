@@ -58,8 +58,10 @@ export function annotate(root) {
 }
 
 function setTermState(span) {
-  if (isOn()) { span.setAttribute('role', 'button'); span.setAttribute('tabindex', '0'); span.setAttribute('aria-haspopup', 'dialog'); span.setAttribute('aria-label', span.textContent + ' — what is this?'); }
-  else { span.removeAttribute('role'); span.removeAttribute('tabindex'); span.removeAttribute('aria-haspopup'); span.removeAttribute('aria-label'); }
+  // r1 L4: no aria-label — a term inside a <label> would rename the field ("Points — what is this?"); the term's own text names it.
+  if (isOn()) { span.setAttribute('role', 'button'); span.setAttribute('tabindex', '0'); span.setAttribute('aria-haspopup', 'dialog'); }
+  else { span.removeAttribute('role'); span.removeAttribute('tabindex'); span.removeAttribute('aria-haspopup'); }
+  span.removeAttribute('aria-label');
 }
 
 // Fold the longer Guide-mode teaching paragraphs behind an "Explain" toggle (Guide ON only; Guide OFF hides them as before).
@@ -96,7 +98,10 @@ function sheet() {
     + '<div class="gterm-row gterm-ex"><span class="gterm-k">From your last analysis</span><span class="gterm-v"></span></div>'
     + '<p class="gterm-foot">Estimates (est.), not offers or approvals. Lender limits vary by lender.</p></div>';
   s.querySelector('.gterm-close').addEventListener('click', () => closeTerm());
-  s.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeTerm(); } });
+  // r1 L4: Escape or Tab closes the sheet and puts focus back on the term, so the keyboard carries on from where it was.
+  s.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeTerm(); } });
+  // r1 L4: focus leaving the sheet (Tab past Close) closes it, without pulling focus back.
+  s.addEventListener('focusout', (e) => { if (!s.hidden && !(e.relatedTarget && s.contains(e.relatedTarget))) { const t = e.relatedTarget; if (t) { _returnTo = null; s.hidden = true; } } });
   document.body.appendChild(s);
   return (_sheet = s);
 }
@@ -145,6 +150,7 @@ function onClick(e) {
   if (_sheet && !_sheet.hidden && !_sheet.contains(e.target)) closeTerm();
 }
 function onKey(e) {
+  if (e.key === 'Escape' && _sheet && !_sheet.hidden) { e.preventDefault(); closeTerm(); return; }   // r1 L4: Escape wherever focus is
   const span = e.target && e.target.closest ? e.target.closest('.gterm') : null;
   if (span && isOn() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTerm(span); }
 }

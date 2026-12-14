@@ -1,6 +1,6 @@
 // guideTerms.js — the one dictionary behind Guide mode's tappable terms (owner direction 2026-12-13, "Guide mode
-// redesign": assist without overwhelming). Pure: no DOM, no storage. guideTips.js renders it; the Field Guide tab
-// reads the same entries, so a definition can never say one thing in a calculator and another in the Guide.
+// redesign": assist without overwhelming). Pure: no DOM, no storage. guideTips.js renders it. The Field Guide tab is static
+// HTML with its own copy of the key formulas (r1 I3): change both together; tests/wave1213 R01–R07 pin the Guide against the engines.
 //
 // Each entry: term (what is shown), title, def (what it is), calc (how DealFit works it out — per analyzer where it
 // differs), why (why it matters), ex(ctx, scope) → an example with the CURRENT deal's figures, or null when DealFit has no
@@ -145,7 +145,9 @@ export const GUIDE_TERMS = Object.freeze({
     term: 'Margin of safety', title: 'Margin of safety',
     def: 'How much room the deal has if things go wrong, judged from the stress test.',
     calc: { flip: 'Fix & Flip: Strong when the stressed profit is still at least half your target, Tight when it stays positive below that, Fails when the stress test loses money.',
-            default: 'Long-Term and BRRRR: graded from the DSCR under the stress test (Strong at 1.15 or more for 1–4 units, 1.20 for 5–8).' },
+            ltr: 'Long-Term: under the stress test the deal survives when DSCR stays at 1.00 or more (1–4 units: and monthly cash flow stays at $0 or more); Strong when the stressed DSCR is 1.15 or more (1.20 for 5–8 units), Tight below that, Fails when it does not survive.',
+            brrr: 'BRRRR: under the stress test the deal survives when DSCR stays at 1.00 or more and no more than 50% of your cash is left in after the refinance; Strong when the stressed DSCR is 1.15 or more (1.20 for 5–8 units) and no more than 25% is left in, Tight otherwise.',
+            default: 'Each analyzer grades its own stress test: Strong, Tight or Fails.' },
     why: 'A deal that only works when everything goes right is a risky deal.',
     ex: (c, s) => { if (s !== 'flip') return null; const r = res(c, 'flip'); return r && has(r.stressedProfit, r.target) ? 'Stressed profit ' + money(r.stressedProfit) + ' against your ' + money(r.target) + ' target.' : null; },
   },
@@ -154,7 +156,7 @@ export const GUIDE_TERMS = Object.freeze({
     def: 'The same analysis re-run with fixed downside haircuts.',
     calc: { flip: 'Fix & Flip: sale price 5% lower, repairs 10% higher, one more month of holding.',
             ltr: 'Long-Term: rent 5% lower, vacancy 3 points higher (5–8 units: 5 points or one full unit), rate 0.5 point higher.',
-            brrr: 'BRRRR: ARV 5% lower and rent 5% lower.', default: 'Each analyzer applies fixed haircuts — see “How the risk evaluation works” in the Field Guide.' },
+            brrr: 'BRRRR: ARV 5% lower and rent 5% lower (5–8 units: vacancy also 5 points higher, or one full unit).', default: 'Each analyzer applies fixed haircuts — see “How the risk evaluation works” in the Field Guide.' },
     why: 'If the deal survives one or two surprises, it is less likely to be wiped out by them.',
     ex: (c, s) => { if (s !== 'flip') return null; const r = res(c, 'flip'); return r && has(r.stressedProfit) ? 'This deal’s stressed profit: ' + money(r.stressedProfit) + ' (est.).' : null; },
   },
@@ -195,8 +197,8 @@ export const GUIDE_TERMS = Object.freeze({
 export const TERM_MATCHERS = Object.freeze([
   ['maxprice', /\bMax price for your target\b/i], ['rtc', /\bReturn on total cost\b/i], ['breakeven', /\bBreak-even resale\b/i],
   ['stress', /\bStress[- ]test(?:ed)?\b/i], ['mos', /\bMargin of safety\b/i], ['refi', /\bcash-out refinance\b|\bRefinance\b/i],
-  ['coc', /\bCash[- ]on[- ]cash\b|\bCoC\b/], ['caprate', /\bCap rate\b/i], ['mao', /\bMAO\b|\b7[05]% rule price\b/], ['arv', /\bARV\b/],
-  ['ltv', /\bLTV\b/], ['ltc', /\bLTC\b/], ['roi', /\bROI\b|\bReturn on cash\b/], ['dscr', /\bDSCR\b/], ['noi', /\bNOI\b/],
+  ['coc', /\bCash[- ]on[- ]cash\b|\bCoC\b/i], ['caprate', /\bCap rate\b/i], ['mao', /\bMAO\b|\b7[05]% rule price\b/], ['arv', /\bARV\b/],
+  ['ltv', /\bLTV\b/], ['ltc', /\bLTC\b/], ['roi', /\bROI\b|\bReturn on cash\b/], ['dscr', /\bDSCR\b/], ['noi', /\bNOI\b|\bNet operating income\b/i],
   ['capex', /\bCapEx\b/], ['amortization', /\bAmortization\b/i], ['points', /\bPoints\b/i], ['vacancy', /\bVacancy\b/i],
   ['occupancy', /\bOccupancy\b/i], ['seasoning', /\bSeasoning\b/i], ['contingency', /\bContingency\b/i],
   ['holding', /\bHolding costs?\b|\bCarrying cost\b/i], ['profit', /^(?:Projected|Net) profit\b/i], ['target', /^Your target\b/i],

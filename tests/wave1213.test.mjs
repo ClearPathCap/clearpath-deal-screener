@@ -100,7 +100,14 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok((html.match(/<div class="field-hint loc-fund-note">Property location is used for analysis\. Financing availability depends on the property, borrower, transaction and lending partner\.<\/div>/g) || []).length === 4, 'F01 every analyzer says a location is for analysis; financing availability is not implied');
   ok(!/beginner-only[^>]*>[^<]*Financing availability/.test(html), 'F02 the disclosure shows with Guide on or off');
   const rl = slice(main, 'function refreshLocation(p) {', '\nfor (const p of LOC_PREFIXES)');
-  ok(/countyForCity\(s\.state, s\.city, TAX_JURISDICTIONS\)/.test(rl) && /\(co\.value\.trim\(\) === '' \|\| auto\)/.test(rl) && /getReviewingDealId\(\) != null/.test(rl), 'L09 the county fills only a blank or auto-filled box, never during a saved-deal review');
+  // r1 M2: the county is a suggestion the investor confirms — never written on its own (and so never saved unless chosen)
+  const cs = slice(main, 'function countySuggest(p, s, co) {', '\n// "Rock Hill, SC" chosen');
+  ok(/countySuggest\(p, s, co\)/.test(rl) && !/co\.value = /.test(rl) && (cs.match(/co\.value = /g) || []).length === 1 && /b\.addEventListener\('click', \(e\) => \{ e\.preventDefault\(\); co\.value = want\.county;/.test(cs) && !/autoCounty/.test(main),
+     'L09 r1 M2: County is filled only by the investor tapping "Use … County" (no automatic fill, nothing saved unless chosen)');
+  const cx = L.countySuggestion('SC', 'Rock Hill', TAX_JURISDICTIONS), col = L.countySuggestion('SC', 'Columbia', TAX_JURISDICTIONS), nch = L.countySuggestion('SC', 'North Charleston', TAX_JURISDICTIONS);
+  ok(cx && cx.county === 'York' && cx.partial === false && col && col.county === 'Richland' && col.partial === true && nch && nch.partial === true && L.countyForCity('SC', 'Columbia', TAX_JURISDICTIONS) === '',
+     'L10 r1 M2: against the REAL tax data — a city the data covers only in part is flagged and never offered as a confident county');
+  ok(/is the ' \+ want\.county \+ ' County rate' \+ \(want\.partial \? ' \(its data covers only part of ' \+ s\.city \+ ', which spans more than one county\)' : ''\) \+ '\. If the property is in ' \+ want\.county \+ ' County: '/.test(cs), 'L11 the suggestion says what DealFit\'s rate is and asks, never infers');
 }
 // ── §3 Guide mode: one reusable component (tappable terms + one compact sheet); Guide never changes a figure ────────────────
 {
@@ -140,7 +147,7 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
 // ── §4 Field Guide reconciled with the calculators; §7 the plan's own regions only ───────────────────────────────────────
 {
   const html = src('docs/index.html'), fin = src('docs/src/js/finance.js'), strf = src('docs/src/js/strFinance.js'), mk = src('docs/src/js/markets.js'), rep = src('docs/src/js/repair.js');
-  ok(/\* Last updated: 2026-05-26/.test(mk) && /<p>Market benchmarks: May 26, 2026<\/p>/.test(html) && /research last updated May 26, 2026/.test(html) && !/Updated May 2026/.test(html),
+  ok(/\* Last updated: 2026-05-26/.test(mk) && /<p>Market benchmarks: May 26, 2026<\/p>/.test(html) && /compiled by DealFit from public sources such as Redfin, AirDNA, Zumper and RentCafe, last updated May 26, 2026/.test(html) && !/Updated May 2026/.test(html),
      'R01 freshness is the data\'s own date, and the benchmarks are called planning figures, not verified facts');
   ok(/light: \{ selfLow: 12, selfHigh: 22, hiredLow: 18, hiredHigh: 35 \}/.test(rep) && /DealFit's national starting ranges\. With a market region selected, the repair estimator uses that market's ranges instead/.test(html), 'R02 repair ranges are named as national defaults that a market replaces');
   ok(/const cashIn   = financed \? \(cost - loan\) \+ buyCost \+ holdCost \+ finCost/.test(fin) && /only the part of the purchase and repairs you don't finance \(plus buying, holding and financing costs\) counts as cash invested/.test(html) && !/only your down-payment portion counts/.test(html),
@@ -164,7 +171,7 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok(/money\('f-loan'\) \? money\('f-loan'\) \+ ' loan' : finPending\(\) \|\| 'All cash'/.test(uw), 'K02 the step summary uses it only when no loan or percentage is typed');
   ok(/'Enter the loan amount — until you do, this deal is analyzed as all cash\.'/.test(m) && /'Enter the percentages to estimate the loan — until you do, this deal is analyzed as all cash\.'/.test(m), 'K03 the financing note says what to enter');
   ok(/row\('Margin of safety', hypo \? 'Not graded \(hypothetical\)' : mos\.label/.test(m) && /!\(sc\.atWalkAway && sc\.atWalkAway\.loanExceedsCost\)\)\);/.test(m), 'K04 I5: a hypothetical column is not graded and its walk-away card loses the accent border');
-  ok(/if \(c && c\.dataset\.reviewPrefill && String\(c\.value\)\.trim\(\) !== ''\)/.test(m) && /is replaced by these four lines/.test(m) && (m.match(/holdReplacedNote\(''\)/g) || []).length === 2, 'K05 L1: replacing a saved total with the four lines is said once; cleared on a new form and a new review');
+  ok(/if \(c && c\.dataset\.reviewPrefill && String\(c\.value\)\.trim\(\) !== ''\)/.test(m) && /is replaced by these four lines/.test(m) && (m.match(/holdReplacedNote\(''\)/g) || []).length === 3 && /carryEl\.dataset\.holdTyped = '1'; try \{ holdReplacedNote\(''\); \} catch \{\}   \/\* r1 L6 \*\//.test(m), 'K05 L1: replacing a saved total with the four lines is said once; cleared on a new form and a new review');
   ok(/@media \(min-width:760px\) and \(max-height:500px\)\{\n  #modal-maxoffer \.modal\.modal-wide\{max-height:calc\(100vh - 16px\);max-height:calc\(100dvh - 16px\);overflow-y:auto/.test(css) && /#modal-maxoffer #maxoffer-body\{overflow:visible\}/.test(css), 'K06 L3: on a landscape phone the whole sheet scrolls');
   const un = slice(m, 'function unitTypeNote(p) {', '\nfor (const p of [');
   const els = {}; const mk = (id, v) => (els[id] = { value: v, closest: () => ({ appendChild: (c) => { els[c.id] = c; } }) });
@@ -239,6 +246,27 @@ ok(/\.field select\{max-width:100%;min-width:0;overflow:hidden;text-overflow:ell
   ok(!/locked|beginner-only|pro-only|data-tier|getActiveTier/.test(card) && !/founders/i.test(src('docs/src/js/main.js').replace(/\/\/[^\n]*/g, '')), 'P04 every plan sees it (no lock, tier or Guide-mode gating)');
   ok(card.replace(/<[^>]+>/g, ' ').trim().length < 700 && !/\b(lend(?!ing partners)|lender|approv|guarantee|qualif|served|Corning|Army|Iraq)\b/i.test(card.replace(/<!--[\s\S]*?-->/g, '')), 'P05 compact (no full biography) and no lending, approval or guarantee claims');
   ok((html.match(/class="nav-btn/g) || []).length === 4, 'P06 no new navigation tab');
+}
+// ── Independent review r1 corrections (M1, M2 above in L09–L11; L1–L7; I1, I3, I4) ───────────────────────────────────────
+{
+  const css = src('docs/src/css/styles.css'), gt = src('docs/src/js/guideTerms.js'), tips = src('docs/src/js/guideTips.js'), m = src('docs/src/js/main.js'), fin = src('docs/src/js/finance.js');
+  const G = await import('../docs/src/js/guideTerms.js');
+  const rule = (css.match(/body\.beginner-mode \.gterm\{[^}]*\}/) || [''])[0];
+  ok(/text-decoration-line:underline/.test(rule) && /text-decoration-style:dotted/.test(rule) && /-webkit-text-decoration-line:underline/.test(rule) && !/text-decoration:underline dotted/.test(css) && /cursor:pointer/.test(rule),
+     'V01 r1 M1: the term underline uses longhands WebKit accepts (the two-value shorthand is gone); pointer cursor for iOS taps');
+  ok(/padding:6px 3px;margin:0 -3px/.test(rule), 'V02 r1 L5: a larger tap area without moving the text');
+  ok(G.findTerm('Cash-on-Cash').key === 'coc' && G.findTerm('Min cash-on-cash').key === 'coc' && G.findTerm('Post-refi cash-on-cash').key === 'coc' && G.findTerm('Net operating income').key === 'noi', 'V03 r1 L1 / I1: cash-on-cash and "Net operating income" are found whatever their case');
+  ok(/const stressSurvives = \(stressedDscr === null \|\| stressedDscr >= 1\.0\) && sCapitalLeftPct <= 50;/.test(fin) && /&& sCapitalLeftPct <= 25/.test(fin) && /survives = \(stressedDscr === null \|\| stressedDscr >= 1\.0\) && stressedCfMo >= 0;/.test(fin)
+     && /no more than 50% of your cash is left in after the refinance; Strong when the stressed DSCR is 1\.15 or more \(1\.20 for 5–8 units\) and no more than 25% is left in/.test(gt)
+     && /1–4 units: and monthly cash flow stays at \$0 or more/.test(gt), 'V04 r1 L3: Long-Term and BRRRR margin of safety stated as finance.js grades them');
+  ok((m.match(/_presetMarket\.flip = null; applyDealMarket\(r\.offer\); try \{ refreshStale\('flip'\); \} catch \{\}/g) || []).length === 1 && (m.match(/_presetMarket\[type\] = null; setRentalDealMarket\(type, r\.offer, false\); try \{ refreshStale\(type\); \} catch \{\}/g) || []).length === 1, 'V05 r1 L2: "Use … benchmarks" applies them (the preset guard is cleared)');
+  ok(!/setAttribute\('aria-label'/.test(tips) && /span\.removeAttribute\('aria-label'\);/.test(tips) && /s\.addEventListener\('focusout'/.test(tips) && /if \(e\.key === 'Escape' \|\| e\.key === 'Tab'\) \{ e\.preventDefault\(\); closeTerm\(\); \}/.test(tips) && /if \(e\.key === 'Escape' && _sheet && !_sheet\.hidden\)/.test(tips), 'V06 r1 L4: no renamed fields; focus leaving closes the sheet; Escape works wherever focus is');
+  const un = slice(m, 'function unitTypeNote(p) {', '\nfor (const p of [');
+  const els = {}; const mk = (id, v) => (els[id] = { value: v, closest: () => ({ appendChild: (c) => { els[c.id] = c; } }) });
+  const docU = { getElementById: (id) => els[id] || null, createElement: () => ({ setAttribute() {}, hidden: false }) };
+  const runU = (ty, n) => { for (const k of Object.keys(els)) delete els[k]; mk('l-ptype', ty); mk('l-units', String(n)); new Function('document', 'ONE_UNIT_TYPES', un + '\nunitTypeNote("l");')(docU, new Set(['SFR', 'Condo', 'Townhome'])); return els['l-units-note'] ? (els['l-units-note'].hidden ? '' : els['l-units-note'].textContent) : ''; };
+  ok(/5–8 Unit but Units is 2/.test(runU('5–8 Unit', 2)) && /2–4 Unit but Units is 6/.test(runU('2–4 Unit', 6)) && /9\+ Unit but Units is 4/.test(runU('9+ Unit', 4)) && runU('5–8 Unit', 6) === '' && runU('9+ Unit', 12) === '' && runU('SFR', 1) === '', 'V07 r1 L7: every type / unit-count disagreement gets the line');
+  ok(/The Field Guide tab is static\nHTML with its own copy/.test(gt.replace(/\/\/ /g, '')), 'V08 r1 I3: the header no longer claims the Field Guide reads the dictionary');
 }
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

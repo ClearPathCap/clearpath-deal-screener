@@ -38,7 +38,7 @@ export const stateFips = (code) => (BY_CODE.get(code) || [])[2] || '';
 // The <option> list for a state picker. A saved value DealFit cannot read is kept as its own option, never dropped.
 export function stateOptions(current) {
   const code = toStateCode(current);
-  const opts = [['', 'Choose state']].concat(US_STATES.map(s => [s[0], s[0] + ' — ' + s[1]]));
+  const opts = [['', 'Choose state']].concat(US_STATES.map(s => [s[0], s[1] + ' (' + s[0] + ')']));   // wave 2026-12-13: name first, so typing a state's name finds it
   if (current && !code) opts.push([String(current), String(current) + ' (as saved)']);
   return opts;
 }
@@ -63,7 +63,7 @@ export function locationStatus({ state, county, city, zip } = {}) {
   if (level === 'none') note = (c || co || z)
     ? 'Choose the state too — DealFit’s tax estimate and rules are state-specific.'
     : 'Optional: choose the state and city for a property-specific tax estimate where DealFit has local rates. You can analyze without it.';
-  else if (level === 'state') note = 'Accuracy: add the city (or county) — property tax varies widely within ' + stateName(st) + '. Until then the tax below is an estimate, not specific to this property.';
+  else if (level === 'state') note = 'Accuracy: add the city — property tax varies widely within ' + stateName(st) + '. Until then the tax below is an estimate, not specific to this property.';   // DF-LOCATION N1
   else if (level === 'county') note = 'Accuracy: no city entered. Leave City blank if the property is outside city limits — DealFit has no county-only (unincorporated) rates yet, so the tax below is an estimate, not specific to this property.';
   return { state: st, county: co, city: c, zip: z, level, note, complete: level === 'city' };
 }
@@ -72,4 +72,34 @@ export function locationStatus({ state, county, city, zip } = {}) {
 export function countiesFor(state, jurisdictions) {
   const st = toStateCode(state);
   return [...new Set((jurisdictions || []).filter(j => j.state === st && j.county).map(j => cleanCounty(j.county)))].sort();
+}
+
+// ─── Wave 2026-12-13 · layered location entry (owner direction §5) ─────────────────────────────────────────────────────
+// Suggestions only, from what DealFit already holds (its tax jurisdictions, its markets and the metro places it maps): never
+// an exhaustive city list, never a paid lookup, and any city may still be typed by hand.
+// places: [{ city, state, county? }]. Returns the cities for one state (sorted), or "City, ST" for every state when none is chosen.
+export function placeSuggestions(state, places) {
+  const st = toStateCode(state), seen = new Set(), out = [];
+  for (const p of places || []) {
+    const ps = toStateCode(p && p.state), city = String((p && p.city) || '').trim();
+    if (!ps || !city || (st && ps !== st)) continue;
+    const v = st ? city : city + ', ' + ps; const k = v.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push(v); }
+  }
+  return out.sort((a, b) => a.localeCompare(b));
+}
+// "Rock Hill, SC" / "Austin, Texas" → { city, state }; anything else → null (the text stays a plain city).
+export function splitCityState(text) {
+  const m = String(text || '').match(/^\s*([^,]+?)\s*,\s*([A-Za-z .]{2,})\s*$/);
+  if (!m) return null;
+  const st = toStateCode(m[2]);
+  return st ? { city: m[1].trim(), state: st } : null;
+}
+// The county for a city DealFit holds tax data for — only when exactly one county is on record for that city and state.
+// An unknown or ambiguous place returns '' (the investor chooses; DealFit never infers a jurisdiction from ambiguity).
+export function countyForCity(state, city, jurisdictions) {
+  const st = toStateCode(state), c = String(city || '').trim().toLowerCase().replace(/^(city|town) of\s+/, '');
+  if (!st || !c) return '';
+  const hits = new Set((jurisdictions || []).filter(j => j.state === st && j.county && String(j.city || '').trim().toLowerCase() === c).map(j => cleanCounty(j.county)));
+  return hits.size === 1 ? [...hits][0] : '';
 }

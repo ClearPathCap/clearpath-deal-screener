@@ -43,7 +43,8 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(/const exact = toStateCode\(q\);/.test(main) && /\(stateName\(s\) \|\| ''\)\.toUpperCase\(\)\.includes\(q\)/.test(main) && /_pickerRenderSearchResults\(cityMatches, nameStates\)/.test(main),
      'U09b search matches a full state name (exact opens it; partial lists states) as well as market names');
   ok(/if \(q\.length === 2 && map\[q\]\)/.test(main), 'U09c a two-letter abbreviation still opens that state');
-  ok(/placeholder="State or market — e\.g\. Texas, TX, Charlotte"/.test(html), 'U09d the search box says what it searches');
+  // RE-PINNED wave 2026-12-13 (DF-UX r1 I1): the longer placeholder was cut off at 340–350px ("…TX, Char"); it still says what it searches.
+  ok(/placeholder="State or market, e\.g\. Texas"/.test(html), 'U09d the search box says what it searches');
   const L = await import('../docs/src/js/location.js');
   ok(L.toStateCode('texas') === 'TX' && L.toStateCode('South Carolina') === 'SC' && L.stateName('DC') === 'District of Columbia' && L.stateOptions('').length === 52,
      'U09e names resolve to codes; the property State picker still lists all 51 + "Choose state"'); }

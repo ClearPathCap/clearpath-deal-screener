@@ -349,7 +349,7 @@
   <div class="field-row">
     <div class="field">
       <label for="f-city">City <span>(auto from address)</span></label>
-      <input type="text" id="f-city" placeholder="e.g. Charlotte" autocomplete="off">
+      <input type="text" id="f-city" list="f-city-list" placeholder="e.g. Charlotte" autocomplete="off"><datalist id="f-city-list"></datalist>
     </div>
     <div class="field">
       <label for="f-state">State <span>(optional)</span></label>
@@ -367,7 +367,7 @@
       <input type="text" id="f-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
     </div>
   </div>
-  <div class="field full"><div class="field-hint" id="f-loc-note" aria-live="polite"></div></div>
+  <div class="field full"><div class="field-hint" id="f-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>
   <!-- 2026-12-10 owner direction: the market for THIS deal (benchmarks). Property tax always follows the property's own county. -->
   <div class="field full">
     <label for="f-deal-market">Market for this deal</label>
@@ -533,7 +533,7 @@
   <div class="field-row">
     <div class="field">
       <label for="v-city">City <span>(auto from address)</span></label>
-      <input type="text" id="v-city" placeholder="e.g. Myrtle Beach" autocomplete="off">
+      <input type="text" id="v-city" list="v-city-list" placeholder="e.g. Myrtle Beach" autocomplete="off"><datalist id="v-city-list"></datalist>
     </div>
     <div class="field">
       <label for="v-state">State <span>(optional)</span></label>
@@ -551,7 +551,7 @@
       <input type="text" id="v-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
     </div>
   </div>
-  <div class="field full"><div class="field-hint" id="v-loc-note" aria-live="polite"></div></div>
+  <div class="field full"><div class="field-hint" id="v-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>
   <!-- Wave A · A4 (2026-09-06): optional property facts for the CPC handoff. Blank = unknown — nothing is defaulted, stored or serialized until the user supplies it; no STR computation depends on either. -->
   <div class="field-row">
     <div class="field">
@@ -718,7 +718,7 @@
     <div class="field-row">
       <div class="field">
         <label for="l-city">City <span>(auto from address)</span></label>
-        <input type="text" id="l-city" placeholder="e.g. Memphis" autocomplete="off">
+        <input type="text" id="l-city" list="l-city-list" placeholder="e.g. Memphis" autocomplete="off"><datalist id="l-city-list"></datalist>
       </div>
       <div class="field">
         <label for="l-state">State <span>(optional)</span></label>
@@ -736,7 +736,7 @@
         <input type="text" id="l-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
       </div>
     </div>
-    <div class="field full"><div class="field-hint" id="l-loc-note" aria-live="polite"></div></div>
+    <div class="field full"><div class="field-hint" id="l-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>
     <div class="field-row">
       <div class="field">
         <label for="l-price">Purchase price</label>
@@ -905,7 +905,7 @@
     <div class="field-row">
       <div class="field">
         <label for="b-city">City <span>(auto from address)</span></label>
-        <input type="text" id="b-city" placeholder="e.g. Indianapolis" autocomplete="off">
+        <input type="text" id="b-city" list="b-city-list" placeholder="e.g. Indianapolis" autocomplete="off"><datalist id="b-city-list"></datalist>
       </div>
       <div class="field">
         <label for="b-state">State <span>(optional)</span></label>
@@ -923,7 +923,7 @@
         <input type="text" id="b-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
       </div>
     </div>
-    <div class="field full"><div class="field-hint" id="b-loc-note" aria-live="polite"></div></div>
+    <div class="field full"><div class="field-hint" id="b-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>
     <div class="field-row">
       <div class="field">
         <label for="b-price">Purchase price</label>
@@ -1561,7 +1561,7 @@
       <div id="picker-nav">
         <div class="picker-title" id="picker-headline">Choose a State</div>
       </div>
-      <input type="text" id="picker-search" class="picker-search-input" aria-label="Search by state or market" placeholder="State or market — e.g. Texas, TX, Charlotte" oninput="pickerSearch(this.value)" autocomplete="off">
+      <input type="text" id="picker-search" class="picker-search-input" aria-label="Search by state or market" placeholder="State or market, e.g. Texas" oninput="pickerSearch(this.value)" autocomplete="off">
     </div>
     <!-- Results — replaced on every keystroke or state tap -->
     <div class="picker-list" id="picker-results"></div>

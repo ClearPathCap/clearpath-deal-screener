@@ -82,5 +82,25 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok(lab({ type: 'rental', data: { dealMarket: { id: 'charlotte-nc', regionalOnly: true } } }).startsWith('DealFit’s defaults'), 'B04 Short-Term on defaults says so');
   ok(/savedBenchmarkLabel\(deal\) \? \[\{ l: 'Underwritten in', v: escapeHtml\(savedBenchmarkLabel\(deal\)\) \}\]/.test(pl), 'B05 the expanded detail renders it');
 }
+// ── §5 Layered location entry; §6 funding is never implied by a location ─────────────────────────────────────────────────
+{
+  const L = await import('../docs/src/js/location.js');
+  const { TAX_JURISDICTIONS } = await import('../docs/src/js/propertyTax.js');
+  const places = [{ city: 'Rock Hill', state: 'SC' }, { city: 'Charlotte', state: 'NC' }, { city: 'rock hill', state: 'sc' }, { city: 'Austin', state: 'TX' }, { city: '', state: 'SC' }, { city: 'X', state: 'ZZ' }];
+  ok(JSON.stringify(L.placeSuggestions('', places)) === JSON.stringify(['Austin, TX', 'Charlotte, NC', 'Rock Hill, SC']), 'L01 no state: "City, ST" across states, de-duplicated, invalid dropped');
+  ok(JSON.stringify(L.placeSuggestions('South Carolina', places)) === JSON.stringify(['Rock Hill']), 'L02 a state filters the cities to that state');
+  ok(JSON.stringify(L.splitCityState('Rock Hill, SC')) === JSON.stringify({ city: 'Rock Hill', state: 'SC' }) && JSON.stringify(L.splitCityState('Austin, Texas')) === JSON.stringify({ city: 'Austin', state: 'TX' })
+     && L.splitCityState('Rock Hill') === null && L.splitCityState('Paris, France') === null, 'L03 "City, ST" / "City, State" splits; anything else stays a plain city');
+  ok(L.countyForCity('SC', 'Rock Hill', TAX_JURISDICTIONS) === 'York' && L.countyForCity('SC', 'Nowhere', TAX_JURISDICTIONS) === '' && L.countyForCity('', 'Rock Hill', TAX_JURISDICTIONS) === '', 'L04 the county only for a city DealFit holds tax data for');
+  ok(L.countyForCity('SC', 'Twin', [{ state: 'SC', city: 'Twin', county: 'A County' }, { state: 'SC', city: 'Twin', county: 'B County' }]) === '', 'L05 an ambiguous city gives no county (never inferred)');
+  ok(L.stateOptions('')[41][1] === 'South Carolina (SC)' && L.stateOptions('')[0][1] === 'Choose state', 'L06 states read name first, so typing a name finds it');
+  ok(/^Accuracy: add the city — /.test(L.locationStatus({ state: 'SC' }).note), 'L07 DF-LOCATION N1: the state-level note says "add the city"');
+  const html = src('docs/index.html');
+  for (const p of ['f', 'v', 'l', 'b']) ok(new RegExp('id="' + p + '-city" list="' + p + '-city-list"[^>]*><datalist id="' + p + '-city-list"></datalist>').test(html), 'L08 ' + p + ': the City field offers suggestions and still takes any text');
+  ok((html.match(/<div class="field-hint loc-fund-note">Property location is used for analysis\. Financing availability depends on the property, borrower, transaction and lending partner\.<\/div>/g) || []).length === 4, 'F01 every analyzer says a location is for analysis; financing availability is not implied');
+  ok(!/beginner-only[^>]*>[^<]*Financing availability/.test(html), 'F02 the disclosure shows with Guide on or off');
+  const rl = slice(main, 'function refreshLocation(p) {', '\nfor (const p of LOC_PREFIXES)');
+  ok(/countyForCity\(s\.state, s\.city, TAX_JURISDICTIONS\)/.test(rl) && /\(co\.value\.trim\(\) === '' \|\| auto\)/.test(rl) && /getReviewingDealId\(\) != null/.test(rl), 'L09 the county fills only a blank or auto-filled box, never during a saved-deal review');
+}
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

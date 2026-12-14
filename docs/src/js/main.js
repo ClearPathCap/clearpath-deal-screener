@@ -64,12 +64,12 @@ import { pendingSave, createPlanIntent, saveResumeDecision,
          RESUME_DROP_MSG, RESUME_WAIT_MSG } from './resumeIntent.js';   // Commercial C2: finish the task that needed sign-in
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
 import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate } from './flip.js';
-import { suggestMarket, dealMarketPlan } from './dealMarket.js';
+import { suggestMarket, dealMarketPlan, METRO_PLACES } from './dealMarket.js';
 import { initUwSteps, touchSelects, uwRefresh, uwShow } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
-import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
+import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countyForCity } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -3564,6 +3564,26 @@ function groupMarketSelect(sel, st) {
   } else rest.forEach(o => sel.appendChild(o));
   sel.value = keep; sel.dataset.groupedFor = st || '';
 }
+// Places DealFit already knows (tax jurisdictions, markets, mapped metro places) — suggestions only, built once.
+var _knownPlaces;
+function knownPlaces() {
+  if (_knownPlaces) return _knownPlaces;
+  const out = [];
+  for (const j of TAX_JURISDICTIONS) if (j.city) out.push({ city: j.city, state: j.state });
+  for (const m of PICKER_ALL) { const n = String(m.name || '').replace(/\s*\u26a0.*$/, '').trim(), mm = n.match(/^(.+?)\s+([A-Z]{2})$/); if (mm && !/\b(Region|Metro|County|Area)\b/.test(mm[1])) out.push({ city: mm[1], state: mm[2] }); }
+  for (const [st, places] of Object.entries(METRO_PLACES)) for (const k of Object.keys(places)) out.push({ city: k.replace(/\b[a-z]/g, (x) => x.toUpperCase()), state: st });
+  return (_knownPlaces = out);
+}
+// "Rock Hill, SC" chosen from the suggestions → City "Rock Hill" and State SC (an explicit choice, so it sets the state).
+function applyCityChoice(p) {
+  const city = document.getElementById(p + '-city'), state = document.getElementById(p + '-state');
+  const cs = city && splitCityState(city.value);
+  if (!cs) return false;
+  city.value = cs.city;
+  if (state && state.value !== cs.state) { state.value = cs.state; state.dispatchEvent(new Event('change', { bubbles: true })); }
+  city.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
 function refreshLocation(p) {
   const v = (id) => (document.getElementById(id)?.value || '').trim();
   const s = locationStatus({ state: v(p + '-state'), county: v(p + '-county'), city: v(p + '-city'), zip: v(p + '-zip') });
@@ -3573,6 +3593,17 @@ function refreshLocation(p) {
   if (note) note.textContent = [s.note, zipMsg].filter(Boolean).join(' ');
   const dl = document.getElementById(p + '-county-list');
   if (dl && dl.dataset.st !== s.state) { dl.innerHTML = countiesFor(s.state, TAX_JURISDICTIONS).map(c => '<option value="' + escapeHtml(c) + '">').join(''); dl.dataset.st = s.state; }
+  // Wave 2026-12-13 (owner direction §5): city suggestions filtered by the chosen state ("City, ST" across states while none
+  // is chosen); the county fills itself only when DealFit's tax data holds exactly one county for that city — never over the
+  // investor's own entry, never during a saved-deal review (the record's own location stands).
+  const cl = document.getElementById(p + '-city-list');
+  if (cl && cl.dataset.st !== s.state) { cl.innerHTML = placeSuggestions(s.state, knownPlaces()).map(c => '<option value="' + escapeHtml(c) + '">').join(''); cl.dataset.st = s.state; }
+  const co = document.getElementById(p + '-county');
+  if (co && !(typeof getReviewingDealId === 'function' && getReviewingDealId() != null)) {
+    const auto = co.dataset.autoCounty === '1', want = countyForCity(s.state, s.city, TAX_JURISDICTIONS);
+    if (want && (co.value.trim() === '' || auto) && co.value !== want) { co.value = want; co.dataset.autoCounty = '1'; }
+    else if (!want && auto) { co.value = ''; delete co.dataset.autoCounty; }
+  }
   try { groupMarketSelect(document.getElementById(LOC_DEAL_MARKET[p]), s.state); } catch { /* sliced test pages */ }
 }
 for (const p of LOC_PREFIXES) {
@@ -3582,6 +3613,8 @@ for (const p of LOC_PREFIXES) {
       const el = document.getElementById(p + id);
       if (el) { el.addEventListener('input', () => { try { refreshLocation(p); } catch {} }); el.addEventListener('change', () => { try { refreshLocation(p); } catch {} }); }
     }
+    { const c = document.getElementById(p + '-city'); if (c) { c.addEventListener('change', () => { try { applyCityChoice(p); } catch {} }); c.addEventListener('input', (e) => { if (e && e.inputType === 'insertReplacementText') { try { applyCityChoice(p); } catch {} } }); } }
+    { const co = document.getElementById(p + '-county'); if (co) co.addEventListener('input', (e) => { if (!e || e.isTrusted) delete co.dataset.autoCounty; }); }   // the investor's own county is theirs
     refreshLocation(p);
   } catch (e) { console.warn('Location fields unavailable:', e); }
 }

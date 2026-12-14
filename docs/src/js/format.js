@@ -4,7 +4,8 @@
 // "\u2212$7,355" everywhere. It read "$-7,354" on tiles and "\u2212$7,355" in the live panel: Math.round sends halves up, so a negative
 // half-dollar rounded differently on each screen. Positive figures are unchanged.
 export function fmt(n) { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString(); }
-export function pct(n) { return (Math.round(n * 10) / 10) + '%'; }
+// DF-FORMAT-NEG: a negative percentage takes the same minus sign as money ("\u221241.6%" beside "\u2212$36,584"); display only.
+export function pct(n) { const r = Math.round(n * 10) / 10; return (r < 0 ? '\u2212' + (-r) : r) + '%'; }
 export function cClass(v, good, ok) { return v >= good ? 'good' : v >= ok ? 'warn' : 'bad'; }
 
 // ─── Comma-formatted currency input helper ────────────────────────────────────

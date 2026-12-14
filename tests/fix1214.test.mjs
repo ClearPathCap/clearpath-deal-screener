@@ -15,6 +15,8 @@ const { fmt } = await import('../docs/src/js/format.js');
 {
   ok(fmt(-7354.5) === '−$7,355' && fmt(-12251.6) === '−$12,252' && fmt(-0.4) === '$0' && fmt(0) === '$0', 'N01 fmt: a negative reads "−$X" from the rounded size; a value that rounds to $0 is "$0"');
   ok(fmt(5780) === '$5,780' && fmt(1155.5) === '$1,156' && fmt(164750) === '$164,750', 'N02 fmt: positive figures are unchanged');
+  const { pct } = await import('../docs/src/js/format.js');
+  ok(pct(-41.62) === '\u221241.6%' && pct(12.66) === '12.7%' && pct(-0.04) === '0%' && pct(0) === '0%', 'N06 pct: a negative percentage uses the same minus sign; positives unchanged');
   const uw = src('docs/src/js/uwSteps.js');
   ok(/const fm = fmt;/.test(uw), 'N03 the live panel uses fmt itself (it used to round negatives its own way)');
   // the same three formatters that write money for the investor now agree on every half-dollar case

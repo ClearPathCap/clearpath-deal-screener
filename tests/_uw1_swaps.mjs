@@ -19,8 +19,8 @@ export const UW1_SWAPS = {
 "docs/src/js/format.js": [
 // FIX-1214 docs/src/js/format.js BEGIN
 [
-"\n// DF-FORMAT-NEG (owner review, 2026-12-14): one rule for every money figure. Round the size, then sign it, so a negative reads\n// \"\\u2212$7,355\" everywhere. It read \"$-7,354\" on tiles and \"\\u2212$7,355\" in the live panel: Math.round sends halves up, so a negative\n// half-dollar rounded differently on each screen. Positive figures are unchanged.\nexport function fmt(n) { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\\u2212$' : '$') + r.toLocaleString(); }\nexport function pct(n) { return (Math.round(n * 10) / 10) + '%'; }",
-"\nexport function fmt(n) { return '$' + Math.round(n).toLocaleString(); }\nexport function pct(n) { return (Math.round(n * 10) / 10) + '%'; }"
+"\n// DF-FORMAT-NEG (owner review, 2026-12-14): one rule for every money figure. Round the size, then sign it, so a negative reads\n// \"\\u2212$7,355\" everywhere. It read \"$-7,354\" on tiles and \"\\u2212$7,355\" in the live panel: Math.round sends halves up, so a negative\n// half-dollar rounded differently on each screen. Positive figures are unchanged.\nexport function fmt(n) { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\\u2212$' : '$') + r.toLocaleString(); }\n// DF-FORMAT-NEG: a negative percentage takes the same minus sign as money (\"\\u221241.6%\" beside \"\\u2212$36,584\"); display only.\nexport function pct(n) { const r = Math.round(n * 10) / 10; return (r < 0 ? '\\u2212' + (-r) : r) + '%'; }\nexport function cClass(v, good, ok) { return v >= good ? 'good' : v >= ok ? 'warn' : 'bad'; }",
+"\nexport function fmt(n) { return '$' + Math.round(n).toLocaleString(); }\nexport function pct(n) { return (Math.round(n * 10) / 10) + '%'; }\nexport function cClass(v, good, ok) { return v >= good ? 'good' : v >= ok ? 'warn' : 'bad'; }"
 ],
 // FIX-1214 docs/src/js/format.js END
 ],

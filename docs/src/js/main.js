@@ -76,8 +76,12 @@ import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is f
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 
+// Re-check r2 N1 (fix 2026-12-14): a notice that the very next message would otherwise replace at once (the E-1 market notice,
+// followed within moments by "Signed in — deal saved…") is carried into that next message, once, within 15 seconds.
+var _toastCarry = null;   // var: set from renderMarketSlots, which can run before this line
 export function showToast(msg, ms = 2200) {
   const t = document.getElementById('toast');
+  if (_toastCarry && msg !== _toastCarry.text) { const c = _toastCarry; _toastCarry = null; if (Date.now() < c.until) { msg = String(msg).replace(/[.\s]*$/, '') + '. ' + c.text; ms = Math.max(ms, 6500); } }
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(t._timer);
@@ -941,7 +945,9 @@ function renderMarketSlots(containerId, tabType) {
       const prev = _presetMarket[tabType];
       try { const r = currentResultFor(tabType); if (r && !r.dealMarket) r.dealMarket = prev ? { id: prev, regionalOnly: false } : { id: null, regionalOnly: true }; } catch { /* no live result */ }
       _presetMarket[tabType] = activeId;
-      try { if (typeof showToast === 'function') showToast(getMarketLabel(activeId) + ' is now your selected market. This deal keeps the figures you analysed, not ' + getMarketLabel(activeId) + '’s estimates.', 5200); } catch { /* sliced test pages */ }
+      const note = getMarketLabel(activeId) + ' is now your selected market. This deal keeps the figures you analysed, not ' + getMarketLabel(activeId) + '’s estimates.';
+      _toastCarry = { text: note, until: Date.now() + 15000 };   // re-check r2 N1: the save confirmation that follows carries it
+      try { if (typeof showToast === 'function') showToast(note, 5200); } catch { /* sliced test pages */ }
     }
     const el = container.querySelector('[data-slot="' + _activeSlot + '"]');
     if (el) el.classList.add(tabType === 'flip' ? 'active' : 'slot-active');   // what the preset call would add

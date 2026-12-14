@@ -168,8 +168,18 @@ const { fmt } = await import('../docs/src/js/format.js');
   const keep = slice(main, 'if (resumeHolds && _presetMarket[tabType] !== activeId) {', '\n    }\n');
   ok(/const prev = _presetMarket\[tabType\];/.test(keep) && keep.indexOf('const prev') < keep.indexOf('_presetMarket[tabType] = activeId')
      && /const r = currentResultFor\(tabType\); if \(r && !r\.dealMarket\) r\.dealMarket = prev \? \{ id: prev, regionalOnly: false \} : \{ id: null, regionalOnly: true \};/.test(keep)
-     && /showToast\(getMarketLabel\(activeId\) \+ ' is now your selected market\. This deal keeps the figures you analysed, not '/.test(keep),
+     && /const note = getMarketLabel\(activeId\) \+ ' is now your selected market\. This deal keeps the figures you analysed, not '/.test(keep) && /showToast\(note, 5200\)/.test(keep),
      'E02 r1 L1: the earlier market (or none) is captured before adoption and stamped on the live result; a notice says the new market\'s estimates were not applied');
+  // Re-check r2 N1: the notice is carried into the very next message (the save confirmation), once, within 15 s
+  const st = new Function('document', 'Date', slice(main, 'var _toastCarry = null;', '\nwindow.showToast').replace('export function showToast', 'function showToast') + '\nreturn { showToast, set: (c) => { _toastCarry = c; } };');
+  const el = { textContent: '', classList: { add() {}, remove() {} } }; let now = 1000;
+  const T = st({ getElementById: () => el }, { now: () => now });
+  T.set({ text: 'Myrtle Beach, SC is now your selected market. This deal keeps the figures you analysed, not Myrtle Beach, SC’s estimates.', until: 16000 });
+  T.showToast('Signed in — deal saved to your pipeline'); const first = el.textContent; T.showToast('Deal saved to pipeline'); const second = el.textContent;
+  T.set({ text: 'x', until: 16000 }); now = 20000; T.showToast('Later message'); const late = el.textContent;
+  ok(first === 'Signed in — deal saved to your pipeline. Myrtle Beach, SC is now your selected market. This deal keeps the figures you analysed, not Myrtle Beach, SC’s estimates.'
+     && second === 'Deal saved to pipeline' && late === 'Later message' && /_toastCarry = \{ text: note, until: Date\.now\(\) \+ 15000 \};/.test(main),
+     'E04 r2 N1: the save confirmation carries the market notice once; later messages are untouched');
   // the save path stamps a result's dealMarket (regionalOnly → no market), which is what makes E02 effective
   ok(/const marketId = result && result\.dealMarket \? \(result\.dealMarket\.regionalOnly \? null : result\.dealMarket\.id\) : getActiveMarketId\(\);/.test(src('docs/src/js/pipeline.js')), 'E03 a save stamps the result\'s own market when it carries one');
 }

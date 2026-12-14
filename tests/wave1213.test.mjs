@@ -102,5 +102,40 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   const rl = slice(main, 'function refreshLocation(p) {', '\nfor (const p of LOC_PREFIXES)');
   ok(/countyForCity\(s\.state, s\.city, TAX_JURISDICTIONS\)/.test(rl) && /\(co\.value\.trim\(\) === '' \|\| auto\)/.test(rl) && /getReviewingDealId\(\) != null/.test(rl), 'L09 the county fills only a blank or auto-filled box, never during a saved-deal review');
 }
+// ── §3 Guide mode: one reusable component (tappable terms + one compact sheet); Guide never changes a figure ────────────────
+{
+  const G = await import('../docs/src/js/guideTerms.js');
+  const need = { ARV: 'arv', MAO: 'mao', LTV: 'ltv', LTC: 'ltc', ROI: 'roi', DSCR: 'dscr', NOI: 'noi', CapEx: 'capex', 'Cash-on-cash return': 'coc', 'Cap rate': 'caprate',
+    Amortization: 'amortization', Points: 'points', Vacancy: 'vacancy', Occupancy: 'occupancy', Seasoning: 'seasoning', Contingency: 'contingency', 'Margin of safety': 'mos' };
+  for (const [label, key] of Object.entries(need)) { const e = G.GUIDE_TERMS[key];
+    ok(e && e.def && e.why && (typeof e.calc === 'string' ? e.calc : e.calc.default) !== undefined && (G.findTerm(label) || {}).key === key, 'G01 ' + label + ': defined, explained and found in text'); }
+  ok(G.findTerm('Stress-tested profit').key === 'stress' && G.findTerm('Loan amount') === null && G.findTerm('Asking price') === null && G.findTerm('Net Operating Income (NOI) after vacancy').key === 'noi', 'G02 the first term wins; plain labels carry none');
+  ok(G.findTerm('arv rule') === null && G.findTerm('ARV') .key === 'arv', 'G03 acronyms match as written (no false hits in ordinary words)');
+  const flip = { financed: true, loan: 164750, arv: 230000, ask: 135000, rep: 50000, self: false, profit: 20000, cashIn: 40000, points: 0.03, carry: 900, hold: 5, stressedProfit: 9000, target: 30000 };
+  const ltr = { loan: 240000, price: 300000, NOI: 18000, debtYr: 14400, cashFlowYr: 2000, cashToClose: 72000, capexRes: 1200, vac: 5, rent: 2000, points: 1 };
+  const ctx = { flip, ltr };
+  ok(G.explainTerm('ltv', ctx, 'flip').example === '$164,750 ÷ $230,000 = 71.6%.', 'G04 flip LTV example = loan ÷ ARV, from the last result');
+  ok(G.explainTerm('mao', ctx, 'flip').example === '$230,000 × 70% − $50,000 repairs = $111,000.' && G.explainTerm('mao', { flip: { ...flip, self: true } }, 'flip').example === '$230,000 × 75% − $50,000 repairs = $122,500.', 'G05 MAO example matches computeFlip maxOffer (70% / 75% self)');
+  ok(G.explainTerm('ltc', ctx, 'flip').example === '$164,750 ÷ ($135,000 + $50,000) = 89.1%.' && G.explainTerm('roi', ctx, 'flip').example === '$20,000 ÷ $40,000 cash in = 50.0%.', 'G06 LTC and return on cash examples');
+  ok(G.explainTerm('points', ctx, 'flip').example === '3 points × $164,750 = $4,943.' && G.explainTerm('points', ctx, 'ltr').example === '1 point × $240,000 = $2,400.', 'G07 points in dollars: flip stores a fraction, Long-Term whole points');
+  ok(G.explainTerm('dscr', ctx, 'ltr').example === '$18,000 NOI ÷ $14,400 payments = 1.25.' && G.explainTerm('ltv', ctx, 'ltr').example === '$240,000 ÷ $300,000 = 80.0%.' && G.explainTerm('coc', ctx, 'ltr').example === '$2,000 ÷ $72,000 = 2.8%.', 'G08 Long-Term DSCR / LTV / cash-on-cash examples');
+  ok(G.explainTerm('dscr', ctx, 'flip').example === null && G.explainTerm('ltv', ctx, 'rapid').example === null && G.explainTerm('arv', ctx, '').example === null && G.explainTerm('dscr', ctx, 'brrr').example === null,
+     'G09 an example only from the SAME analyzer\'s last result (never another analyzer\'s, Rapid Fire\'s or a pipeline deal\'s)');
+  ok(G.explainTerm('ltv', {}, 'flip').example === null && G.explainTerm('ltv', { flip: { ...flip, financed: false } }, 'flip').example === null, 'G10 no reliable figure → no example');
+  ok(/Fix & Flip: loan ÷ ARV/.test(G.explainTerm('ltv', {}, 'flip').calc) && /Long-Term: loan ÷ purchase price/.test(G.explainTerm('ltv', {}, 'ltr').calc) && /BRRRR: NOI ÷ your all-in cost/.test(G.explainTerm('caprate', {}, 'brrr').calc), 'G11 the calculation is said per analyzer where it differs');
+  const all = JSON.stringify(Object.values(G.GUIDE_TERMS).map(e => [e.def, e.calc, e.why]));
+  ok(!/\b(we lend|we fund|approved?|pre-?approv|guarantee[ds]?|qualif(y|ies|ied))\b/i.test(all), 'G12 no lending, approval, qualification or guarantee language (CPC is a broker)');
+  ok(/Occupancy \(Short-Term\)/.test(all.replace(/\\/g, '')) || G.GUIDE_TERMS.occupancy.title === 'Occupancy (Short-Term)', 'G13 occupancy is a Short-Term term');
+  ok(/must be entered with occupancy at 100%, or it would be counted twice/.test(G.GUIDE_TERMS.occupancy.why), 'G14 occupancy says how not to count it twice');
+  const tips = src('docs/src/js/guideTips.js');
+  const code = tips.replace(/\/\/[^\n]*/g, '');
+  ok(!/localStorage|sessionStorage|fetch\(|\.rpc\(|\.value\s*=[^=]|dispatchEvent/.test(code), 'G15 the Guide component writes no input, storage or network');
+  ok(/if \(!isOn\(\)\) return;/.test(code) && /e\.preventDefault\(\); e\.stopPropagation\(\);   \/\/ no field focus/.test(tips) && /focus\(\{ preventScroll: true \}\)/.test(code), 'G16 Guide off = plain label; Guide on = no field focus; closing returns focus without scrolling');
+  ok(/span\.setAttribute\('role', 'button'\); span\.setAttribute\('tabindex', '0'\)/.test(code) && /span\.removeAttribute\('tabindex'\)/.test(code), 'G17 terms are keyboard buttons only while Guide is on');
+  ok(/if \(text\.length < 90\) continue;/.test(code) && /el\.appendChild\(b\); el\.appendChild\(inner\);/.test(code), 'G18 long teaching paragraphs fold inside their own box (keeps their step and visibility)');
+  const html = src('docs/index.html'), main2 = src('docs/src/js/main.js');
+  ok(/class="field-hint fin-explain beginner-only" id="f-fin-explain"/.test(html) && /id="f-target-why"/.test(html) && /'f-target-why': 6/.test(src('docs/src/js/uwSteps.js')), 'G19 Guide off: the financing explainer and the target\'s teaching line are Guide-only; the target\'s provenance stays');
+  ok(/try \{ guideModeChanged\(\); \} catch/.test(main2) && (main2.match(/guideModeChanged\(\)/g) || []).length >= 2, 'G20 switching Guide updates the terms');
+}
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

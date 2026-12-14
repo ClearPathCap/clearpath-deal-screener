@@ -97,8 +97,10 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(Math.round(135000 * 85 / 100) === 114750 && Math.round(50000 * 100 / 100) === 50000 && 114750 + 50000 === 164750
      && /'Purchase ' \+ money0\(ask\) \+ ' × ' \+ p \+ '% = ' \+ money0\(Math\.round\(ask \* p \/ 100\)\) \+ ' · Repairs ' \+ money0\(rep\) \+ ' × ' \+ r \+ '% = '/.test(main)
      && /Total estimated loan \(est\.\) = ' \+ money0\(l\)/.test(main), 'U04c the estimated loan shows its arithmetic (Purchase × % + Repairs × % = total)');
-  ok(Math.round(164750 * 3 / 100) === 4943 && /Points are the loan’s origination fees, a percent of the loan paid at closing: ' \+ pp \+ ' point/.test(main) && /money0\(loanAmt \* pp \/ 100\)/.test(main),
-     'U04d points explained as origination fees with their dollar figure (3 points on $164,750 = $4,943)');
+  // RE-PINNED wave 2026-12-13 (Guide redesign): the readout keeps the dollars; "origination fee" is explained by the Points term.
+  ok(Math.round(164750 * 3 / 100) === 4943 && /pts\.textContent = pp \+ ' point' \+ \(pp === 1 \? '' : 's'\) \+ ' on ' \+ money0\(loanAmt\) \+ ' = ' \+ money0\(loanAmt \* pp \/ 100\) \+ ' at closing'/.test(main)
+     && /def: 'The loan’s upfront fee, as a percent of the loan: 1 point = 1%\.'/.test(src('docs/src/js/guideTerms.js')),
+     'U04d points shown in dollars (3 points on $164,750 = $4,943); what a point is, in the Guide term');
   ok(/const derived = pct \? 'pct' : none \? null : 'amount';/.test(main) && /_finChosen = null; if \(_finStash\)/.test(main) && /loanMode/.test(src('docs/src/js/flip.js')),
      'U04e the method is read from the fields (saved deals, transfers and Clear & New show their own); loanMode saving unchanged');
   ok(!/f-fin-method/.test(src('docs/src/js/finance.js')), 'U04f the engine is untouched'); }
@@ -190,14 +192,16 @@ const uw = src('docs/src/js/uwSteps.js');
   ok((html.match(/>Analyze This Deal<\/button>/g) || []).length >= 2 && /res\.classList\.toggle\('is-stale', !!on\)/.test(main) && /b\.disabled = !!on;/.test(main), 'U05b stale protection kept: the stale result dims and its plan / funding actions stay disabled'); }
 
 // ── UX-11 · in-context explanations for the key figures; the full glossary stays ─────────────────────────────────────
-{ const main = src('docs/src/js/main.js'), html = src('docs/index.html'), fin = src('docs/src/js/finance.js');
-  ok(/const METRIC_HELP = \[/.test(main) && /function addMetricHelp\(root\)/.test(main) && /for \(const id of \['flip-metrics', 'flip-breakdown'\]\)/.test(main) && /id="flip-glossary-body"/.test(html),
-     'U11a every key tile and breakdown row gets a "?" explanation; the full glossary is kept');
-  ok(/Loan-to-cost: the loan ÷ the purchase price plus repairs/.test(main) && /Loan-to-value: the loan ÷ the after-repair value \(ARV\)/.test(main)
-     && /Return on cash: profit ÷ the cash you put in/.test(main) && /Return on total cost: profit ÷ the whole project cost/.test(main), 'U11b LTC, LTV, return on cash and return on cost explained as DealFit computes them');
-  // the stress test and margin of safety, checked against the engine itself
-  ok(/arv: arv \* 0\.95, rep: rep \* 1\.1, hold: hold \+ 1,/.test(fin) && /sale price comes in 5% lower, repairs run 10% higher and the hold lasts one more month/.test(main)
-     && /const strongBar = target > 0 \? 0\.5 \* target : 25000;/.test(fin) && /Strong when the stressed profit is still at least half your target, Tight when it stays positive but below that, and Fails when the stress test loses money/.test(main),
+// RE-PINNED wave 2026-12-13 (owner direction "Guide mode redesign": one reusable component, Guide on = tappable terms, Guide
+// off = plain labels). The explanations moved from main.js METRIC_HELP into guideTerms.js with the same wording; they are
+// checked against the engine exactly as before.
+{ const main = src('docs/src/js/main.js'), html = src('docs/index.html'), fin = src('docs/src/js/finance.js'), gt = src('docs/src/js/guideTerms.js'), tips = src('docs/src/js/guideTips.js');
+  ok(!/const METRIC_HELP = \[/.test(main) && /initGuideTips\(\{ context: \(\) => \(\{ flip: getLastFlipResult\(\)/.test(main) && /\.mlabel, \.bl/.test(tips) && /id="flip-glossary-body"/.test(html),
+     'U11a key tiles and breakdown rows are explained through the Guide component; the full glossary is kept');
+  ok(/def: 'How much of the project cost the loan covers\.'/.test(gt) && /calc: 'Loan ÷ \(purchase price \+ repairs\)\.'/.test(gt) && /flip: 'Fix & Flip: loan ÷ ARV\./.test(gt)
+     && /def: 'Profit ÷ the cash you put in\.'/.test(gt) && /Profit ÷ the whole project cost/.test(gt), 'U11b LTC, LTV, return on cash and return on cost explained as DealFit computes them');
+  ok(/arv: arv \* 0\.95, rep: rep \* 1\.1, hold: hold \+ 1,/.test(fin) && /Fix & Flip: sale price 5% lower, repairs 10% higher, one more month of holding\./.test(gt)
+     && /const strongBar = target > 0 \? 0\.5 \* target : 25000;/.test(fin) && /Strong when the stressed profit is still at least half your target, Tight when it stays positive below that, Fails when the stress test loses money/.test(gt),
      'U11c the stress-test and margin-of-safety explanations match finance.js (ARV −5%, rehab +10%, +1 month; Strong ≥ half the target)'); }
 
 // ── Phase 3 · the owner's Rock Hill regression, unchanged by DF-UX (engine figures vs a hand model) ──────────────────

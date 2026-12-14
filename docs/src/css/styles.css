@@ -1267,12 +1267,38 @@ body.uw-wide .uw-current{display:none}
 #page-flip.uw-has-result .btn-analyze{display:none}
 .stale-notice .stale-update{margin-left:8px;min-height:36px;padding:6px 12px;border-radius:10px;border:1px solid var(--accent,#22c55e);background:var(--accent,#22c55e);color:#04130a;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 /* DF-UX UX-11 (2026-12-11): in-context metric help */
-.mhelp{display:inline-grid;place-items:center;width:20px;height:20px;min-width:20px;margin-left:6px;padding:0;border-radius:50%;border:1px solid var(--border-strong,rgba(255,255,255,.3));background:transparent;color:inherit;font:inherit;font-size:11px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle;opacity:.8}
-.mhelp:focus-visible{outline:2px solid var(--accent,#22c55e);outline-offset:2px}
-.mhelp-text{flex-basis:100%;width:100%;margin-top:6px;font-size:12px;line-height:1.45;opacity:.85;text-transform:none;letter-spacing:normal;font-weight:400}
+/* DF-UX UX-11 "?" buttons: replaced by the Guide component (wave 2026-12-13, .gterm below) */
 .brow{flex-wrap:wrap}
 
 /* Wave 2026-12-13: switch a deal to its market's benchmarks once the plan has the market (main.js dealMarketUseButton) */
 .dm-use{display:inline-block;background:none;border:0;padding:6px 0;margin-top:2px;color:var(--accent);font:inherit;font-size:12px;font-weight:700;cursor:pointer;text-align:left;min-height:32px}
 .dm-use:hover{text-decoration:underline}
 .dm-use[hidden]{display:none}
+
+/* ─── Wave 2026-12-13 · Guide mode: tappable terms + one compact explanation sheet (guideTips.js) ───────────────────────
+   Guide off: a term is ordinary text. Guide on: a dotted underline and a pointer; the sheet is a popover on wide screens and
+   a bottom sheet on phones. Longer teaching paragraphs fold behind "Explain" while Guide is on. */
+.gterm{font:inherit;color:inherit}
+body.beginner-mode .gterm{text-decoration:underline dotted;text-decoration-color:var(--accent);text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:help;border-radius:3px}
+body.beginner-mode .gterm:hover{color:var(--accent)}
+body.beginner-mode .gterm:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gterm-sheet{position:fixed;z-index:1200;width:min(360px,calc(100vw - 24px));max-height:min(70vh,520px);overflow:auto;background:var(--card,#141a22);color:var(--text,#e8edf2);border:1px solid var(--border,#2a3340);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.35);padding:14px 16px;font-size:13px;line-height:1.5}
+.gterm-sheet[hidden]{display:none}
+.gterm-sheet.gterm-sheet-phone{left:0!important;right:0;bottom:0;top:auto!important;width:100%;max-height:62vh;border-radius:16px 16px 0 0;padding:14px 18px calc(16px + env(safe-area-inset-bottom,0px))}
+.gterm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px}
+.gterm-title{font-weight:800;font-size:15px;line-height:1.3}
+.gterm-close{flex:none;width:36px;height:36px;margin:-6px -8px 0 0;border:0;background:none;color:inherit;font-size:22px;line-height:1;cursor:pointer;border-radius:50%}
+.gterm-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.gterm-def{margin:0 0 8px}
+.gterm-row{display:block;margin:0 0 8px}
+.gterm-row[hidden]{display:none}
+.gterm-k{display:block;font-size:11px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--text-2,#9aa4b2);margin-bottom:2px}
+.gterm-ex .gterm-v{font-family:'DM Mono',ui-monospace,monospace;font-size:12.5px}
+.gterm-foot{margin:6px 0 0;font-size:11px;color:var(--text-2,#9aa4b2)}
+.gexp-btn{display:none;background:none;border:0;padding:4px 0;margin:0;color:var(--accent);font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:28px;text-align:left}
+body.beginner-mode .gexp>.gexp-btn{display:inline-block}
+.gexp-btn::after{content:' ▾'}
+.gexp-btn[aria-expanded="true"]::after{content:' ▴'}
+body.beginner-mode .gexp>.gexp-inner{display:none}
+body.beginner-mode .gexp.gexp-open>.gexp-inner{display:block}
+body.beginner-mode .tier-desc{display:block}

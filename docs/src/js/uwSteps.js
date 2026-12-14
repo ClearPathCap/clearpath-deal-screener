@@ -18,7 +18,7 @@ import { flipZeroEntered } from './flip.js';
 // the page's markup is not edited (its structure is pinned by other suites). 0 = hidden in step mode.
 export const UW_STEP_MAP = Object.freeze({
   byId: { 'flip-slots': 1, 'flip-more-prop': 1, 'flip-more-repair': 3, 'flip-more-fin': 4, 'flip-more-costs': 5,
-          'f-target-source': 6, 'flip-guide': 6, 'flip-input-errors': 7, 'flip-results': 7 },
+          'f-target-source': 6, 'f-target-why': 6, 'flip-guide': 6, 'flip-input-errors': 7, 'flip-results': 7 },
   byField: { 'f-ask': 2, 'f-arv': 2, 'f-rep': 3, 'f-target': 6 },
   analyzeButtons: 7,
   labels: { 'Market Regions': 1, 'Quick Look': 0, 'Refine the Analysis': 0 },

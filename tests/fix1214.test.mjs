@@ -191,6 +191,15 @@ const { fmt } = await import('../docs/src/js/format.js');
   cur = kept; dms = { ltr: { id: 'raleigh-nc', regionalOnly: false } }; A.attachRentalDealMarket('ltr'); const k2 = kept.dealMarket.id;
   ok(k1 === '{"id":"charlotte-nc","regionalOnly":false}' && p1 === undefined && k2 === 'raleigh-nc' && /e1Kept\(\)\.add\(r\);/.test(main),
      'E05 r4 N4: the kept market survives a manual Save; an ordinary result still drops a stale market; a chosen per-deal market still wins');
+  // Re-check r5 N5: pick a per-deal market on a kept result (a Save that is then refused), clear it, and the E-1 market comes back
+  const kept2 = { dealMarket: { id: 'charlotte-nc', regionalOnly: false } }, none2 = { dealMarket: { id: null, regionalOnly: true } }, plain2 = {};
+  const B = att(() => dms, () => cur, () => null, () => null); B.e1Kept().add(kept2); B.e1Kept().add(none2);
+  const pick = (r) => { cur = r; dms = { ltr: { id: 'raleigh-nc', regionalOnly: false } }; B.attachRentalDealMarket('ltr'); return r.dealMarket.id; };
+  const unpick = (r) => { cur = r; dms = { ltr: null }; B.attachRentalDealMarket('ltr'); return JSON.stringify(r.dealMarket); };
+  const n5 = [pick(kept2), unpick(kept2), pick(kept2), unpick(kept2), pick(none2), unpick(none2), pick(plain2), unpick(plain2)];
+  ok(JSON.stringify(n5) === JSON.stringify(['raleigh-nc', '{"id":"charlotte-nc","regionalOnly":false}', 'raleigh-nc', '{"id":"charlotte-nc","regionalOnly":false}',
+     'raleigh-nc', '{"id":null,"regionalOnly":true}', 'raleigh-nc', undefined]) && /function e1Orig\(\) \{ return _e1OrigMap \|\| \(_e1OrigMap = new WeakMap\(\)\); \}/.test(main),
+     'E05b r5 N5: clearing a per-deal market restores the E-1 market (or none); an ordinary result still drops it');
   // the save path stamps a result's dealMarket (regionalOnly → no market), which is what makes E02 effective
   ok(/const marketId = result && result\.dealMarket \? \(result\.dealMarket\.regionalOnly \? null : result\.dealMarket\.id\) : getActiveMarketId\(\);/.test(src('docs/src/js/pipeline.js')), 'E03 a save stamps the result\'s own market when it carries one');
 }

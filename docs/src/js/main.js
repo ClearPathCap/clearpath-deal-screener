@@ -3270,12 +3270,19 @@ const RENTAL_DM_TYPE = { ltr: 'ltr', brrr: 'ltr', rental: 'str' };
 const RENTAL_SLOTS = { ltr: 'ltr-slots', brrr: 'brrr-slots', rental: 'rental-slots' };
 // Re-check r4 N4 (fix 2026-12-14): a result whose market E-1 kept through a sign-in (the market its figures came from, or none)
 // keeps it on a later manual Save too; only a per-deal market the person chooses replaces it. Held in memory, never stored.
+// Re-check r5 N5: a per-deal market chosen on such a result (even on a Save that is then refused) is undone when the person
+// clears the choice: the E-1 market is remembered at the first pick and restored. Held in memory, never stored.
 var _e1KeptSet = null;   // var: renderMarketSlots can run before this line
+var _e1OrigMap = null;
 function e1Kept() { return _e1KeptSet || (_e1KeptSet = new WeakSet()); }
+function e1Orig() { return _e1OrigMap || (_e1OrigMap = new WeakMap()); }
 function attachRentalDealMarket(type) {
   const dm = rentalDM()[type];
   const r = type === 'ltr' ? getLastLtrResult() : type === 'brrr' ? getLastBrrrResult() : type === 'rental' ? getLastRentalResult() : null;
-  if (r) { if (dm) r.dealMarket = { id: dm.id, regionalOnly: !!dm.regionalOnly }; else if (!e1Kept().has(r)) delete r.dealMarket; }
+  if (!r) return;
+  if (dm) { if (e1Kept().has(r) && !e1Orig().has(r)) e1Orig().set(r, r.dealMarket); r.dealMarket = { id: dm.id, regionalOnly: !!dm.regionalOnly }; }
+  else if (e1Orig().has(r)) { const o = e1Orig().get(r); if (o) r.dealMarket = o; else delete r.dealMarket; }
+  else if (!e1Kept().has(r)) delete r.dealMarket;
 }
 function refreshRentalMarketNote(type) {
   const p = RENTAL_DM_P[type], note = document.getElementById(p + '-market-note');

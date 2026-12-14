@@ -79,7 +79,11 @@ const SHARE_VIEW_URL = APP_URL.replace(/[^/]*$/, '') + 'shared.html';
 // Messages on a phone. Region comes from the market stamped on the deal at
 // save time; legacy deals without one just omit it.
 export function buildShareMessage(d, url) {
-  const region = d.marketLabel ? ' in ' + d.marketLabel : '';
+  // Wave 2026-12-13: the property's own City / State come first — a market's label names the benchmarks used, not where the
+  // property is (a Rock Hill, SC deal on Charlotte benchmarks was shared as an opportunity "in Charlotte, NC").
+  const x = (d && d.data) || {}, st = String(x.state || '').trim().toUpperCase(), ci = String(x.city || '').trim();
+  const place = ci && /^[A-Z]{2}$/.test(st) ? ci + ', ' + st : d.marketLabel;
+  const region = place ? ' in ' + place : '';
   const lines = ['Potential investment opportunity' + region, '', d.name];
   if (url) lines.push('', 'Tap to view the deal in DealFit:', url);
   else lines.push('', 'Tap to view the deal in DealFit.');

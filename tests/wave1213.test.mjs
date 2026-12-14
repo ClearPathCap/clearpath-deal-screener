@@ -173,5 +173,17 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok(/2–4 Unit but Units is 1/.test(runU('2–4 Unit', 1)) && /SFR but Units is 3/.test(runU('SFR', 3)) && runU('2–4 Unit', 3) === '' && runU('SFR', 1) === '', 'K07 DF-TAX-AUDIT (b): a type and unit count that disagree get one line; agreeing ones none');
   ok(!/\.value = /.test(un), 'K08 the unit/type line never changes either field');
 }
+// ── §2 Sharing: the property's own location, never a market label presented as the location ─────────────────────────────
+{
+  const sh = src('docs/src/js/share.js'), sv = src('docs/src/js/sharedView.js');
+  const bsm = new Function(slice(sh, 'export function buildShareMessage(d, url) {', '\nexport async function shareDeal').replace(/^export /, '') + '\nreturn buildShareMessage;')();
+  const deal = { name: '121 N Jones Ave — Rock Hill SC', marketLabel: 'Charlotte, NC', data: { city: 'Rock Hill', state: 'SC' } };
+  ok(bsm(deal, null).startsWith('Potential investment opportunity in Rock Hill, SC\n'), 'S01 the message names the property\'s city, not the benchmark market');
+  ok(bsm({ ...deal, data: {} }, null).startsWith('Potential investment opportunity in Charlotte, NC\n') && bsm({ name: 'x', marketLabel: null, data: {} }, null).startsWith('Potential investment opportunity\n'), 'S02 legacy deals keep the stamped region, or none');
+  const pl = new Function('escapeHtml', slice(sv, 'function placeLine(d, deal) {', '\nasync function load()') + '\nreturn placeLine;')((x) => String(x));
+  ok(pl({ city: 'Rock Hill', state: 'SC', addr: '121 N Jones Ave' }, { marketLabel: 'Charlotte, NC' }) === ' · Rock Hill, SC · Benchmarks: Charlotte, NC', 'S03 the shared view shows the place and, separately, the benchmarks');
+  ok(pl({ city: 'Rock Hill', state: 'SC', addr: '121 N Jones Ave, Rock Hill SC' }, { marketLabel: 'Rock Hill, SC' }) === '' && pl({ addr: 'x' }, { marketLabel: 'Bridgeport, CT' }) === ' · Bridgeport, CT', 'S04 no repeats; a legacy deal shows its region as before');
+  ok(/Deal sharing is an Investor feature\./.test(src('supabase/migrations/0014_deal_share_links.sql')) && /getActiveTier\(\) === 'investor' \|\| getActiveTier\(\) === 'pro'/.test(src('docs/src/js/pipeline.js')), 'S05 sharing stays an Investor / Pro feature, enforced by the server (create_deal_share)');
+}
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

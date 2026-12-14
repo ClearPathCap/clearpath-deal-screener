@@ -58,7 +58,7 @@ export function buildSharedDealHTML(deal) {
     <div class="shared-tag">Shared deal — read-only</div>
     <div class="shared-card">
       <div class="shared-name">${escapeHtml(String(deal.name ?? 'Deal'))}</div>
-      <div class="shared-sub">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${deal.marketLabel ? ' · ' + escapeHtml(String(deal.marketLabel)) : ''}</div>
+      <div class="shared-sub">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${placeLine(d, deal)}</div>
       <div class="deal-badge ${badgeCls}" style="display:inline-block">${escapeHtml(String(deal.verdict ?? ''))}</div>
       ${stats}
       <div class="detail-section" style="margin-top:12px">
@@ -68,6 +68,17 @@ export function buildSharedDealHTML(deal) {
     </div>
     <a class="shared-cta" href="index.html">Analyze your own deals free with DealFit</a>
   `;
+}
+
+// Wave 2026-12-13: where the property is (its own City / State, when the address does not already say it) and, separately,
+// whose benchmarks the analysis used — a market label is never presented as the property's location.
+function placeLine(d, deal) {
+  const st = String(d.state || '').trim().toUpperCase(), ci = String(d.city || '').trim();
+  const place = ci && /^[A-Z]{2}$/.test(st) ? ci + ', ' + st : '';
+  const addr = String(d.addr || '');
+  const showPlace = place && !addr.toLowerCase().includes(ci.toLowerCase());
+  const ml = deal.marketLabel ? String(deal.marketLabel) : '';
+  return (showPlace ? ' · ' + escapeHtml(place) : '') + (ml && ml !== place ? (place ? ' · Benchmarks: ' : ' · ') + escapeHtml(ml) : '');
 }
 
 async function load() {

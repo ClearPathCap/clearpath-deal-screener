@@ -305,12 +305,28 @@ export const UW1_SWAPS = {
 ]
 ],
 "docs/src/js/share.js": [
+// WAVE-1213 docs/src/js/share.js BEGIN
+[
+"export function buildShareMessage(d, url) {\n  // Wave 2026-12-13: the property's own City / State come first — a market's label names the benchmarks used, not where the\n  // property is (a Rock Hill, SC deal on Charlotte benchmarks was shared as an opportunity \"in Charlotte, NC\").\n  const x = (d && d.data) || {}, st = String(x.state || '').trim().toUpperCase(), ci = String(x.city || '').trim();\n  const place = ci && /^[A-Z]{2}$/.test(st) ? ci + ', ' + st : d.marketLabel;\n  const region = place ? ' in ' + place : '';\n  const lines = ['Potential investment opportunity' + region, '', d.name];",
+"export function buildShareMessage(d, url) {\n  const region = d.marketLabel ? ' in ' + d.marketLabel : '';\n  const lines = ['Potential investment opportunity' + region, '', d.name];"
+],
+// WAVE-1213 docs/src/js/share.js END
 [
 "    lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : ''));\n    { const d = data; lines.push('Financing: ' + ((d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)' : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash')); }   // 2026-12-10: the financing mode travels with the deal\n    lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));\n    lines.push('Max offer (' + (data.self ? '75' : '70') + '% rule): ' + money(data.maxOffer));\n  } else if (d.type === 'ltr') {\n",
 "    lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : ''));\n    lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));\n    lines.push('Max offer: ' + money(data.maxOffer));\n  } else if (d.type === 'ltr') {\n"
 ]
 ],
 "docs/src/js/sharedView.js": [
+// WAVE-1213 docs/src/js/sharedView.js BEGIN
+[
+"      <div class=\"shared-name\">${escapeHtml(String(deal.name ?? 'Deal'))}</div>\n      <div class=\"shared-sub\">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${placeLine(d, deal)}</div>\n      <div class=\"deal-badge ${badgeCls}\" style=\"display:inline-block\">${escapeHtml(String(deal.verdict ?? ''))}</div>",
+"      <div class=\"shared-name\">${escapeHtml(String(deal.name ?? 'Deal'))}</div>\n      <div class=\"shared-sub\">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${deal.marketLabel ? ' · ' + escapeHtml(String(deal.marketLabel)) : ''}</div>\n      <div class=\"deal-badge ${badgeCls}\" style=\"display:inline-block\">${escapeHtml(String(deal.verdict ?? ''))}</div>"
+],
+[
+"  `;\n}\n\n// Wave 2026-12-13: where the property is (its own City / State, when the address does not already say it) and, separately,\n// whose benchmarks the analysis used — a market label is never presented as the property's location.\nfunction placeLine(d, deal) {\n  const st = String(d.state || '').trim().toUpperCase(), ci = String(d.city || '').trim();\n  const place = ci && /^[A-Z]{2}$/.test(st) ? ci + ', ' + st : '';\n  const addr = String(d.addr || '');\n  const showPlace = place && !addr.toLowerCase().includes(ci.toLowerCase());\n  const ml = deal.marketLabel ? String(deal.marketLabel) : '';\n  return (showPlace ? ' · ' + escapeHtml(place) : '') + (ml && ml !== place ? (place ? ' · Benchmarks: ' : ' · ') + escapeHtml(ml) : '');\n}",
+"  `;\n}"
+],
+// WAVE-1213 docs/src/js/sharedView.js END
 [
 "import { fmt, pct, escapeHtml } from './format.js';\nimport { flipProfitClass, flipNegotiationGuidance } from './finance.js';\nimport { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too\n",
 "import { fmt, pct, escapeHtml } from './format.js';\nimport { flipProfitClass } from './finance.js';\nimport { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too\n"

@@ -102,7 +102,7 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   const rl = slice(main, 'function refreshLocation(p) {', '\nfor (const p of LOC_PREFIXES)');
   // r1 M2: the county is a suggestion the investor confirms — never written on its own (and so never saved unless chosen)
   const cs = slice(main, 'function countySuggest(p, s, co) {', '\n// "Rock Hill, SC" chosen');
-  ok(/countySuggest\(p, s, co\)/.test(rl) && !/co\.value = /.test(rl) && (cs.match(/co\.value = /g) || []).length === 1 && /b\.addEventListener\('click', \(e\) => \{ e\.preventDefault\(\); co\.value = want\.county;/.test(cs) && !/autoCounty/.test(main),
+  ok(/countySuggest\(p, s, co\)/.test(rl) && !/co\.value = /.test(rl) && (cs.match(/co\.value = /g) || []).length === 1 && /b\.addEventListener\('click', \(e\) => \{ e\.preventDefault\(\); co\.value = fill;/.test(cs)   /* RE-PINNED fix 2026-12-14: ONE tap handler (fillBtn) now serves the city's county and the ZIP's county; still the only write */ && !/autoCounty/.test(main),
      'L09 r1 M2: County is filled only by the investor tapping "Use … County" (no automatic fill, nothing saved unless chosen)');
   const cx = L.countySuggestion('SC', 'Rock Hill', TAX_JURISDICTIONS), col = L.countySuggestion('SC', 'Columbia', TAX_JURISDICTIONS), nch = L.countySuggestion('SC', 'North Charleston', TAX_JURISDICTIONS);
   ok(cx && cx.county === 'York' && cx.partial === false && col && col.county === 'Richland' && col.partial === true && nch && nch.partial === true && L.countySuggestion('TX', 'Amarillo', TAX_JURISDICTIONS).partial === true && L.countyForCity('TX', 'Amarillo', TAX_JURISDICTIONS) === '' && L.countyForCity('SC', 'Columbia', TAX_JURISDICTIONS) === ''

@@ -1,6 +1,9 @@
 // ─── Formatting helpers ───────────────────────────────────────────────────────
 
-export function fmt(n) { return '$' + Math.round(n).toLocaleString(); }
+// DF-FORMAT-NEG (owner review, 2026-12-14): one rule for every money figure. Round the size, then sign it, so a negative reads
+// "\u2212$7,355" everywhere. It read "$-7,354" on tiles and "\u2212$7,355" in the live panel: Math.round sends halves up, so a negative
+// half-dollar rounded differently on each screen. Positive figures are unchanged.
+export function fmt(n) { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString(); }
 export function pct(n) { return (Math.round(n * 10) / 10) + '%'; }
 export function cClass(v, good, ok) { return v >= good ? 'good' : v >= ok ? 'warn' : 'bad'; }
 

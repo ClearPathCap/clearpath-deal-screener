@@ -64,13 +64,13 @@ import { currentResultFor, onPipelineReloaded } from './pipeline.js';
 import { pendingSave, createPlanIntent, saveResumeDecision,
          RESUME_DROP_MSG, RESUME_WAIT_MSG } from './resumeIntent.js';   // Commercial C2: finish the task that needed sign-in
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
-import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate } from './flip.js';
+import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate, getFlipMarket } from './flip.js';
 import { suggestMarket, dealMarketPlan, METRO_PLACES } from './dealMarket.js';
 import { initUwSteps, touchSelects, uwRefresh, uwShow } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
-import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
+import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -183,6 +183,18 @@ function updateSelfManage() {
     if (!pmInput.value || +pmInput.value === 0) pmInput.value = 8; // default to 8% (item 13)
     label.textContent = 'Hired property manager — ~8% of revenue';
   }
+}
+
+// DF-PM-TOGGLE (owner review, 2026-12-14): Long-Term and BRRRR follow Short-Term's pattern. The label says whether a manager is
+// hired, and the fee field hides while self-managing (the engines already use 0% then). Switching back to a hired manager
+// after a saved 0% leaves the field blank, so DealFit's starting fee applies, as Short-Term restores its 8%.
+function updateSelfManageFor(p) {
+  const t = document.getElementById(p + '-self-manage-toggle'), f = document.getElementById(p + '-pm-field');
+  const l = document.getElementById(p + '-self-manage-label'), pm = document.getElementById(p + '-pm');
+  if (!t || !f || !l) return;
+  f.style.display = t.checked ? 'none' : '';
+  if (!t.checked && pm && String(pm.value).trim() !== '' && +pm.value === 0) pm.value = '';
+  l.textContent = t.checked ? 'Self-managing — no PM fee' : 'Hired property manager — fee below (% of rent)';
 }
 
 // ─── Save deal ────────────────────────────────────────────────────────────────
@@ -467,6 +479,7 @@ function reviewDeal(id) {
   if (selfEl) selfEl.checked = type === 'flip' ? !!data.self : (data.pm === 0);
   if (selfEl && type === 'flip' && selfEl.dataset) selfEl.dataset.reviewPrefill = '1';   // DF-P1: the quick read labels it "From your saved deal" until the user toggles it
   if (type === 'rental') updateSelfManage();                       // PM field/label follow the toggle
+  if ((type === 'ltr' || type === 'brrr') && typeof updateSelfManageFor === 'function') updateSelfManageFor(type === 'ltr' ? 'l' : 'b');   // DF-PM-TOGGLE: the same for Long-Term / BRRRR
   if (type === 'flip') { onSelfRenoToggle(); calcRepair(); updateCarryTotal(); refreshFlipSummaries(); }   // repair UI + carry total (f-rep protected); DF-P1 section summaries show the saved values
   if (type === 'flip' && typeof refreshFinNote === 'function') refreshFinNote();   // audit 2026-12-10: a reviewed deal's financing form (dollar or percentages)
   if (type === 'flip' && typeof clearRepairNote === 'function') clearRepairNote();   // review r1 M1: another deal's estimate Undo never carries over
@@ -772,7 +785,7 @@ function clearNewDeal(type) {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
     });
-    const lt = document.getElementById('l-self-manage-toggle'); if (lt) lt.checked = false;
+    const lt = document.getElementById('l-self-manage-toggle'); if (lt) { lt.checked = false; if (typeof updateSelfManageFor === 'function') updateSelfManageFor('l'); }
     resetLtr();
     renderMarketSlots('ltr-slots', 'ltr');
     const btn = document.getElementById('ltr-save-btn');
@@ -783,7 +796,7 @@ function clearNewDeal(type) {
       const el = document.getElementById(id);
       if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoFilled; }
     });
-    const bt = document.getElementById('b-self-manage-toggle'); if (bt) bt.checked = false;
+    const bt = document.getElementById('b-self-manage-toggle'); if (bt) { bt.checked = false; if (typeof updateSelfManageFor === 'function') updateSelfManageFor('b'); }
     resetBrrr();
     renderMarketSlots('brrr-slots', 'brrr');
     const btn = document.getElementById('brrr-save-btn');
@@ -914,8 +927,14 @@ function renderMarketSlots(containerId, tabType) {
   // re-applied: the inputs behind the result the person is looking at stay as they were. A different market,
   // Clear & New Deal (clears the watch first) and every render without a live result behave as before.
   if (!activeId) _presetMarket[tabType] = null;   // no market: the next one is always applied
-  const keepInputs = !!activeId && staleSignature[tabType] != null && _presetMarket[tabType] === activeId;
+  // C2 exact-final r2 E-1 (fix 2026-12-14): while a save waits for sign-in on THIS analyzer, a market change that the sign-in
+  // brings (a tool-link visitor with no market, or a device market that differs from the account's) also keeps the analysed
+  // inputs. The new market is adopted without applying its preset, so the waiting save is not refused as "Inputs changed".
+  let resumeHolds = false;
+  try { resumeHolds = !!activeId && _resumeArmed && staleSignature[tabType] != null && pendingSave.peek()?.type === tabType; } catch { resumeHolds = false; }   // _resumeArmed is declared further down
+  const keepInputs = !!activeId && staleSignature[tabType] != null && (_presetMarket[tabType] === activeId || resumeHolds);
   if (activeId && keepInputs) {
+    if (resumeHolds) _presetMarket[tabType] = activeId;   // E-1: the market is adopted; its preset is not applied
     const el = container.querySelector('[data-slot="' + _activeSlot + '"]');
     if (el) el.classList.add(tabType === 'flip' ? 'active' : 'slot-active');   // what the preset call would add
     if (tabType === 'rental') updateRentRangeHint(activeId);                    // display only
@@ -2770,6 +2789,7 @@ Object.assign(window, {
   // UX helpers
   updateCarryTotal,
   updateSelfManage,
+  updateSelfManageFor,
   updateOccHint,
   updateEffRevHint,
   clearNewDeal,
@@ -2840,7 +2860,9 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
   // RF-P2 (Dan, 2026-12-01): the same market also supplies the Flip holding cost and the LTR vacancy the full
   // analyzers start from, through their own helpers (regional fallback included); the tax rate is unchanged.
   getMarket: () => { const slot = _activeSlot < getUnlockedSlotCount() && getMarketForSlot(_activeSlot) ? _activeSlot : 0; const id = getMarketForSlot(slot);
-                     return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate, vacPct: ltrVacancyPct(id) } : null; },
+                     return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate, vacPct: ltrVacancyPct(id),
+                                  // RF-P1 F1 (fix 2026-12-14): the profit target the Fix & Flip analyzer starts this market with (setFlipPreset's rule)
+                                  flipTarget: (() => { try { const m = getFlipMarket(id); return Math.max(10000, Math.round(((m && m.medianArv) || 300000) * 0.09 / 1000) * 1000); } catch { return null; } })() } : null; },
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();
@@ -2986,6 +3008,7 @@ document.getElementById('f-target')?.addEventListener('input', () => {
 });
 updateOccHint();
 updateSelfManage();       // initialise PM field to 8% (default: hired PM)
+updateSelfManageFor('l'); updateSelfManageFor('b');   // DF-PM-TOGGLE
 
 // Track manual edits to f-rep so auto-fill stops overriding
 const repField = document.getElementById('f-rep');
@@ -3369,7 +3392,7 @@ function refreshFinNote() {
     loan.value = l > 0 ? l.toLocaleString('en-US') : '';
     loan.dataset.levDerived = loan.value;
     loan.readOnly = true; if (loan.classList) loan.classList.add('lev-derived');
-    if (out) { out.hidden = false; out.textContent = 'Purchase ' + money0(ask) + ' × ' + p + '% = ' + money0(Math.round(ask * p / 100)) + ' · Repairs ' + money0(rep) + ' × ' + r + '% = ' + money0(Math.round(rep * r / 100)) + ' · Total estimated loan (est.) = ' + money0(l) + '. In your negotiation plan it moves with the price.'; }   // DF-UX UX-04: the arithmetic, shown
+    if (out) { out.hidden = false; out.textContent = 'Purchase ' + money0(ask) + ' × ' + p + '% = ' + money0(Math.round(ask * p / 100)) + ' · Repairs ' + money0(rep) + ' × ' + r + '% = ' + money0(Math.round(rep * r / 100)) + ' · Total loan (est.) = ' + money0(l) + '. In your negotiation plan it moves with the price.'; }   // DF-UX UX-04: the arithmetic, shown
   } else {
     if (loan.readOnly) {
       loan.readOnly = false;
@@ -3586,22 +3609,44 @@ function knownPlaces() {
 // r1 M2: one line under County, shown only while County is blank: which county DealFit's tax rate for the city belongs to, and
 // a "Use … County" action. It says when the data covers only part of the city. Nothing is written until the investor taps.
 function countySuggest(p, s, co) {
+  const blank = String(co.value).trim() === '';
   const sug = s.city && s.state ? countySuggestion(s.state, s.city, TAX_JURISDICTIONS) : null;
-  const want = sug && String(co.value).trim() === '' ? sug : null;
+  // DF-COUNTY-TAX (fix 2026-12-14): the ZIP's county from Census 2020 data, when the ZIP lies in one county. Loaded on first use.
+  let zc = null;
+  if (blank && s.zip) {
+    const data = typeof zipCountyData === 'function' ? zipCountyData() : null;
+    if (data) zc = zipCountyLookup(data, s.zip, s.state);
+    else if (typeof loadZipCounty === 'function') loadZipCounty().then((d) => { if (d) { try { refreshLocation(p); } catch { /* sliced test pages */ } } });
+  }
+  const want = (sug && blank) || zc ? { ...(sug && blank ? sug : {}), zc } : null;
   let el = document.getElementById(p + '-county-sug');
   if (!el && !want) return;
-  if (!el) { const f = co.closest ? co.closest('.field') : null; if (!f) return; el = document.createElement('div'); el.id = p + '-county-sug'; el.className = 'field-hint county-sug'; el.setAttribute('aria-live', 'polite'); f.appendChild(el); }
+  if (!el) { const f = co.closest ? co.closest('.field') : null; if (!f) return; el = document.createElement('div'); el.id = p + '-county-sug'; el.className = 'field-hint county-sug'; el.setAttribute('aria-live', 'polite');
+    const row = f.closest ? f.closest('.field-row') : null;   // wave r2 N5: below the County / ZIP row, full width
+    if (row && row.insertAdjacentElement) row.insertAdjacentElement('afterend', el); else f.appendChild(el); }
   el.hidden = !want;
   if (!want) { el.textContent = ''; delete el.dataset.key; return; }
   // Rebuild only when the suggestion changes: a refresh between a tap's press and release (the City box losing focus fires
   // "change") would otherwise replace the button under the finger and swallow the tap.
-  const key = s.state + '|' + s.city + '|' + want.county + '|' + want.partial;
+  const key = s.state + '|' + s.city + '|' + want.county + '|' + want.partial + '|' + (zc ? zc.zip + ':' + zc.fill : '');
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.textContent = 'DealFit’s tax rate for ' + s.city + ' is the ' + want.county + ' County rate' + (want.partial ? ' (its data covers only part of ' + s.city + ', which spans more than one county)' : '') + '. If the property is in ' + want.county + ' County: ';
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'dm-use'; b.textContent = 'Use ' + want.county + ' County';
-  b.addEventListener('click', (e) => { e.preventDefault(); co.value = want.county; co.dispatchEvent(new Event('input', { bubbles: true })); co.dispatchEvent(new Event('change', { bubbles: true })); });
-  el.appendChild(b);
+  const fillBtn = (fill, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dm-use'; b.textContent = 'Use ' + label;
+    b.addEventListener('click', (e) => { e.preventDefault(); co.value = fill; co.dispatchEvent(new Event('input', { bubbles: true })); co.dispatchEvent(new Event('change', { bubbles: true })); });
+    return b; };
+  const zcText = zc ? 'ZIP ' + zc.zip + ' lies in ' + zc.name + ', ' + zc.state + ' (U.S. Census 2020 ZIP-area data; a suggestion, not a tax determination).' : '';
+  if (!want.county) {   // ZIP only: no city rate to explain
+    el.textContent = zcText + ' If that is right: ';
+    el.appendChild(fillBtn(zc.fill, zc.name));
+    return;
+  }
+  if (zc && zc.fill.toLowerCase() !== String(want.county).toLowerCase()) {   // the ZIP and the city's rate name different counties: offer both
+    el.textContent = zcText + ' DealFit’s tax rate for ' + s.city + ' is the ' + want.county + ' County rate. Which county is the property in? ';
+    el.appendChild(fillBtn(zc.fill, zc.name)); el.appendChild(document.createTextNode(' ')); el.appendChild(fillBtn(want.county, want.county + ' County'));
+    return;
+  }
+  el.textContent = (zc ? zcText + ' ' : '') + 'DealFit’s tax rate for ' + s.city + ' is the ' + want.county + ' County rate' + (want.partial ? ' (its data covers only part of ' + s.city + ', which spans more than one county)' : '') + '. If the property is in ' + want.county + ' County: ';
+  el.appendChild(fillBtn(want.county, want.county + ' County'));
 }
 // "Rock Hill, SC" chosen from the suggestions → City "Rock Hill" and State SC (an explicit choice, so it sets the state).
 function applyCityChoice(p) {

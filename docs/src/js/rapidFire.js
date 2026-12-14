@@ -62,7 +62,7 @@ const RF_MARKET_DEFAULTS = { flip: { carry: 'flipCarry' }, hold: { vac: 'vacPct'
 // direction (2026-11-29); changing it is this one line.
 export const RF_TAX_FALLBACK_PCT = 1.25;
 export const RF_DSCR_TARGET = 1.25;       // shown as a screening target only
-export const RF_FLIP_TARGET = 40000;      // the analyzer's default Min profit target; sets the stress check's "strong" bar
+export const RF_FLIP_TARGET = 40000;      // the analyzer's default Min profit target with no market selected; a selected market's own target replaces it (RF-P1 F1)
 
 // Assumptions per path, in the units the investor sees (whole-number percent, $, months, years).
 // `basis` defaults (taxes / insurance) are computed from the deal and labeled preliminary.
@@ -164,8 +164,11 @@ export function rfSetMarket(state, market) {
   const r = +market.taxRate;
   const taxPct = market.taxRate != null && Number.isFinite(r) && r > 0 && r < 0.1 ? Math.round(r * 10000) / 100 : null;
   const usable = (v, key, unit) => { const [lo, hi] = rfBounds(key, unit); return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null; };
+  // RF-P1 F1 (fix 2026-12-14): the market's own Fix & Flip profit target, so the stress check grades a flip the way the
+  // analyzer will (Myrtle Beach: $28,000, not the fixed $40,000). Kept only as a finite whole-dollar figure from $10,000 up.
+  const ft = +market.flipTarget, flipTarget = Number.isFinite(ft) && ft >= 10000 && ft <= 10000000 ? Math.round(ft) : null;
   return { ...state, market: { id: String(market.id), label: String(market.label || market.id), taxPct,
-                               vacPct: usable(market.vacPct, 'vac', '%') } };
+                               vacPct: usable(market.vacPct, 'vac', '%'), flipTarget } };
 }
 // RF-P2: the market default for the Flip holding cost or the Hold vacancy, with the row note saying where it
 // came from. null = an assumption this does not apply to (its fixed default and note stand).
@@ -198,9 +201,11 @@ export const RF_FULL_NOTE_END = Object.freeze({
 // fallback, saying which and why.
 export function rfTaxRate(state) {
   const mk = state.market;
-  if (mk && mk.taxPct != null) return { pct: mk.taxPct, source: 'market', label: 'Tax rate: ' + mk.label + ' data' };
+  // DF-TAX-AUDIT N1 (fix 2026-12-14): Rapid Fire has no unit count, so a Tennessee market carries the multi-unit caveat itself.
+  const tn = mk && /,\s*TN$/.test(mk.label) ? ' (Tennessee taxes two or more rental units as commercial property: 40% of value assessed, not 25%)' : '';
+  if (mk && mk.taxPct != null) return { pct: mk.taxPct, source: 'market', label: 'Tax rate: ' + mk.label + ' data' + tn };
   return { pct: RF_TAX_FALLBACK_PCT, source: 'fallback',
-           label: mk ? 'Tax rate: flat estimate (no tax data for ' + mk.label + ')'
+           label: mk ? 'Tax rate: flat estimate (no tax data for ' + mk.label + ')' + tn
                      : 'Tax rate: flat estimate — select your market for a more localized estimate' };
 }
 
@@ -316,7 +321,7 @@ export function rapidFireModel(state) {
     at('cash').value = pair(L.m.cashIn, H.m.cashIn);
     at('loan').value = single(L.loan);
     at('loan').note = L.loan > 0 ? RF_LABELS.financing + ' · ' + RF_LABELS.notQuote : 'All-cash view: no loan modeled';
-    const s = computeFlipStress({ ...H.inp, financed: H.financed, target: RF_FLIP_TARGET });
+    const s = computeFlipStress({ ...H.inp, financed: H.financed, target: (state.market && state.market.flipTarget) || RF_FLIP_TARGET });   // RF-P1 F1
     if (H.m.profit < 0) warnings.push('Loses money at your high repair estimate.');
     if (s.marginOfSafety === 'fails') warnings.push('Fails the stress check (ARV −5%, repairs +10%, one extra month).');
     else if (s.marginOfSafety === 'tight') warnings.push('Thin margin under stress (ARV −5%, repairs +10%, one extra month).');
@@ -388,7 +393,7 @@ export function rfCarryOver(state) {
            expenses: { 'b-tax': 'tax', 'b-ins': 'ins' }, assumptionFields: {},
            pageNote: zero ? 'From Rapid Fire: your repairs are $0. This analyzer needs a rehab amount above $0 to run, so enter the rehab you expect.' : '' };
 }
-const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
+const usd = (n) => { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString('en-US'); };   // DF-FORMAT-NEG
 
 // Tax and insurance on a transfer (Dan's final simplification, 2026-11-29). Every transfer starts a NEW
 // analyzer draft, so nothing from a previous deal is there to keep or clear. Only an amount the investor

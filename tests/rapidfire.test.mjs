@@ -216,7 +216,8 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   // Re-pinned 2026-12-01 (RF-P2, Dan): getMarket also supplies the analyzers' Flip holding cost and LTR vacancy (§P P9);
   // the tax rate it pins here is unchanged.
   // RE-PINNED 2026-12-10 (owner decision 1): getMarket no longer supplies a market-median holding cost; the tax rate is unchanged.
-  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
+  // RE-PINNED fix 2026-12-14 (RF-P1 F1): getMarket also supplies the market's Fix & Flip profit target, by setFlipPreset's own rule.
+  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\),\n[^\n]*RF-P1 F1[^\n]*\n\s*flipTarget: \(\(\) => \{ try \{ const m = getFlipMarket\(id\); return Math\.max\(10000, Math\.round\(\(\(m && m\.medianArv\) \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\); \} catch \{ return null; \} \}\)\(\) \} : null; \},/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
      'K9 the rate is the app\'s selected market\'s LTR tax data; Rapid Fire adds no market picker');
   // Tax and insurance on a transfer (final simplification): only an amount ENTERED in Rapid Fire is carried.
   ok(JSON.stringify(R.rfExpenseCarry(h)) === '{}' && R.rfExpenseCarry(R.rfSetOverride(h, 'hold', 'tax', 4100))['l-tax'] === 4100
@@ -566,7 +567,7 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
   const AUDIT = {
     flip: { '#fg-adopt': 'FIELD f-target', '#use-est-btn': 'FIELD f-rep', '#rep-undo': 'FIELD f-rep',   // audit 2026-12-10: Undo restores the replaced repair figure
       '#f-hold-items-toggle': 'disclosure (shows the itemized holding-cost inputs; writes no field)',   // C2 2026-12-10
-      'chooseFinMethod(this.value)': 'funding method (DF-UX UX-04): shows that method\'s boxes; it only CLEARS the other method\'s loan boxes (kept in memory to restore), never fills a figure',
+      'chooseFinMethod(this.value)': 'funding method (DF-UX UX-04): shows that method\'s boxes; it only CLEARS the other method\'s loan boxes (kept in memory), and switching back restores only the investor\'s own earlier entry, never a DealFit figure (DF-UX I4 wording, 2026-12-14)',
       '#flip-glossary-toggle': 'disclosure (what the result figures mean; writes no field)',   // C2 2026-12-10
       'toggleGuideMode(this.checked)': 'display preference (Guide mode help text)', 'openRapidFire()': 'navigation (opens Rapid Fire)',
       'analyzeFlip()': 'ordinary analysis', '#flip-stale-update': 'ordinary analysis (DF-UX UX-05: "Update results" in the stale notice)', "setRepairTier('light',this)": 'estimator display preference (scope card)',
@@ -985,7 +986,7 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
      && A(at(aaron(), MB), 'brrrr', 'carry').value === 600 && A(at(aaron(), MB), 'brrrr', 'vac').value === 5 && A(at(aaron(), CLT), 'brrrr', 'carry').value === 600 && !A(at(aaron(), MB), 'brrrr', 'carry').note && !A(at(aaron(), MB), 'brrrr', 'vac').note,
      'P8c every other assumption (all BRRRR rows: $600 / 5%) keeps its value and note with a market; only the two named rows follow it');
   // 9. The market source: main.js getMarket no longer supplies a market-median holding cost; id, label, tax and vacancy as before.
-  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\) \} : null; \},/.test(mainSrc)
+  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\),\n[^\n]*RF-P1 F1[^\n]*\n\s*flipTarget: \(\(\) => \{ try \{ const m = getFlipMarket\(id\); return Math\.max\(10000, Math\.round\(\(\(m && m\.medianArv\) \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\); \} catch \{ return null; \} \}\)\(\) \} : null; \},/.test(mainSrc)
      && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
      'P9 main.js getMarket supplies id, label, taxRate and vacPct; no flipCarry');
   // 10. Overrides: an entered figure wins, survives market changes; untouched defaults follow the market; decimals kept.

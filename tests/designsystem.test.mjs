@@ -464,8 +464,10 @@ if (base) {
   // and ltrVacancyPct (the existing vacancy rounding rule, which setLtrPreset now calls). Undo exactly those edits; the
   // rest must still equal the base byte for byte. Analyzer output is unchanged for every market (rapidfire P4).
   const RFP2_UNDO = (f, t) => {
-    const swaps = /\/flip\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}\n/g, '']]
-      : /\/ltr\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function ltrVacancyPct\(slug\) \{\n  const m = getLtrMarket\(slug\);\n  return m && m\.vacancyRate != null \? Math\.round\(m\.vacancyRate \* 100\) : null;\n\}\n/g, ''],
+    // RF-P1 H10 (fix 2026-12-14): each RF-P2 helper comment block is matched EXACTLY (its first line + two more), so an extra
+    // comment-only line next to a helper now fails the guard instead of being tolerated.
+    const swaps = /\/flip\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n){2}export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}\n/g, '']]
+      : /\/ltr\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n){2}export function ltrVacancyPct\(slug\) \{\n  const m = getLtrMarket\(slug\);\n  return m && m\.vacancyRate != null \? Math\.round\(m\.vacancyRate \* 100\) : null;\n\}\n/g, ''],
           ['  const vacPct = ltrVacancyPct(slug);\n  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;', '  if (vacEl && m.vacancyRate != null && !vacEl.dataset.userEdited) vacEl.value = Math.round(m.vacancyRate * 100);']] : [];
     for (const [now, was] of swaps) { const k = typeof now === 'string' ? t.split(now).length - 1 : (t.match(now) || []).length; if (k > 1) return null; if (k === 1) t = t.replace(now, was); }
     return t;

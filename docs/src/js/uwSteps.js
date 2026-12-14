@@ -163,7 +163,7 @@ export function renderLive() {
   }
   const row = (k, v, cls = '') => '<div class="uw-lr' + cls + '"><span>' + k + '</span><b>' + v + '</b></div>';
   const neg = (x) => (x < 0 ? ' uw-neg' : '');
-  const fm = (x) => (x < 0 ? '\u2212' + fmt(-x) : fmt(x));
+  const fm = fmt;   // DF-FORMAT-NEG: fmt itself now writes "\u2212$X" for a negative
   box.innerHTML = '<div class="uw-live-h">Live result <span>(est.)</span></div>'
     + row('Projected profit', fm(p.profit), neg(p.profit))
     + row('Your target', fmt(p.target))

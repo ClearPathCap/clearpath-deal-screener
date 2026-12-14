@@ -143,6 +143,9 @@ if (have) {
   // RE-PINNED 2026-12-14 (release 3.3.0, Aaron's direction on GPT's recommendation): docs/version.json is a release label that
   // nothing reads (update.js is a stub; docs/ has no service worker). It may differ from 66bfeec only in its two values: one
   // line holding exactly the keys "version" (x.y.z) and "released" (YYYY-MM-DD). Any other key, shape or file stays forbidden.
+  // RE-PINNED fix 2026-12-14 (DF-COUNTY-TAX, owner direction 12-14): ONE new static data file, the Census 2020 ZIP→county
+  // suggestions (fetched by location.js only after a ZIP is typed; no code). New at the base only, like the new modules.
+  const FIX_NEW = ['docs/data/zip-county-2020.json'];
   const versionOnly = (f) => {
     if (f !== 'docs/version.json') return false;
     try {
@@ -176,8 +179,10 @@ if (have) {
   // and ltrVacancyPct (the existing vacancy rounding rule, which setLtrPreset now calls). Undo exactly those edits; the
   // rest must still equal the base byte for byte. Analyzer output is unchanged for every market (rapidfire P4).
   const RFP2_UNDO = (f, t) => {
-    const swaps = /\/flip\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}\n/g, '']]
-      : /\/ltr\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n)*export function ltrVacancyPct\(slug\) \{\n  const m = getLtrMarket\(slug\);\n  return m && m\.vacancyRate != null \? Math\.round\(m\.vacancyRate \* 100\) : null;\n\}\n/g, ''],
+    // RF-P1 H10 (fix 2026-12-14): each RF-P2 helper comment block is matched EXACTLY (its first line + two more), so an extra
+    // comment-only line next to a helper now fails the guard instead of being tolerated.
+    const swaps = /\/flip\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n){2}export function flipCarryForMarket\(slug\) \{ return flipCarry\(getFlipMarket\(slug\)\); \}\n/g, '']]
+      : /\/ltr\.js$/.test(f) ? [[/\/\/ RF-P2 \(Dan, 2026-12-01\):[^\n]*\n(?:\/\/[^\n]*\n){2}export function ltrVacancyPct\(slug\) \{\n  const m = getLtrMarket\(slug\);\n  return m && m\.vacancyRate != null \? Math\.round\(m\.vacancyRate \* 100\) : null;\n\}\n/g, ''],
           ['  const vacPct = ltrVacancyPct(slug);\n  if (vacEl && vacPct != null && !vacEl.dataset.userEdited) vacEl.value = vacPct;', '  if (vacEl && m.vacancyRate != null && !vacEl.dataset.userEdited) vacEl.value = Math.round(m.vacancyRate * 100);']] : [];
     for (const [now, was] of swaps) { const k = typeof now === 'string' ? t.split(now).length - 1 : (t.match(now) || []).length; if (k > 1) return null; if (k === 1) t = t.replace(now, was); }
     return t;
@@ -201,7 +206,7 @@ if (have) {
   // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
   // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
   const uw1Only = (f) => UW1_FILES.includes(f) && uw1Read(f) === show(f);
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f);
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f));
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

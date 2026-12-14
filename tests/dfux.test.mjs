@@ -80,7 +80,7 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(/id="f-hold-items-toggle"[^>]*>Edit individual monthly expenses<\/button>/.test(html) && !/>Itemize the holding cost</.test(html) && /id="f-carry"/.test(html), 'U06a "Edit individual monthly expenses"; the total box is kept');
   const rh = PT.estimateInvestmentTax({ state: 'SC', city: 'Rock Hill', value: 135000, market: { name: 'Charlotte NC', taxRate: 0.0083 }, fallbackPct: 1.25 });
   const dc = PT.estimateInvestmentTax({ state: 'DC', value: 300000, fallbackPct: 1.25 }), wy = PT.estimateInvestmentTax({ state: 'WY', value: 200000, fallbackPct: 1.25 });
-  ok(/^Rock Hill, SC \(York County\) · 2\.55% of value · tax year 2026 · /.test(rh.brief) && rh.annual === 3443 && /^District of Columbia residential rate · 0\.85% of value · TY2027 · DC Office of Tax and Revenue \(confidence: High\)$/.test(dc.brief)
+  ok(/^Rock Hill, SC \(York County\) · 2\.55% of value · tax year 2026 · /.test(rh.brief) && rh.annual === 3443 && /^District of Columbia residential rate · 0\.85% of value · tax year 2027 · DC Office of Tax and Revenue \(confidence: High\)$/.test(dc.brief)
      && /flat 1\.25% placeholder/.test(wy.brief), 'U06b one-line tax basis: place, rate, year, source (figures unchanged: Rock Hill $3,443)');
   ok(/'<div class="hold-taxline">' \+ escapeText\(\(saved \? 'Today’s property tax basis: ' : 'Property tax: '\) \+ t\.brief\)/.test(flip) && /How DealFit estimated these/.test(flip), 'U06c the breakdown shows the tax line; the full method stays one tap away');
   ok(/Saved with this deal — these figures are used\. DealFit does not re-estimate a saved deal\./.test(flip) && /are not this deal’s figures/.test(flip) && /Today’s estimate \(not used\)/.test(flip),
@@ -96,7 +96,7 @@ const uw = src('docs/src/js/uwSteps.js');
   // Aaron's reference example, computed here: $135,000 × 85% = $114,750; $50,000 × 100% = $50,000; total $164,750
   ok(Math.round(135000 * 85 / 100) === 114750 && Math.round(50000 * 100 / 100) === 50000 && 114750 + 50000 === 164750
      && /'Purchase ' \+ money0\(ask\) \+ ' × ' \+ p \+ '% = ' \+ money0\(Math\.round\(ask \* p \/ 100\)\) \+ ' · Repairs ' \+ money0\(rep\) \+ ' × ' \+ r \+ '% = '/.test(main)
-     && /Total estimated loan \(est\.\) = ' \+ money0\(l\)/.test(main), 'U04c the estimated loan shows its arithmetic (Purchase × % + Repairs × % = total)');
+     && /Total loan \(est\.\) = ' \+ money0\(l\)/.test(main), 'U04c the estimated loan shows its arithmetic (Purchase × % + Repairs × % = total)');
   // RE-PINNED wave 2026-12-13 (Guide redesign): the readout keeps the dollars; "origination fee" is explained by the Points term.
   ok(Math.round(164750 * 3 / 100) === 4943 && /pts\.textContent = pp \+ ' point' \+ \(pp === 1 \? '' : 's'\) \+ ' on ' \+ money0\(loanAmt\) \+ ' = ' \+ money0\(loanAmt \* pp \/ 100\) \+ ' at closing'/.test(main)
      && /def: 'The loan’s upfront fee, as a percent of the loan: 1 point = 1%\.'/.test(src('docs/src/js/guideTerms.js')),

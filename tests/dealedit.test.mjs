@@ -96,7 +96,7 @@ const fin = finance.computeFlip({ ...SB, loan: 200000, rate: 0.10, points: 0.03 
 ok("[GOLDEN] financed: interest-only carry over hold", fin.loanInt === 200000 * (0.10 / 12) * 5);
 ok("[GOLDEN] financed: points on the loan", fin.loanFees === 200000 * 0.03);
 ok("[GOLDEN] financed: cashIn nets out the loan", fin.cashIn === (387000 - 200000) + 5780 + 10750 + fin.finCost);
-ok("[GOLDEN] financed: ltv switches to loan/arv", fin.ltvLabel === 'LTV' && Math.abs(fin.ltvVal - (200000/365000)*100) < 1e-9);
+ok("[GOLDEN] financed: ltv switches to loan/arv", fin.ltvLabel === 'Loan / ARV' && Math.abs(fin.ltvVal - (200000/365000)*100) < 1e-9);
 
 // The analyzer now DELEGATES — its inline copy of the formulas is gone.
 const flipSrc = src("docs/src/js/flip.js");

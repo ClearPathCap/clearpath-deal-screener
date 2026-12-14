@@ -30,7 +30,7 @@ const MAIN_FIELDS = { 'rf-price': 'price', 'rf-rep-low': 'repLow', 'rf-rep-high'
 export function rapidFireState() { return _state; }
 
 // Money: "$34,750", "−$715" (a real minus sign before the dollar sign).
-function money(n) { const r = Math.round(n); return (r < 0 ? '−$' : '$') + Math.abs(r).toLocaleString('en-US'); }
+function money(n) { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString('en-US'); }   // DF-FORMAT-NEG: one rounding rule
 export function rfFormatValue(key, v) {
   if (v == null) return '—';
   const one = (x) => key === 'dscr' ? x.toFixed(2) : money(x) + (key === 'cashflow' ? '/mo' : '');

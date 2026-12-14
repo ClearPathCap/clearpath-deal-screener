@@ -135,6 +135,9 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
     let seed = 20261210; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
     const pick = (lo, hi, step = 1) => lo + Math.round(rnd() * (hi - lo) / step) * step;
     const strip = (o) => { if (!o || typeof o !== 'object') return o; const c = { ...o }; delete c.loan; delete c.loanMode; delete c.loanAtAsk; delete c.levPurchase; delete c.levRehab; delete c.strongBar;
+      // RE-PINNED fix 2026-12-14 (N1120-B (c)): the financed label was renamed 'LTV' → 'Loan / ARV' (it is loan ÷ ARV). Label only:
+      // map it back; every figure must still equal production exactly.
+      if (c.ltvLabel === 'Loan / ARV') c.ltvLabel = 'LTV';
       for (const k of ['atCounter', 'atWalkAway']) if (c[k]) { c[k] = { ...c[k] }; delete c[k].loan; delete c[k].ltc; delete c[k].loanExceedsCost; } return c; };
     let bad = 0, n = 0;
     for (let i = 0; i < 3000; i++) {

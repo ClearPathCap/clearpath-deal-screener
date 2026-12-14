@@ -177,7 +177,7 @@ export function plausibilityWarnings(m) {
 // floor, a return/safety metric, and a STRESS TEST (conservative haircuts it must
 // survive). Risk floors + haircuts are FIXED nationwide constants (not user-editable);
 // only the existing per-deal target fields stay editable.
-const money = (n) => '$' + Math.round(n).toLocaleString();
+const money = (n) => { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString(); };   // DF-FORMAT-NEG: format.js fmt's rule
 
 // Margin-of-Safety tile: Strong / Tight / Fails (HOT must be Strong or Tight).
 export function mosLabel(mos) {
@@ -230,7 +230,9 @@ export function computeFlip({ ask, arv, rep, hold, cc1, cc2, carry, loan: loanIn
   const roi      = cashIn > 0 ? (profit / cashIn) * 100 : 0;   // leveraged when financed
   const maxOffer = arv * (self ? 0.75 : 0.70) - rep;
   const ltvVal   = financed ? (loan / arv) * 100 : (ask / arv) * 100;
-  const ltvLabel = financed ? 'LTV' : 'Price / ARV';
+  // N1120-B (c) (fix 2026-12-14): the label says what is computed. Fix & Flip divides the loan by the ARV, which lenders
+  // call loan-to-ARV (CPC's lender summaries: LTARV), not plain LTV. No figure changes.
+  const ltvLabel = financed ? 'Loan / ARV' : 'Price / ARV';
   const ltc      = financed && cost > 0 ? (loan / cost) * 100 : 0;
 
   return { financed, cost, buyCost, sellCost, holdCost, loanInt, loanFees, finCost,
@@ -382,8 +384,8 @@ export function flipNegotiationGuidance(d) {
 // Compact card money: "$175K" for clean thousands, exact otherwise. The
 // expanded detail always keeps exact dollars — this is card-level only.
 export function moneyCompact(n) {
-  const v = Math.round(n);
-  return v % 1000 === 0 ? '$' + (v / 1000) + 'K' : money(v);
+  const v = Math.round(Math.abs(n));
+  return v % 1000 === 0 ? (n < 0 && v ? '\u2212' : '') + '$' + (v / 1000) + 'K' : money(n);
 }
 
 // §J · negotiation what-if scenario — PURE and NON-MUTATING. Input is the
@@ -492,6 +494,11 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
     }
     if (maxOffer <= 0) {
       vsub = 'Repairs exceed the ' + (self ? '75' : '70') + '% ARV ceiling — no purchase price hits your target. Walk away.';
+    } else if (profit < 0) {
+      // DF-VERDICT-NEG (owner review, 2026-12-14): the deal already loses money at the ask, so the stress test is not what makes
+      // it negative. Say so first, then give the stressed figure. Wording only; no figure changes.
+      vsub = 'At the asking price this deal loses about ' + money(-profit) + ' (est.) before any stress test, and the stress test (ARV \u22125%, rehab +10%, +1 month) deepens the loss to ' + money(stressedProfit) + '. Renegotiate hard or walk.'
+        + (dyn ? ' If you engage at all: counter at ' + money(nego.counter) + ' and walk above ' + money(nego.walkAway) + '.' : '');
     } else if (!survives) {
       vsub = 'Net profit goes negative under a modest stress test (ARV −5%, rehab +10%, +1 month → ' + money(stressedProfit) + '). Too little margin of safety — renegotiate hard or walk.'
         + (dyn ? ' If you engage at all: counter at ' + money(nego.counter) + ' and walk above ' + money(nego.walkAway) + '.' : '');

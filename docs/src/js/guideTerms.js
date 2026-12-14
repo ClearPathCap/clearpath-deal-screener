@@ -7,7 +7,7 @@
 // reliable figure for it. Examples read only the analyzer's last result (numbers DealFit already computed); they never
 // read a half-typed field and never change anything. Every figure is an estimate (est.); lender limits vary by lender.
 
-const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
+const money = (n) => { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString('en-US'); };   // DF-FORMAT-NEG: one rounding rule
 const pct1 = (n) => (Math.round(n * 10) / 10).toFixed(1) + '%';
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const has = (...v) => v.every(x => num(x) !== null);
@@ -199,7 +199,7 @@ export const TERM_MATCHERS = Object.freeze([
   ['stress', /\bStress[- ]test(?:ed)?\b/i], ['mos', /\bMargin of safety\b/i], ['refi', /\bcash-out refinance\b|\bRefinance\b/i],
   ['roi', /\bCash[- ]on[- ]Cash ROI\b/i],   // r2 N1: Fix & Flip's "Cash-on-Cash ROI" tile is ROI (profit ÷ cash in); listed first so it wins the tie
   ['coc', /\bCash[- ]on[- ]cash\b|\bCoC\b/i], ['caprate', /\bCap rate\b/i], ['mao', /\bMAO\b|\b7[05]% rule price\b/], ['arv', /\bARV\b/],
-  ['ltv', /\bLTV\b/], ['ltc', /\bLTC\b/], ['roi', /\bROI\b|\bReturn on cash\b/], ['dscr', /\bDSCR\b/], ['noi', /\bNOI\b|\bNet operating income\b/i],
+  ['ltv', /\bLTV\b|\bLoan \/ ARV\b/], ['ltc', /\bLTC\b/], ['roi', /\bROI\b|\bReturn on cash\b/], ['dscr', /\bDSCR\b/], ['noi', /\bNOI\b|\bNet operating income\b/i],
   ['capex', /\bCapEx\b/], ['amortization', /\bAmortization\b/i], ['points', /\bPoints\b/i], ['vacancy', /\bVacancy\b/i],
   ['occupancy', /\bOccupancy\b/i], ['seasoning', /\bSeasoning\b/i], ['contingency', /\bContingency\b/i],
   ['holding', /\bHolding costs?\b|\bCarrying cost\b/i], ['profit', /^(?:Projected|Net) profit\b/i], ['target', /^Your target\b/i],

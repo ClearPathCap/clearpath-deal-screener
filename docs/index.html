@@ -321,12 +321,12 @@
          helper vocabulary only. Percentages and formulas unchanged. -->
     <div class="field">
       <label for="f-cc1">Buying costs %</label>
-      <div class="input-wrap"><input type="number" id="f-cc1" class="has-sfx" value="2" placeholder="2"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="f-cc1" class="has-sfx" value="2" placeholder="2"><span class="sfx">%</span></div>
       <div class="field-hint beginner-only">Acquisition closing costs — attorney/title, recording, inspections, lender/escrow fees</div>
     </div>
     <div class="field">
       <label for="f-cc2">Selling costs %</label>
-      <div class="input-wrap"><input type="number" id="f-cc2" class="has-sfx" value="6" placeholder="6"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="f-cc2" class="has-sfx" value="6" placeholder="6"><span class="sfx">%</span></div>
       <div class="field-hint">6% is a planning assumption &#8212; use your own figure.</div>
       <div class="field-hint beginner-only">Resale (disposition) costs — agent commissions, seller closing costs, concessions. DealFit starts at 6% as a planning assumption, not a quote: commissions alone are often 5–6%, so total selling costs can be higher. Use your own figure.</div>
     </div>
@@ -580,7 +580,7 @@
     </div>
     <div class="field">
       <label for="v-down">Down payment</label>
-      <div class="input-wrap"><input type="number" id="v-down" class="has-sfx" value="20" placeholder="20"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="v-down" class="has-sfx" value="20" placeholder="20"><span class="sfx">%</span></div>
       <div class="field-hint beginner-only">DealFit starts at 20%; use the down payment your lender quotes. Clear Path can walk you through your financing options.</div>
     </div>
   </div>
@@ -594,7 +594,7 @@
     </div>
     <div class="field">
       <label for="v-occ">Occupancy rate</label>
-      <div class="input-wrap"><input type="number" id="v-occ" class="has-sfx" value="65" placeholder="65" oninput="updateOccHint()"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="v-occ" class="has-sfx" value="65" placeholder="65" oninput="updateOccHint()"><span class="sfx">%</span></div>
       <!-- item 12: occupancy guide text — updates dynamically -->
       <div class="field-hint beginner-only" id="occ-guide-hint"></div>
     </div>
@@ -604,7 +604,7 @@
   <div class="field-row">
     <div class="field">
       <label for="v-mgmt">Platform fee <span>(Airbnb/VRBO)</span></label>
-      <div class="input-wrap"><input type="number" id="v-mgmt" class="has-sfx" value="3" placeholder="3"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="v-mgmt" class="has-sfx" value="3" placeholder="3"><span class="sfx">%</span></div>
       <div class="field-hint pro-only">Airbnb charges hosts ~3% per booking. Higher guest-side fees (14–20%) may affect your occupancy rate — factor this into your occupancy % above.</div>
       <div class="field-hint beginner-only">Airbnb charges hosts ~3% per booking. Higher guest-side fees (14–20%) may affect your occupancy rate — factor this into your occupancy % above.<br><br><strong>How platform fees work:</strong> The host fee (~3%) is taken from your payout. The guest fee (~14–20%) is added on top for guests. Your 3% is the direct cost. If guest fees price out budget travelers, it shows up as lower occupancy.</div>
     </div>
@@ -619,7 +619,7 @@
       </div>
       <div id="self-manage-field" style="display:none">
         <!-- item 13: default to 8% when hired -->
-        <div class="input-wrap"><input type="number" id="v-pm" aria-label="Property management fee, percent" class="has-sfx" value="0" placeholder="8"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="v-pm" aria-label="Property management fee, percent" class="has-sfx" value="0" placeholder="8"><span class="sfx">%</span></div>
         <div class="field-hint">DealFit starts at 8% when you choose a hired manager; use your manager's quote.</div>
       </div>
     </div>
@@ -655,7 +655,7 @@
     </div>
     <div class="field">
       <label for="v-target">Min cash-on-cash</label>
-      <div class="input-wrap"><input type="number" id="v-target" class="has-sfx" value="6" placeholder="6"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="v-target" class="has-sfx" value="6" placeholder="6"><span class="sfx">%</span></div>
     </div>
   </div>
 
@@ -761,12 +761,12 @@
     <div class="field-row">
       <div class="field">
         <label for="l-down">Down payment</label>
-        <div class="input-wrap"><input type="number" id="l-down" class="has-sfx" value="20" placeholder="20"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-down" class="has-sfx" value="20" placeholder="20"><span class="sfx">%</span></div>
         <div class="field-hint beginner-only">DealFit starts at 20% (25% for 5–8 units); use the down payment your lender quotes. Putting more down raises DSCR, which can make a thin deal look stronger.</div>
       </div>
       <div class="field">
         <label for="l-vac">Vacancy</label>
-        <div class="input-wrap"><input type="number" id="l-vac" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-vac" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">
@@ -783,7 +783,7 @@
       </div>
       <div class="field">
         <label for="l-target">Min cash-on-cash</label>
-        <div class="input-wrap"><input type="number" id="l-target" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-target" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
       </div>
     </div>
 
@@ -812,20 +812,20 @@
       <div class="field">
         <label>Property management</label>
         <div class="self-manage-toggle-row">
-          <span class="self-manage-label">Self-manage (skip PM fee)</span>
-          <label class="toggle toggle-sm"><input type="checkbox" id="l-self-manage-toggle" aria-label="Self-manage (skip PM fee)"><div class="toggle-track"></div></label>
+          <span class="self-manage-label" id="l-self-manage-label">Hired property manager — fee below (% of rent)</span>
+          <label class="toggle toggle-sm"><input type="checkbox" id="l-self-manage-toggle" onchange="updateSelfManageFor('l')" aria-label="Toggle on to self-manage and skip the property-manager fee"><div class="toggle-track"></div></label>
         </div>
-        <div class="input-wrap"><input type="number" id="l-pm" aria-label="Property management fee, percent" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
+        <div class="input-wrap" id="l-pm-field"><input type="number" step="any" id="l-pm" aria-label="Property management fee, percent" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">
       <div class="field">
         <label for="l-maint">Maintenance reserve</label>
-        <div class="input-wrap"><input type="number" id="l-maint" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-maint" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
       </div>
       <div class="field">
         <label for="l-capex">CapEx reserve</label>
-        <div class="input-wrap"><input type="number" id="l-capex" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-capex" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
         <div class="field-hint beginner-only">Capital reserve for big-ticket items. DealFit deducts it below NOI, so it lowers cash flow but not DSCR.</div>
       </div>
     </div>
@@ -942,7 +942,7 @@
       </div>
       <div class="field">
         <label for="b-contingency">Rehab contingency</label>
-        <div class="input-wrap"><input type="number" id="b-contingency" class="has-sfx" value="15" placeholder="15"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-contingency" class="has-sfx" value="15" placeholder="15"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">
@@ -993,7 +993,7 @@
     <div class="field-row">
       <div class="field">
         <label for="b-refiltv">Refi LTV</label>
-        <div class="input-wrap"><input type="number" id="b-refiltv" class="has-sfx" value="75" placeholder="75"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-refiltv" class="has-sfx" value="75" placeholder="75"><span class="sfx">%</span></div>
         <div class="field-hint beginner-only">New loan = ARV × this. DealFit starts at 75%; use the LTV your refinance lender quotes.</div>
       </div>
       <div class="field">
@@ -1028,7 +1028,7 @@
       </div>
       <div class="field">
         <label for="b-vac">Vacancy</label>
-        <div class="input-wrap"><input type="number" id="b-vac" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-vac" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">
@@ -1055,20 +1055,20 @@
       <div class="field">
         <label>Property management</label>
         <div class="self-manage-toggle-row">
-          <span class="self-manage-label">Self-manage (skip PM fee)</span>
-          <label class="toggle toggle-sm"><input type="checkbox" id="b-self-manage-toggle" aria-label="Self-manage (skip PM fee)"><div class="toggle-track"></div></label>
+          <span class="self-manage-label" id="b-self-manage-label">Hired property manager — fee below (% of rent)</span>
+          <label class="toggle toggle-sm"><input type="checkbox" id="b-self-manage-toggle" onchange="updateSelfManageFor('b')" aria-label="Toggle on to self-manage and skip the property-manager fee"><div class="toggle-track"></div></label>
         </div>
-        <div class="input-wrap"><input type="number" id="b-pm" aria-label="Property management fee, percent" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
+        <div class="input-wrap" id="b-pm-field"><input type="number" step="any" id="b-pm" aria-label="Property management fee, percent" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">
       <div class="field">
         <label for="b-maint">Maintenance reserve</label>
-        <div class="input-wrap"><input type="number" id="b-maint" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-maint" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
       </div>
       <div class="field">
         <label for="b-capex">CapEx reserve</label>
-        <div class="input-wrap"><input type="number" id="b-capex" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-capex" class="has-sfx" value="5" placeholder="5"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">

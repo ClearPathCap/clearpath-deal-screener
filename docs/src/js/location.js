@@ -68,6 +68,36 @@ export function locationStatus({ state, county, city, zip } = {}) {
   return { state: st, county: co, city: c, zip: z, level, note, complete: level === 'city' };
 }
 
+// ZIP → county suggestion (DF-COUNTY-TAX / DF-LOCATION, fix 2026-12-14). Source: the U.S. Census Bureau's 2020 ZCTA-to-county
+// relationship file (docs/data/zip-county-2020.json records its URL and SHA-256). The file keeps only ZIP areas inside one state
+// whose largest county holds >= 95% of the land; every other ZIP has no entry, so it gets no suggestion (never a guess). A ZCTA
+// is a Census area, not a USPS ZIP Code: this is a suggestion the investor confirms with a tap, never a tax determination.
+// Pure: the loaded data, a ZIP and the chosen state → { name, fill, state, zip } or null. A state that disagrees gives null.
+export function zipCountyLookup(data, zip, state) {
+  const z5 = String(zip || '').trim().slice(0, 5);
+  if (!data || !data.z || !Array.isArray(data.counties) || !/^\d{5}$/.test(z5)) return null;
+  const i = data.z[z5];
+  if (i == null) return null;
+  const [name, st] = String(data.counties[i] || '').split('|');
+  if (!name || !/^[A-Z]{2}$/.test(st || '')) return null;
+  if (state && String(state).trim().toUpperCase() !== st) return null;
+  return { name, fill: name.replace(/ County$/, ''), state: st, zip: z5 };
+}
+// The data file is fetched once, from this site only, and only after a ZIP is typed (~90 KB compressed). A failed fetch
+// means no ZIP suggestion; it is tried again on the next ZIP.
+let _zipData = null, _zipLoad = null;
+export function zipCountyData() { return _zipData; }
+export function loadZipCounty() {
+  if (_zipData) return Promise.resolve(_zipData);
+  if (_zipLoad) return _zipLoad;
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  let url; try { url = new URL('../../data/zip-county-2020.json', import.meta.url).href; } catch { return Promise.resolve(null); }
+  _zipLoad = fetch(url).then((r) => (r && r.ok ? r.json() : null))
+    .then((d) => { _zipData = d && d.z && Array.isArray(d.counties) ? d : null; _zipLoad = null; return _zipData; })
+    .catch(() => { _zipLoad = null; return null; });
+  return _zipLoad;
+}
+
 // Counties DealFit holds tax data for in a state (suggestions only — any county may be typed).
 export function countiesFor(state, jurisdictions) {
   const st = toStateCode(state);

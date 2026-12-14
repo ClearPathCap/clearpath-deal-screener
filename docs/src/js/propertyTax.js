@@ -113,7 +113,7 @@ export const STATE_TAX_RULES = Object.freeze({
   IL: [H, 'The general homestead exemption applies only to an owner’s home.'],
   LA: [H, 'The homestead exemption ($75,000 of value) applies only to an owner’s home; it covers state, parish and school taxes but not most city taxes (Orleans Parish differs).'],
   ID: [H, 'The homeowner’s exemption (half the value, up to a cap) applies only to an owner’s home.'],
-  MN: [H, 'Only a homestead gets the market value exclusion (up to $38,000 of value). A single-unit long-term rental has the same class rate as a homestead; a short-term rental or a 2–3 unit rental has a 1.25% class rate instead of 1%.'],
+  MN: [H, 'Only a homestead gets the market value exclusion (up to $38,000 of value). A single-unit long-term rental has the same class rate as a homestead; a short-term rental or a 2–3 unit rental has a 1.25% class rate, where a homestead pays 1% on its first $500,000 of value (1.25% above).'],
   NY: [H, 'STAR school-tax relief applies only to an owner’s primary residence.'],
   AZ: [H, 'Rentals are Class 4 and do not get the homeowner rebate on school primary taxes that owner-occupied homes receive.'],
   UT: [H, 'The 45% primary-residential exemption covers homes used as a primary residence, including long-term rentals, but not short-term rentals or second homes.'],
@@ -127,7 +127,9 @@ export const STATE_TAX_RULES = Object.freeze({
   IA: [H, 'From assessment year 2026 an owner’s home gets a homestead exemption of 10% of taxable value ($5,500 to $20,000); a rental does not.'],
   NM: [H, 'The head-of-family exemption ($2,000 of taxable value) is allowed once per New Mexico-resident household, usually on the owner’s home. The 3% yearly valuation cap covers rentals too, but a purchase resets the value.'],
   TN: [S, 'Tennessee assesses a single-unit home at 25% whether or not the owner lives there, but residential property with two or more rental units is commercial property assessed at 40% — about 60% more tax.',
-       { units: [2, 8], text: 'in Tennessee, residential property with two or more rental units is commercial property assessed at 40%, not the 25% residential rate, so expect about 60% more tax than a market average that mostly reflects single-unit homes.' }],
+       // DF-TAX-AUDIT N1 (fix 2026-12-14): no upper bound. Tennessee's rule covers ANY residential property with two or more rental
+       // units (Tenn. Code Ann. § 67-5-501), so 9+ units are flagged too; the earlier 2–8 range left them unflagged.
+       { units: [2, Infinity], text: 'in Tennessee, residential property with two or more rental units is commercial property assessed at 40%, not the 25% residential rate, so expect about 60% more tax than a market average that mostly reflects single-unit homes.' }],
   VA: [S, 'Virginia taxes investment and owner-occupied homes at the same rate.'],
   CO: [S, 'Colorado applies the residential assessment rate to rentals and owner-occupied homes alike.'],
   MO: [S, 'Missouri assesses residential property at 19% whether or not the owner lives there. In counties whose voters adopted the 2026 homestead credit, a resident owner’s tax bill is frozen or capped (at the greater of 5% or inflation); a rental’s is not.'],
@@ -156,7 +158,7 @@ export const STATE_TAX_RULES = Object.freeze({
 //   WI — DOR's "2026 Town, Village and City Taxes" (taxes levied 2026, collected 2027).
 export const STATE_PLANNING_RATES = Object.freeze({
   DC: Object.freeze({
-    yearShort: 'TY2027', sourceShort: 'DC Office of Tax and Revenue',
+    yearShort: 'tax year 2027', sourceShort: 'DC Office of Tax and Revenue',   // DF-UX I3 (fix 2026-12-14): plain words, not "TY2027"
     rate: 0.0085, tier: Object.freeze({ maxUnits: 2, above: 2645000, rate: 0.01 }), confidence: 'High',
     label: 'District of Columbia residential rate', taxYear: 'rate: tax year 2025 onward, as published for tax year 2027 (Oct. 1, 2026 – Sept. 30, 2027); Class 1B threshold: $2,645,000 for tax year 2027, indexed yearly',
     source: 'D.C. Code § 47-812(b-12); DC Office of Tax and Revenue, Real Property Tax Rates and Real Property FAQs', url: 'https://otr.cfo.dc.gov/page/real-property-tax-rates',

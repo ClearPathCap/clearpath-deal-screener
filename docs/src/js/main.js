@@ -62,7 +62,7 @@ import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
          pipelineLoadState, PIPELINE_ALLOWANCE } from './storage.js';
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
 import { pendingSave, createPlanIntent, saveResumeDecision,
-         RESUME_DROP_MSG, RESUME_WAIT_MSG } from './resumeIntent.js';   // Commercial C2: finish the task that needed sign-in
+         RESUME_DROP_MSG, RESUME_WAIT_MSG, RESUME_SAVED_MSG } from './resumeIntent.js';   // Commercial C2: finish the task that needed sign-in
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
 import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate, getFlipMarket } from './flip.js';
 import { suggestMarket, dealMarketPlan, METRO_PLACES } from './dealMarket.js';
@@ -76,12 +76,14 @@ import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is f
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 
-// Re-check r2 N1 (fix 2026-12-14): a notice that the very next message would otherwise replace at once (the E-1 market notice,
-// followed within moments by "Signed in — deal saved…") is carried into that next message, once, within 15 seconds.
+// Re-check r2 N1 / r3 N3 (fix 2026-12-14): the E-1 market notice would otherwise be replaced at once by the save confirmation.
+// It is carried ONLY into that confirmation ("Signed in — deal saved to your pipeline"), once, within 15 seconds. Any other
+// message (a refusal, "Link copied", "Inputs changed") leaves it untouched, and it expires unused if the save never confirms.
 var _toastCarry = null;   // var: set from renderMarketSlots, which can run before this line
 export function showToast(msg, ms = 2200) {
   const t = document.getElementById('toast');
-  if (_toastCarry && msg !== _toastCarry.text) { const c = _toastCarry; _toastCarry = null; if (Date.now() < c.until) { msg = String(msg).replace(/[.\s]*$/, '') + '. ' + c.text; ms = Math.max(ms, 6500); } }
+  if (_toastCarry && Date.now() >= _toastCarry.until) _toastCarry = null;
+  if (_toastCarry && msg === RESUME_SAVED_MSG) { const c = _toastCarry; _toastCarry = null; msg = msg + '. ' + c.text; ms = Math.max(ms, 6500); }
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(t._timer);

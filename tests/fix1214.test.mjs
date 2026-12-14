@@ -200,6 +200,12 @@ const { fmt } = await import('../docs/src/js/format.js');
   ok(JSON.stringify(n5) === JSON.stringify(['raleigh-nc', '{"id":"charlotte-nc","regionalOnly":false}', 'raleigh-nc', '{"id":"charlotte-nc","regionalOnly":false}',
      'raleigh-nc', '{"id":null,"regionalOnly":true}', 'raleigh-nc', undefined]) && /function e1Orig\(\) \{ return _e1OrigMap \|\| \(_e1OrigMap = new WeakMap\(\)\); \}/.test(main),
      'E05b r5 N5: clearing a per-deal market restores the E-1 market (or none); an ordinary result still drops it');
+  // Re-check r6 I-1: only the FIRST pick is remembered — pick A, pick B, clear restores the E-1 market, not A
+  const kept3 = { dealMarket: { id: 'charlotte-nc', regionalOnly: false } }; B.e1Kept().add(kept3);
+  const pickId = (r, id) => { cur = r; dms = { ltr: { id, regionalOnly: false } }; B.attachRentalDealMarket('ltr'); return r.dealMarket.id; };
+  const twoPick = [pickId(kept3, 'raleigh-nc'), pickId(kept3, 'asheville-nc'), unpick(kept3), pickId(kept3, 'asheville-nc'), unpick(kept3)];
+  ok(JSON.stringify(twoPick) === JSON.stringify(['raleigh-nc', 'asheville-nc', '{"id":"charlotte-nc","regionalOnly":false}', 'asheville-nc', '{"id":"charlotte-nc","regionalOnly":false}']),
+     'E05c r6 I-1: two picks then a clear restore the E-1 market; only the first pick records it');
   // the save path stamps a result's dealMarket (regionalOnly → no market), which is what makes E02 effective
   ok(/const marketId = result && result\.dealMarket \? \(result\.dealMarket\.regionalOnly \? null : result\.dealMarket\.id\) : getActiveMarketId\(\);/.test(src('docs/src/js/pipeline.js')), 'E03 a save stamps the result\'s own market when it carries one');
 }

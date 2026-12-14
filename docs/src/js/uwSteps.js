@@ -16,6 +16,11 @@ import { flipZeroEntered } from './flip.js';
 
 // Which existing block belongs to which step. Blocks are found by id, by the field an input sits in, or by class;
 // the page's markup is not edited (its structure is pinned by other suites). 0 = hidden in step mode.
+// Wave 2026-12-13 (DF-UX r1 I2): a loan method picked with nothing typed yet — the summary says so instead of "All cash".
+function finPending() {
+  const m = typeof document !== 'undefined' && document.querySelector ? document.querySelector('input[name="f-fin-method"]:checked') : null;
+  return m && m.value === 'amount' ? 'Loan amount not entered — all cash for now' : m && m.value === 'pct' ? 'Percentages not entered — all cash for now' : '';
+}
 export const UW_STEP_MAP = Object.freeze({
   byId: { 'flip-slots': 1, 'flip-more-prop': 1, 'flip-more-repair': 3, 'flip-more-fin': 4, 'flip-more-costs': 5,
           'f-target-source': 6, 'f-target-why': 6, 'flip-guide': 6, 'flip-input-errors': 7, 'flip-results': 7 },
@@ -98,7 +103,7 @@ export function stepSummaries(v = val) {
     1: place || v('f-addr') || 'Address optional',
     2: money('f-ask') && money('f-arv') ? money('f-ask') + ' · ARV ' + money('f-arv') : 'Needed',
     3: money('f-rep') || 'Needed',
-    4: lp !== '' || lr !== '' ? (lp || 0) + '% of price + ' + (lr || 0) + '% of rehab' : (money('f-loan') ? money('f-loan') + ' loan' : 'All cash'),
+    4: lp !== '' || lr !== '' ? (lp || 0) + '% of price + ' + (lr || 0) + '% of rehab' : (money('f-loan') ? money('f-loan') + ' loan' : finPending() || 'All cash'),
     5: (v('f-hold') || '5') + ' mo · ' + (money('f-carry') || '$0') + '/mo · sell ' + (v('f-cc2') || '6') + '%',
     6: money('f-target') || '$40,000',
     7: '',

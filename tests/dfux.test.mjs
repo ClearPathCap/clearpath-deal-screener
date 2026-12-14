@@ -163,7 +163,7 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(both.length === 2 && both.every(a => a.loanExceedsCost === true && 164750 > a.price + 50000 && Number.isFinite(a.profit)), 'U02a Rock Hill fixed $164,750: opening offer $' + (sc && sc.counter) + ' and walk-away $' + (sc && sc.walkAway) + ' both exceed purchase + rehab; the profit math is still computed');
   ok(/const hypo = !!a\.loanExceedsCost, noGreen = \(c\) => hypo && c === 'good' \? '' : c;/.test(main) && /Hypothetical — not realistic under the financing you entered\. The figures below show the math only\./.test(main)
      && /'Projected profit' \+ \(hypo \? ' \(hypothetical\)' : ''\), fmt\(a\.profit\), noGreen\(pCls\)\)/.test(main) && /Met on paper only — not under this financing/.test(main)
-     && /a\.targetMet \? noGreen\('good'\) : 'bad'/.test(main) && /'warn' : noGreen\('good'\)\),\n\s*row\('Stress-test profit/.test(main) && /row\('Margin of safety', mos\.label, noGreen\(mos\.cls\)\)/.test(main),
+     && /a\.targetMet \? noGreen\('good'\) : 'bad'/.test(main) && /'warn' : noGreen\('good'\)\),\n\s*row\('Stress-test profit/.test(main) && /row\('Margin of safety', hypo \? 'Not graded \(hypothetical\)' : mos\.label, noGreen\(mos\.cls\)\)/.test(main),   // RE-PINNED wave 2026-12-13 (DF-UX r1 I5): a hypothetical column is not graded
      'U02b hypothetical scenarios keep their math but lose every green / PASS / "inside range" signal');
   ok(/so those price scenarios are hypothetical under this financing — this result at the asking price stands\./.test(flip) && /\(fixedLoanAt\.length \? ' \(hypothetical with your fixed loan\)' : ''\)/.test(flip),
      'U02c the verdict and its plan button say so, while the asking-price result is not suppressed'); }

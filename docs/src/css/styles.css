@@ -1302,3 +1302,14 @@ body.beginner-mode .gexp>.gexp-btn{display:inline-block}
 body.beginner-mode .gexp>.gexp-inner{display:none}
 body.beginner-mode .gexp.gexp-open>.gexp-inner{display:block}
 body.beginner-mode .tier-desc{display:block}
+/* Wave 2026-12-13 (DF-UX r1 L3): a landscape phone (short and wide) — the whole sheet scrolls, so the plan is not squeezed into
+   a small window between the title and Close; Close stays reachable at the bottom. */
+@media (min-width:760px) and (max-height:500px){
+  #modal-maxoffer .modal.modal-wide{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-top:12px}
+  #modal-maxoffer #maxoffer-body{overflow:visible}
+  #modal-maxoffer h3{margin:0 0 2px;font-size:16px}
+  #modal-maxoffer .maxoffer-note{margin:0 0 6px;font-size:12px}
+  #modal-maxoffer .modal-actions{bottom:-12px}
+}
+.hold-replaced,.units-note{color:var(--warn,#caa400)}
+.hold-replaced[hidden],.units-note[hidden]{display:none}

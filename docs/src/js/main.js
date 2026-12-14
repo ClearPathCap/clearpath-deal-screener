@@ -487,6 +487,7 @@ function reviewDeal(id) {
       if (typeof refreshFinNote === 'function') refreshFinNote();
     }
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(true);   // the saved deal's figures stand
+    try { holdReplacedNote(''); } catch { /* sliced test pages */ }
     { const c = document.getElementById('f-carry'); if (c && String(c.value).trim() === '') c.value = '900'; }
     if (typeof uwRefresh === 'function') uwRefresh();   // final review A: the live result shows the reviewed deal   // a record with no holding cost keeps the $900 it always had (the old form default), never an estimate
     refreshFlipHolding();
@@ -759,6 +760,7 @@ function clearNewDeal(type) {
     calcRepair();
     for (const id of ['f-h-tax', 'f-h-ins', 'f-h-util', 'f-h-misc']) { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.reviewPrefill; } }   // 2026-12-10: the itemized holding inputs go with the deal
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(false);   // a fresh form is no saved deal
+    try { holdReplacedNote(''); } catch { /* sliced test pages */ }
     if (typeof refreshFlipHolding === 'function') refreshFlipHolding();   // 2026-12-10: the fresh form's holding cost is this property's estimate
     if (typeof uwRefresh === 'function') uwRefresh();   // final review A: the live result empties with the form
     if (typeof uwShow === 'function') uwShow(1);   // DF-UX UX-08: a new deal starts at Step 1
@@ -1655,7 +1657,7 @@ function renderFlipPlanHTML(data) {
       row('Your Min Profit Target', a.targetMet ? (hypo ? 'Met on paper only — not under this financing' : 'PASS') : 'FAIL — ' + fmt(sc.target - a.profit) + ' short', a.targetMet ? noGreen('good') : 'bad'),
       row('DealFit suggested range', range, a.rangeStatus === 'below' ? 'warn' : noGreen('good')),
       row('Stress-test profit (ARV −5%, rehab +10%, +1mo)', stressTxt, a.stressedProfit < 0 ? 'bad' : a.stressedProfit < sc.target ? 'warn' : noGreen('good')),
-      row('Margin of safety', mos.label, noGreen(mos.cls)),
+      row('Margin of safety', hypo ? 'Not graded (hypothetical)' : mos.label, noGreen(mos.cls)),   // wave 2026-12-13 (DF-UX r1 I5)
     );
     return out.join('');
   };
@@ -1672,7 +1674,7 @@ function renderFlipPlanHTML(data) {
   parts.push(title('Your prices'));
   const ladder = [];
   if (sc.counter !== null && !sc.askBelowWalkAway) ladder.push(price('Opening offer', fmt(sc.counter), 'Where to start. It leaves ' + fmt(sc.cushionDollars) + ' of room to move up before your walk-away price.', false));
-  ladder.push(price('Walk-away price', fmt(sc.walkAway), 'The most to pay: the lower of the two prices below' + (sc.ruleBound ? ' — here the ' + ruleName + '.' : ' — here your target ceiling.'), true));
+  ladder.push(price('Walk-away price', fmt(sc.walkAway), 'The most to pay: the lower of the two prices below' + (sc.ruleBound ? ' — here the ' + ruleName + '.' : ' — here your target ceiling.'), !(sc.atWalkAway && sc.atWalkAway.loanExceedsCost)));   // wave 2026-12-13 (I5): no accent border on a hypothetical walk-away
   ladder.push(price('Max price for your ' + fmt(sc.target) + ' target', sc.userCeiling != null ? fmt(sc.userCeiling) : 'None', 'The highest price that still leaves your Min Profit Target, with every cost in this analysis' + (sc.loanMode === 'pct' ? ' and the loan re-figured at that price.' : sc.loanMode === 'fixed' ? ' and your loan held at ' + fmt(Math.round(sc.loanAtAsk)) + '.' : '.'), false));
   ladder.push(price(ruleName.charAt(0).toUpperCase() + ruleName.slice(1), fmt(Math.max(0, sc.ruleCeiling)), (data.self ? '75' : '70') + '% of ARV minus repairs. A quick screening rule of thumb, not your deal’s economics.', false));
   parts.push('<div class="plan-ladder">' + ladder.join('') + '</div>');
@@ -3075,6 +3077,11 @@ if (typeof document !== 'undefined' && document.addEventListener) {
       if (e && !e.isTrusted) return;
       el.dataset.userEdited = '1'; delete el.dataset.reviewPrefill;
       const c = document.getElementById('f-carry');
+      // Wave 2026-12-13 (DF-UX r1 L1): a saved deal's own total is about to be replaced by the four lines — say so, once.
+      if (c && c.dataset.reviewPrefill && String(c.value).trim() !== '') {
+        const est = Object.values(HOLD_ITEM_IDS).filter(i => i !== id && !(document.getElementById(i)?.dataset.userEdited)).length;
+        holdReplacedNote('Your saved monthly total of $' + String(c.value).replace(/^\$/, '') + ' is replaced by these four lines' + (est ? ' — ' + est + ' of them ' + (est === 1 ? 'is' : 'are') + ' today’s estimate' + (est === 1 ? '' : 's') + '; type your own figures to replace them' : '') + '.');
+      }
       if (c) { delete c.dataset.userEdited; delete c.dataset.reviewPrefill; delete c.dataset.zeroEntered; delete c.dataset.holdTyped; delete c.dataset.rfCarried; c.value = ''; }
       // DF-UX UX-14: typing an item during a saved-deal review is the investor's deliberate change — the total becomes the sum of
       // the items (before, the frozen review left the total blank and the analysis silently fell back to $900).
@@ -3085,6 +3092,26 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   const carryEl = document.getElementById('f-carry');
   if (carryEl) carryEl.addEventListener('input', (e) => { if (!e || e.isTrusted) { carryEl.dataset.holdTyped = '1'; try { refreshFlipHolding(); } catch {} } });   // the investor's own total; breakdown says "your total is used"
 }
+// One line under the holding-cost lines (DF-UX r1 L1); '' hides it.
+function holdReplacedNote(text) {
+  let n = document.getElementById('f-hold-replaced');
+  if (!n) { const host = document.getElementById('f-h-misc'); const row = host && host.closest ? (host.closest('.field-row') || host.closest('.field')) : null; if (!row || !text) return;
+    n = document.createElement('div'); n.id = 'f-hold-replaced'; n.className = 'field-hint hold-replaced'; n.setAttribute('role', 'status'); row.insertAdjacentElement('afterend', n); }
+  n.textContent = text; n.hidden = !text;
+}
+// Wave 2026-12-13 (DF-TAX-AUDIT (b)): a property type and a unit count that disagree get one plain line (never blocking, never a
+// change to either field): "2–4 Unit" with 1 unit, or a single-unit type with 2 or more.
+function unitTypeNote(p) {
+  const t = document.getElementById(p + '-ptype'), u = document.getElementById(p + '-units');
+  if (!t || !u) return;
+  const n = parseInt(u.value, 10), ty = t.value;
+  const msg = ty === '2–4 Unit' && n === 1 ? 'Property type is 2–4 Unit but Units is 1 — check the unit count; rent, vacancy and tax rules follow the units.'
+    : ONE_UNIT_TYPES.has(ty) && n >= 2 ? 'Property type is ' + ty + ' but Units is ' + n + ' — check the property type; rent, vacancy and tax rules follow the units.' : '';
+  let el = document.getElementById(p + '-units-note');
+  if (!el && msg) { const f = u.closest ? u.closest('.field') : null; if (!f) return; el = document.createElement('div'); el.id = p + '-units-note'; el.className = 'field-hint units-note'; el.setAttribute('role', 'status'); f.appendChild(el); }
+  if (el) { el.textContent = msg; el.hidden = !msg; }
+}
+for (const p of ['f', 'v', 'l', 'b']) for (const sfx of ['-ptype', '-units']) { const el = document.getElementById(p + sfx); if (el) { el.addEventListener('change', () => { try { unitTypeNote(p); } catch {} }); el.addEventListener('input', () => { try { unitTypeNote(p); } catch {} }); } }
 // ─── 2026-12-10 owner direction · per-deal market (Fix & Flip) ──────────────────────────────────────────────────────
 // The property's city / state suggests the nearest supported market; the investor chooses in "Market for this deal".
 // A market the plan holds market data for (one of the investor's region slots, or Pro) supplies its own benchmarks; any
@@ -3358,6 +3385,12 @@ function refreshFinNote() {
   note.hidden = !none;
   const derived = pct ? 'pct' : none ? null : 'amount';   // the fields decide; with no numbers yet, the method the investor picked stands
   if (derived) _finChosen = derived;
+  // Wave 2026-12-13 (DF-UX r1 I2 / r2 N1): a loan method picked with nothing typed yet is analyzed as all cash — say so, and
+  // say what to enter, instead of the plain all-cash line (the method and the summary used to disagree).
+  if (none) { const m = derived || _finChosen || 'cash';
+    note.textContent = m === 'amount' ? 'Enter the loan amount — until you do, this deal is analyzed as all cash.'
+      : m === 'pct' ? 'Enter the percentages to estimate the loan — until you do, this deal is analyzed as all cash.'
+      : 'All-cash view: the rate and points below are not used until you enter a loan amount or percentages.'; }
   finMethodSync(derived || _finChosen || 'cash', none ? 0 : parseComma(loan.value));
   for (const id of ['f-rate', 'f-points']) { const f = document.getElementById(id); const fld = f && typeof f.closest === 'function' ? f.closest('.field') : null; if (fld && fld.classList) fld.classList.toggle('fin-unused', none); }
 }

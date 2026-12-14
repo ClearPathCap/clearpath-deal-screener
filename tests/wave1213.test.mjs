@@ -154,5 +154,24 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok(/const nSlots = getUnlockedSlotCount\(\);/.test(rg) && /\(i < nSlots \? slugs : held\)\.push\(m\)/.test(rg) && /Held outside your plan: /.test(rg) && !/getMarketSlots\(\)/.test(rg),
      'T01 the Guide shows benchmarks for the plan\'s own regions only; held slots are listed, not shown');
 }
+// ── Banked findings closed in this wave (DF-UX r1 I1/I2/I5/L1/L3, r2 N1; DF-TAX-AUDIT (b) unit/type) ─────────────────────────
+{
+  const m = src('docs/src/js/main.js'), uw = src('docs/src/js/uwSteps.js'), css = src('docs/src/css/styles.css');
+  // N1 / I2 — behaviour: the summary of step 4 by the method picked, with the real stepSummaries-side helper
+  const fp = slice(uw, 'function finPending() {', '\nexport const UW_STEP_MAP');
+  const run = (v) => new Function('document', fp + '\nreturn finPending();')({ querySelector: () => (v ? { value: v } : null) });
+  ok(run('amount') === 'Loan amount not entered — all cash for now' && run('pct') === 'Percentages not entered — all cash for now' && run('cash') === '' && run(null) === '', 'K01 step 4 says a picked loan method has no number yet (was "All cash")');
+  ok(/money\('f-loan'\) \? money\('f-loan'\) \+ ' loan' : finPending\(\) \|\| 'All cash'/.test(uw), 'K02 the step summary uses it only when no loan or percentage is typed');
+  ok(/'Enter the loan amount — until you do, this deal is analyzed as all cash\.'/.test(m) && /'Enter the percentages to estimate the loan — until you do, this deal is analyzed as all cash\.'/.test(m), 'K03 the financing note says what to enter');
+  ok(/row\('Margin of safety', hypo \? 'Not graded \(hypothetical\)' : mos\.label/.test(m) && /!\(sc\.atWalkAway && sc\.atWalkAway\.loanExceedsCost\)\)\);/.test(m), 'K04 I5: a hypothetical column is not graded and its walk-away card loses the accent border');
+  ok(/if \(c && c\.dataset\.reviewPrefill && String\(c\.value\)\.trim\(\) !== ''\)/.test(m) && /is replaced by these four lines/.test(m) && (m.match(/holdReplacedNote\(''\)/g) || []).length === 2, 'K05 L1: replacing a saved total with the four lines is said once; cleared on a new form and a new review');
+  ok(/@media \(min-width:760px\) and \(max-height:500px\)\{\n  #modal-maxoffer \.modal\.modal-wide\{max-height:calc\(100vh - 16px\);max-height:calc\(100dvh - 16px\);overflow-y:auto/.test(css) && /#modal-maxoffer #maxoffer-body\{overflow:visible\}/.test(css), 'K06 L3: on a landscape phone the whole sheet scrolls');
+  const un = slice(m, 'function unitTypeNote(p) {', '\nfor (const p of [');
+  const els = {}; const mk = (id, v) => (els[id] = { value: v, closest: () => ({ appendChild: (c) => { els[c.id] = c; } }) });
+  const docU = { getElementById: (id) => els[id] || null, createElement: () => ({ setAttribute() {}, hidden: false }) };
+  const runU = (ty, n) => { for (const k of Object.keys(els)) delete els[k]; mk('b-ptype', ty); mk('b-units', String(n)); new Function('document', 'ONE_UNIT_TYPES', un + '\nunitTypeNote("b");')(docU, new Set(['SFR', 'Condo', 'Townhome'])); return els['b-units-note'] ? (els['b-units-note'].hidden ? '' : els['b-units-note'].textContent) : ''; };
+  ok(/2–4 Unit but Units is 1/.test(runU('2–4 Unit', 1)) && /SFR but Units is 3/.test(runU('SFR', 3)) && runU('2–4 Unit', 3) === '' && runU('SFR', 1) === '', 'K07 DF-TAX-AUDIT (b): a type and unit count that disagree get one line; agreeing ones none');
+  ok(!/\.value = /.test(un), 'K08 the unit/type line never changes either field');
+}
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

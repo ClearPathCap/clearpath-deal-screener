@@ -228,5 +228,17 @@ ok(/\.field select\{max-width:100%;min-width:0;overflow:hidden;text-overflow:ell
   const snap = JSON.stringify(a); G.explainTerm('roi', { flip: a }, 'flip'); G.explainTerm('mos', { flip: a }, 'flip');
   ok(JSON.stringify(a) === snap, 'E12 an explanation reads a result without changing it');
 }
+// ── Scope addition (owner 2026-12-13): "Meet the People Behind DealFit" near the bottom of the Guide tab, every plan ─────────
+{
+  const html = src('docs/index.html');
+  const guide = slice(html, '<div class="page" id="page-guide">', '<!-- Powered by Clear Path Capital footer');
+  const card = (guide.match(/<div class="guide-section founders-card" id="guide-founders">[\s\S]*?<\/div>/) || [''])[0];
+  ok(!!card && guide.indexOf('id="guide-founders"') > guide.indexOf('<h3>How DealFit Evaluates Risk</h3>') && guide.indexOf('id="guide-founders"') > guide.indexOf('id="guide-market-intel"'), 'P01 the section sits near the bottom of the Guide tab, after the other guide sections');
+  ok(/<h3>Meet the People Behind DealFit<\/h3>/.test(card) && /Aaron Leach, Founder, and Monika Leach, Co-Founder and Director of Operations/.test(card) && /make informed decisions/.test(card), 'P02 introduces Aaron and Monika with their published titles and DealFit\'s purpose');
+  ok(/<a class="btn-redeem founders-btn" id="guide-founders-link" href="https:\/\/clearpathcapfunding\.com\/about" target="_blank" rel="noopener" aria-label="Meet Our Founders — [^"]*">Meet Our Founders<\/a>/.test(card), 'P03 "Meet Our Founders" opens CPC\'s About page (apex host, new tab, noopener)');
+  ok(!/locked|beginner-only|pro-only|data-tier|getActiveTier/.test(card) && !/founders/i.test(src('docs/src/js/main.js').replace(/\/\/[^\n]*/g, '')), 'P04 every plan sees it (no lock, tier or Guide-mode gating)');
+  ok(card.replace(/<[^>]+>/g, ' ').trim().length < 700 && !/\b(lend(?!ing partners)|lender|approv|guarantee|qualif|served|Corning|Army|Iraq)\b/i.test(card.replace(/<!--[\s\S]*?-->/g, '')), 'P05 compact (no full biography) and no lending, approval or guarantee claims');
+  ok((html.match(/class="nav-btn/g) || []).length === 4, 'P06 no new navigation tab');
+}
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

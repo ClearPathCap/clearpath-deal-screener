@@ -182,14 +182,16 @@ const blankLinks = html.match(/<a [^>]*target="_blank"[^>]*>/g) || [];
 // seo/n1122 (2026-11-22) added FIVE: the Field Guide's "How DealFit Evaluates Risk" block links the public
 // /risk-evaluation/ and four calculator pages. Same-origin explainers, opened in a new tab for the same reason as
 // Terms/Privacy — following one must not displace an unsaved deal. Each severs the opener (checked below).
-ok("every new-tab link exists and is accounted for", blankLinks.length === 10);
+// RE-PINNED wave 2026-12-13 (owner scope addition): ONE more — the Guide tab's "Meet Our Founders" button opens CPC's About
+// page (https://clearpathcapfunding.com/about). It severs the opener and, like the other CPC links, keeps its referrer.
+ok("every new-tab link exists and is accounted for", blankLinks.length === 11 && blankLinks.some(a => /id="guide-founders-link" href="https:\/\/clearpathcapfunding\.com\/about"/.test(a)));
 ok("[seo/n1122] the five Field Guide tool-page links are the new-tab additions",
    ["/risk-evaluation/", "/fix-and-flip-calculator/", "/dscr-calculator/", "/brrrr-calculator/", "/short-term-rental-calculator/"]
      .every(p => blankLinks.some(a => a.includes(`href="${p}"`))));
 ok("every new-tab link severs the opener handle",
    blankLinks.every(a => /rel="[^"]*noopener/.test(a)));
 ok("[PRESERVATION] the CPC handoff links keep referrer attribution (out of scope)",
-   blankLinks.filter(a => /clearpathcapfunding\.com/.test(a)).length === 3
+   blankLinks.filter(a => /clearpathcapfunding\.com/.test(a)).length === 4   // + the founders link (wave 2026-12-13)
    && blankLinks.filter(a => /clearpathcapfunding\.com/.test(a)).every(a => !/noreferrer/.test(a)));
 
 // ─── 9. UX wave · phone-width pipeline cards + edit affordance ───────────────

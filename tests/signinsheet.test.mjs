@@ -140,6 +140,16 @@ if (have) {
   // RE-PINNED wave 2026-12-13 (Guide mode redesign, owner direction §3): two NEW display-only modules — the term dictionary and
   // its tappable-term sheet. Read-only (pinned by tests/wave1213 G15); absent at 66bfeec, like the other new modules.
   const WAVE_NEW = ['docs/src/js/guideTerms.js', 'docs/src/js/guideTips.js'];   // DF-LOCATION (owner direction 2026-12-10)
+  // RE-PINNED 2026-12-14 (release 3.3.0, Aaron's direction on GPT's recommendation): docs/version.json is a release label that
+  // nothing reads (update.js is a stub; docs/ has no service worker). It may differ from 66bfeec only in its two values: one
+  // line holding exactly the keys "version" (x.y.z) and "released" (YYYY-MM-DD). Any other key, shape or file stays forbidden.
+  const versionOnly = (f) => {
+    if (f !== 'docs/version.json') return false;
+    try {
+      const t = readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'), o = JSON.parse(t);
+      return /^\{[^\n]*\}\n$/.test(t) && Object.keys(o).join() === 'version,released' && /^\d+\.\d+\.\d+$/.test(o.version) && /^\d{4}-\d{2}-\d{2}$/.test(o.released);
+    } catch { return false; }
+  };
   const RF_LOAN_SWAPS = [
     ["\n    // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.\n    assumedLoan: flag('f-loan', 'rfDefault'),", ''],
     ['adoptedTarget = null, assumedLoan = false, repSource', 'adoptedTarget = null, repSource'],
@@ -191,7 +201,7 @@ if (have) {
   // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
   // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
   const uw1Only = (f) => UW1_FILES.includes(f) && uw1Read(f) === show(f);
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f);
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f);
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

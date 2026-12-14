@@ -105,7 +105,8 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok(/countySuggest\(p, s, co\)/.test(rl) && !/co\.value = /.test(rl) && (cs.match(/co\.value = /g) || []).length === 1 && /b\.addEventListener\('click', \(e\) => \{ e\.preventDefault\(\); co\.value = want\.county;/.test(cs) && !/autoCounty/.test(main),
      'L09 r1 M2: County is filled only by the investor tapping "Use … County" (no automatic fill, nothing saved unless chosen)');
   const cx = L.countySuggestion('SC', 'Rock Hill', TAX_JURISDICTIONS), col = L.countySuggestion('SC', 'Columbia', TAX_JURISDICTIONS), nch = L.countySuggestion('SC', 'North Charleston', TAX_JURISDICTIONS);
-  ok(cx && cx.county === 'York' && cx.partial === false && col && col.county === 'Richland' && col.partial === true && nch && nch.partial === true && L.countyForCity('SC', 'Columbia', TAX_JURISDICTIONS) === '',
+  ok(cx && cx.county === 'York' && cx.partial === false && col && col.county === 'Richland' && col.partial === true && nch && nch.partial === true && L.countySuggestion('TX', 'Amarillo', TAX_JURISDICTIONS).partial === true && L.countyForCity('TX', 'Amarillo', TAX_JURISDICTIONS) === '' && L.countyForCity('SC', 'Columbia', TAX_JURISDICTIONS) === ''
+     && TAX_JURISDICTIONS.filter(j => L.countySuggestion(j.state, j.city, TAX_JURISDICTIONS)?.partial).map(j => j.city).sort().join(',') === 'Amarillo,Columbia,North Charleston',
      'L10 r1 M2: against the REAL tax data — a city the data covers only in part is flagged and never offered as a confident county');
   ok(/is the ' \+ want\.county \+ ' County rate' \+ \(want\.partial \? ' \(its data covers only part of ' \+ s\.city \+ ', which spans more than one county\)' : ''\) \+ '\. If the property is in ' \+ want\.county \+ ' County: '/.test(cs), 'L11 the suggestion says what DealFit\'s rate is and asks, never infers');
 }
@@ -244,7 +245,7 @@ ok(/\.field select\{max-width:100%;min-width:0;overflow:hidden;text-overflow:ell
   ok(/<h3>Meet the People Behind DealFit<\/h3>/.test(card) && /Aaron Leach, Founder, and Monika Leach, Co-Founder and Director of Operations/.test(card) && /make informed decisions/.test(card), 'P02 introduces Aaron and Monika with their published titles and DealFit\'s purpose');
   ok(/<a class="btn-redeem founders-btn" id="guide-founders-link" href="https:\/\/clearpathcapfunding\.com\/about" target="_blank" rel="noopener" aria-label="Meet Our Founders — [^"]*">Meet Our Founders<\/a>/.test(card), 'P03 "Meet Our Founders" opens CPC\'s About page (apex host, new tab, noopener)');
   ok(!/locked|beginner-only|pro-only|data-tier|getActiveTier/.test(card) && !/founders/i.test(src('docs/src/js/main.js').replace(/\/\/[^\n]*/g, '')), 'P04 every plan sees it (no lock, tier or Guide-mode gating)');
-  ok(card.replace(/<[^>]+>/g, ' ').trim().length < 700 && !/\b(lend(?!ing partners)|lender|approv|guarantee|qualif|served|Corning|Army|Iraq)\b/i.test(card.replace(/<!--[\s\S]*?-->/g, '')), 'P05 compact (no full biography) and no lending, approval or guarantee claims');
+  ok(card.replace(/<[^>]+>/g, ' ').trim().length < 700 && !/\b(?:lend(?!ing partners)\w*|approv\w*|guarante\w*|qualif\w*|eligib\w*|pre-?approv\w*|served|Corning|Army|Iraq)\b/i.test(card.replace(/<!--[\s\S]*?-->/g, '')), 'P05 compact (no full biography) and no lending, approval or guarantee claims');
   ok((html.match(/class="nav-btn/g) || []).length === 4, 'P06 no new navigation tab');
 }
 // ── Independent review r1 corrections (M1, M2 above in L09–L11; L1–L7; I1, I3, I4) ───────────────────────────────────────
@@ -255,7 +256,7 @@ ok(/\.field select\{max-width:100%;min-width:0;overflow:hidden;text-overflow:ell
   ok(/text-decoration-line:underline/.test(rule) && /text-decoration-style:dotted/.test(rule) && /-webkit-text-decoration-line:underline/.test(rule) && !/text-decoration:underline dotted/.test(css) && /cursor:pointer/.test(rule),
      'V01 r1 M1: the term underline uses longhands WebKit accepts (the two-value shorthand is gone); pointer cursor for iOS taps');
   ok(/padding:6px 3px;margin:0 -3px/.test(rule), 'V02 r1 L5: a larger tap area without moving the text');
-  ok(G.findTerm('Cash-on-Cash').key === 'coc' && G.findTerm('Min cash-on-cash').key === 'coc' && G.findTerm('Post-refi cash-on-cash').key === 'coc' && G.findTerm('Net operating income').key === 'noi', 'V03 r1 L1 / I1: cash-on-cash and "Net operating income" are found whatever their case');
+  ok(G.findTerm('Cash-on-Cash ROI').key === 'roi' && G.findTerm('Cash-on-Cash').key === 'coc' && G.findTerm('Min cash-on-cash').key === 'coc' && G.findTerm('Post-refi cash-on-cash').key === 'coc' && G.findTerm('Net operating income').key === 'noi', 'V03 r1 L1 / I1: cash-on-cash and "Net operating income" are found whatever their case');
   ok(/const stressSurvives = \(stressedDscr === null \|\| stressedDscr >= 1\.0\) && sCapitalLeftPct <= 50;/.test(fin) && /&& sCapitalLeftPct <= 25/.test(fin) && /survives = \(stressedDscr === null \|\| stressedDscr >= 1\.0\) && stressedCfMo >= 0;/.test(fin)
      && /no more than 50% of your cash is left in after the refinance; Strong when the stressed DSCR is 1\.15 or more \(1\.20 for 5–8 units\) and no more than 25% is left in/.test(gt)
      && /1–4 units: and monthly cash flow stays at \$0 or more/.test(gt), 'V04 r1 L3: Long-Term and BRRRR margin of safety stated as finance.js grades them');

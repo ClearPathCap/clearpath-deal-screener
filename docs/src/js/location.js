@@ -104,7 +104,7 @@ export function countySuggestion(state, city, jurisdictions) {
   const rows = (jurisdictions || []).filter(j => j.state === st && j.county && String(j.city || '').trim().toLowerCase() === c);
   const counties = new Set(rows.map(j => cleanCounty(j.county)));
   if (counties.size !== 1) return null;
-  return { county: [...counties][0], partial: rows.some(j => /\bpart\b|\bportion\b/i.test(String(j.note || ''))) };
+  return { county: [...counties][0], partial: rows.some(j => /\bpart\b|\bportion\b/i.test([j.note, j.source].map(x => String(x || '')).join(' '))) };   // r2 N2: Amarillo records it in source
 }
 // Kept for callers that only need a confident single county: '' when unknown, ambiguous or covering only part of the city.
 export function countyForCity(state, city, jurisdictions) {

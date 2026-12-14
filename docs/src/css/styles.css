@@ -1313,3 +1313,7 @@ body.beginner-mode .tier-desc{display:block}
 }
 .hold-replaced,.units-note{color:var(--warn,#caa400)}
 .hold-replaced[hidden],.units-note[hidden]{display:none}
+/* Wave 2026-12-13 (mobile layout scan): WebKit sized a <select> to its longest option ("SFR (Single Family Residence)",
+   DF-UX UX-12), so the BRRRR two-column row scrolled sideways on phones (429px of content at 375px; 436 at 390). A select
+   now stays inside its column and truncates the shown choice; the full text is in the picker. */
+.field select{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

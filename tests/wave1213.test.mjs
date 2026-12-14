@@ -185,5 +185,48 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok(pl({ city: 'Rock Hill', state: 'SC', addr: '121 N Jones Ave, Rock Hill SC' }, { marketLabel: 'Rock Hill, SC' }) === '' && pl({ addr: 'x' }, { marketLabel: 'Bridgeport, CT' }) === ' · Bridgeport, CT', 'S04 no repeats; a legacy deal shows its region as before');
   ok(/Deal sharing is an Investor feature\./.test(src('supabase/migrations/0014_deal_share_links.sql')) && /getActiveTier\(\) === 'investor' \|\| getActiveTier\(\) === 'pro'/.test(src('docs/src/js/pipeline.js')), 'S05 sharing stays an Investor / Pro feature, enforced by the server (create_deal_share)');
 }
+// ── §2 Mobile layout: a select stays inside its column (WebKit sized it to its longest option) ─────────────────────────────
+ok(/\.field select\{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/.test(src('docs/src/css/styles.css')), 'K09 BRRRR no longer scrolls sideways on a phone (select bounded to its column)');
+
+// ── §8 Financial and state integrity: every strategy against hand models (independent arithmetic, not read back) ───────────
+{
+  const F = await import('../docs/src/js/finance.js');
+  const S = await import('../docs/src/js/strFinance.js');
+  const near = (a, b, e = 0.01) => Math.abs(a - b) < e;
+  // Fix & Flip — the owner's Rock Hill benchmarks, financed and all-cash, and explicit zeros
+  const RH = { ask: 135000, arv: 230000, rep: 50000, hold: 8, cc1: 0.02, loan: 164750, rate: 0.11, points: 0.03, self: false };
+  const a = F.computeFlip({ ...RH, cc2: 0.06, carry: 712 });
+  ok(Math.round(a.profit) === 5780 && near(a.cashIn, (185000 - 164750) + 2700 + 712 * 8 + 164750 * 0.11 / 12 * 8 + 164750 * 0.03) && near(a.roi, a.profit / a.cashIn * 100), 'E01 Rock Hill financed: $5,780 profit; cash in and return on cash by hand');
+  const c = F.computeFlip({ ...RH, cc2: 0.06, carry: 712, loan: 0 });
+  ok(near(c.profit, 230000 * 0.94 - (185000 + 2700 + 712 * 8)) && c.financed === false && c.ltvLabel === 'Price / ARV' && near(c.ltvVal, 135000 / 230000 * 100) && c.ltc === 0, 'E02 all cash: no financing cost; price ÷ ARV shown instead of LTV');
+  const z = F.computeFlip({ ...RH, cc2: 0, cc1: 0, carry: 0, points: 0, rate: 0 });
+  ok(near(z.profit, 230000 - 185000) && z.finCost === 0, 'E03 explicit zeros mean zero (no silent fallback)');
+  ok(near(a.maxOffer, 230000 * 0.70 - 50000) && near(F.computeFlip({ ...RH, cc2: 0.06, carry: 712, self: true }).maxOffer, 230000 * 0.75 - 50000), 'E04 70% / 75% rule price');
+  const pf = F.computeFlip({ ...RH, cc2: 0.06, carry: 712, loan: 0, levPurchase: 85, levRehab: 100 });
+  ok(near(pf.loan, 135000 * 0.85 + 50000) && pf.loanMode === 'pct', 'E05 percentage financing: 85% of price + 100% of repairs = $164,750');
+  const st = F.computeFlipStress({ ...RH, cc2: 0.06, carry: 712, financed: true, target: 30000 });
+  const hs = F.computeFlip({ ...RH, cc2: 0.06, carry: 712, arv: 230000 * 0.95, rep: 50000 * 1.1, hold: 9 }).profit;
+  ok(near(st.stressedProfit, hs, 1), 'E06 stress test = ARV −5%, repairs +10%, +1 month (re-run through computeFlip)');
+  // Long-Term — management on collected rent, CapEx below NOI, DSCR = NOI ÷ P&I, cash-on-cash on cash to close
+  const L = F.computeLtr({ price: 300000, rentMo: 2500, down: 20, vac: 5, pm: 8, maint: 5, capex: 5, rate: 7.25, points: 1, cc: 2, amort: 30, tax: 3600, ins: 1500, hoa: 0, util: 0, units: 1 });
+  const rentYr = 30000, egi = rentYr * 0.95, noi = egi - (egi * 0.08 + rentYr * 0.05 + 3600 + 1500), loan = 240000;
+  const pmt = F.amortizedPaymentMonthly(loan, 0.0725, 30) * 12, capexRes = rentYr * 0.05, cf = noi - pmt - capexRes, ctc = 60000 + 2400 + 6000;
+  ok(near(L.NOI, noi) && near(L.dscr, noi / pmt, 1e-9) && near(L.capRate, noi / 300000 * 100) && near(L.coc, cf / ctc * 100) && near(L.cashFlowYr, cf), 'E07 Long-Term NOI, DSCR, cap rate, cash-on-cash by hand (CapEx reserve below NOI)');
+  ok(near(F.amortizedPaymentMonthly(240000, 0.0725, 30), 240000 * (0.0725 / 12) * Math.pow(1 + 0.0725 / 12, 360) / (Math.pow(1 + 0.0725 / 12, 360) - 1)) && F.amortizedPaymentMonthly(0, 0.07, 30) === 0, 'E08 amortization formula; all cash = no payment');
+  // Short-Term — occupancy applied once; CoC on down payment + furnishing
+  const R = S.computeStr({ price: 400000, rent: 100000, down: 0.2, occ: 0.65, mgmt: 0.03, pm: 0.2, tax: 6000, maint: 4000, furnish: 25000, tgtCoc: 6, interestRate: 0.0675, util: 3600, hoa: 0 });
+  const eff = 100000 * 0.65, sNoi = eff - (eff * 0.03 + eff * 0.2 + 6000 + 4000 + 3600), sLoan = 320000, i = 0.0675 / 12, sPmt = sLoan * i * Math.pow(1 + i, 360) / (Math.pow(1 + i, 360) - 1) * 12;
+  ok(near(R.noi, sNoi) && near(R.capRate, sNoi / 400000 * 100) && near(R.coc, (sNoi - sPmt) / (80000 + 25000) * 100) && near(R.dscr, sNoi / sPmt, 1e-9), 'E09 Short-Term: occupancy applied once; fees on booked revenue; CoC on down + furnishing');
+  const R100 = S.computeStr({ price: 400000, rent: 65000, down: 0.2, occ: 1, mgmt: 0.03, pm: 0.2, tax: 6000, maint: 4000, furnish: 25000, tgtCoc: 6, interestRate: 0.0675, util: 3600, hoa: 0 });
+  ok(near(R100.noi, R.noi), 'E10 an occupancy-inclusive revenue entered at 100% occupancy gives the same NOI (no double count)');
+  // BRRRR — all-in basis, refinance, cash out, capital left
+  const B = F.computeBrrr({ price: 150000, rehab: 50000, contingency: 15, arv: 260000, cc: 2, hold: 6, carry: 600, acqLoan: 160000, acqRate: 10, acqPoints: 2, refiLtv: 75, refiRate: 7, refiAmort: 30, reficost: 3, season: 6, rent: 2100, vac: 5, pm: 8, maint: 5, capex: 5, tax: 3000, ins: 1400, units: 1 });
+  const allIn = 150000 + 57500 + 3000 + 3600 + 160000 * 0.10 / 12 * 6 + 3200, refi = 195000, cashOut = refi - 160000 - refi * 0.03;
+  ok(near(B.allInCost, allIn) && near(B.refiLoan, refi) && near(B.cashOut, cashOut) && near(B.capitalLeft, (allIn - 160000) - cashOut), 'E11 BRRRR all-in cost, refinance loan, cash out and capital left by hand');
+  // Guide interactions never alter results: explanations are computed from results, never fed back
+  const G = await import('../docs/src/js/guideTerms.js');
+  const snap = JSON.stringify(a); G.explainTerm('roi', { flip: a }, 'flip'); G.explainTerm('mos', { flip: a }, 'flip');
+  ok(JSON.stringify(a) === snap, 'E12 an explanation reads a result without changing it');
+}
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

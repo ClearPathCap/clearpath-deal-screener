@@ -1210,7 +1210,7 @@
     <div class="header-left">
       <div class="header-meta">
         <h2>Field Guide</h2>
-        <p>Updated May 2026</p>
+        <p>Market benchmarks: May 26, 2026</p>
       </div>
     </div>
     <div class="header-actions">
@@ -1264,6 +1264,10 @@
         <div class="gi-val">Add roughly 40–60% to self-perform ranges</div>
         <div class="gi-note">Hiring everything out significantly reduces margin. Self-performing is your biggest profit lever.</div>
       </div>
+      <div class="guide-item">
+        <div class="gi-label">Where these ranges come from</div>
+        <div class="gi-note">These are DealFit's national starting ranges. With a market region selected, the repair estimator uses that market's ranges instead. They are planning figures; a contractor's bid for your property replaces them.</div>
+      </div>
     </div>
 
     <!-- ── FREE: Key Formulas & Glossary ──────────────────────────── -->
@@ -1280,7 +1284,7 @@
       </div>
       <div class="guide-item">
         <div class="gi-label">LTV — Loan to Value</div>
-        <div class="gi-val">Loan Amount ÷ ARV</div>
+        <div class="gi-val">Loan Amount ÷ ARV (Fix &amp; Flip) · Loan ÷ Purchase Price (Long-Term)</div>
         <div class="gi-note">DealFit's LTV tile turns amber above 60% and red above 70% loan-to-ARV. These are DealFit's own reference points; each lender sets its own limits. With no loan entered, the screener shows price-to-ARV instead — an all-cash reference, not a true LTV.</div>
       </div>
       <div class="guide-item">
@@ -1291,23 +1295,38 @@
       <div class="guide-item">
         <div class="gi-label">ROI — Return on Investment</div>
         <div class="gi-val">Net Profit ÷ Cash Invested</div>
-        <div class="gi-note">All-cash (no loan): "cash invested" is your full all-in cost, so this is your true return — target 20%+. Enter a loan and only your down-payment portion counts as cash invested, so the same deal shows a higher, leveraged cash-on-cash ROI. That higher number reflects borrowed money, not automatically a better deal.</div>
+        <div class="gi-note">All-cash (no loan): "cash invested" is your full all-in cost, so this is your true return — 20%+ is a common screening target. Enter a loan and only the part of the purchase and repairs you don't finance (plus buying, holding and financing costs) counts as cash invested, so the same deal shows a higher, leveraged return. That higher number reflects borrowed money, not automatically a better deal.</div>
       </div>
       <div class="guide-item">
-        <div class="gi-label">CoC — Cash-on-Cash Return (STR)</div>
-        <div class="gi-val">Annual Cash Flow ÷ Total Cash Invested</div>
-        <div class="gi-note">The annual return on the actual cash you put in (down payment + furnishing). 6%+ is a baseline target for STR.</div>
+        <div class="gi-label">CoC — Cash-on-Cash Return</div>
+        <div class="gi-val">Annual Cash Flow ÷ Cash You Put In</div>
+        <div class="gi-note">What counts as the cash you put in: Short-Term — down payment + furnishing; Long-Term — down payment + points + closing costs; BRRRR — the capital still in the deal after the refinance. DealFit's Short-Term target starts at 6%; set your own.</div>
       </div>
       <div class="guide-item">
         <div class="gi-label">Cap Rate</div>
-        <div class="gi-val">NOI ÷ Purchase Price</div>
-        <div class="gi-note">Net Operating Income divided by purchase price — measures return as if you paid cash. 6%+ is solid for STR.</div>
+        <div class="gi-val">NOI ÷ Purchase Price (BRRRR: NOI ÷ All-in Cost)</div>
+        <div class="gi-note">Net Operating Income divided by the price — measures return as if you paid cash. DealFit's Short-Term "Strong" verdict needs a cap rate of 6% or more.</div>
+      </div>
+      <div class="guide-item">
+        <div class="gi-label">NOI — Net Operating Income</div>
+        <div class="gi-val">Collected Income − Operating Expenses</div>
+        <div class="gi-note">A year of income after vacancy (Long-Term, BRRRR) or occupancy (Short-Term), minus management, maintenance, taxes, insurance, HOA and owner-paid utilities — before any loan payment. DealFit keeps the CapEx reserve below NOI and takes it out of cash flow.</div>
+      </div>
+      <div class="guide-item">
+        <div class="gi-label">DSCR — Debt Service Coverage Ratio</div>
+        <div class="gi-val">NOI ÷ Annual Principal &amp; Interest</div>
+        <div class="gi-note">How many times the income covers the loan payments; 1.00 means it just covers them. DealFit's rental target starts at 1.25. Each lender sets its own minimum.</div>
+      </div>
+      <div class="guide-item">
+        <div class="gi-label">More terms, right where you use them</div>
+        <div class="gi-note">Turn on Guide (top right) and tap any underlined term in a calculator — vacancy, CapEx, seasoning, contingency, margin of safety and more — for a short explanation with your deal's own numbers.</div>
       </div>
     </div>
 
     <!-- ── Your Market Intel — region-keyed, generated from markets.js (item 4) ── -->
     <div class="guide-section">
       <h3>Your Market Intel</h3>
+      <p class="gi-note" id="guide-intel-freshness">Benchmarks come from DealFit's research last updated May 26, 2026 (Redfin, AirDNA, Zumper, RentCafe and others). They are planning figures for screening a deal — not live listings, appraisals or verified facts about a property.</p>
     </div>
     <div id="guide-market-intel"></div>
 

@@ -137,5 +137,22 @@ const label = (id) => { const m = ALL_MARKETS.find(x => x.id === id); if (!m) re
   ok(/class="field-hint fin-explain beginner-only" id="f-fin-explain"/.test(html) && /id="f-target-why"/.test(html) && /'f-target-why': 6/.test(src('docs/src/js/uwSteps.js')), 'G19 Guide off: the financing explainer and the target\'s teaching line are Guide-only; the target\'s provenance stays');
   ok(/try \{ guideModeChanged\(\); \} catch/.test(main2) && (main2.match(/guideModeChanged\(\)/g) || []).length >= 2, 'G20 switching Guide updates the terms');
 }
+// ── §4 Field Guide reconciled with the calculators; §7 the plan's own regions only ───────────────────────────────────────
+{
+  const html = src('docs/index.html'), fin = src('docs/src/js/finance.js'), strf = src('docs/src/js/strFinance.js'), mk = src('docs/src/js/markets.js'), rep = src('docs/src/js/repair.js');
+  ok(/\* Last updated: 2026-05-26/.test(mk) && /<p>Market benchmarks: May 26, 2026<\/p>/.test(html) && /research last updated May 26, 2026/.test(html) && !/Updated May 2026/.test(html),
+     'R01 freshness is the data\'s own date, and the benchmarks are called planning figures, not verified facts');
+  ok(/light: \{ selfLow: 12, selfHigh: 22, hiredLow: 18, hiredHigh: 35 \}/.test(rep) && /DealFit's national starting ranges\. With a market region selected, the repair estimator uses that market's ranges instead/.test(html), 'R02 repair ranges are named as national defaults that a market replaces');
+  ok(/const cashIn   = financed \? \(cost - loan\) \+ buyCost \+ holdCost \+ finCost/.test(fin) && /only the part of the purchase and repairs you don't finance \(plus buying, holding and financing costs\) counts as cash invested/.test(html) && !/only your down-payment portion counts/.test(html),
+     'R03 return on cash: "cash invested" matches computeFlip cashIn');
+  ok(/const cashToClose = downAmt \+ points\$ \+ closing\$;/.test(fin) && /const downAmt     = price \* down \+ furnish;/.test(strf) && /const postRefiCoC = capitalLeft > 0 \? \(ib\.cashFlowYr \/ capitalLeft\)/.test(fin)
+     && /Short-Term — down payment \+ furnishing; Long-Term — down payment \+ points \+ closing costs; BRRRR — the capital still in the deal after the refinance/.test(html), 'R04 cash-on-cash per analyzer, as the engines compute it');
+  ok(/const capRate = allInCost > 0 \? \(ib\.NOI \/ allInCost\)/.test(fin) && /NOI ÷ Purchase Price \(BRRRR: NOI ÷ All-in Cost\)/.test(html) && /if \(coc >= tgtCoc && capRate >= 6\)/.test(strf) && /needs a cap rate of 6% or more/.test(html), 'R05 cap rate (BRRRR on all-in cost) and the Short-Term 6% bar');
+  ok(/dscr: debtYr > 0 \? NOI \/ debtYr : null/.test(fin) && /NOI ÷ Annual Principal &amp; Interest/.test(html) && /const capexRes = rentYr \* capex;/.test(fin) && /DealFit keeps the CapEx reserve below NOI/.test(html), 'R06 DSCR and NOI added, as finance.js incomeBlock computes them');
+  ok(/const targetDscr = inp\.targetDscr == null \? 1\.25/.test(fin) && /DealFit's rental target starts at 1\.25/.test(html), 'R07 the DSCR target named is DealFit\'s default');
+  const main3 = src('docs/src/js/main.js'), rg = slice(main3, 'async function renderGuideMarketIntel() {', '\n}\n');
+  ok(/const nSlots = getUnlockedSlotCount\(\);/.test(rg) && /\(i < nSlots \? slugs : held\)\.push\(m\)/.test(rg) && /Held outside your plan: /.test(rg) && !/getMarketSlots\(\)/.test(rg),
+     'T01 the Guide shows benchmarks for the plan\'s own regions only; held slots are listed, not shown');
+}
 console.log(`wave1213: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

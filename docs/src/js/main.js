@@ -2630,7 +2630,11 @@ async function renderGuideMarketIntel() {
   if (!container) return;
   const token = ++_guideRenderToken;
   const tier  = getActiveTier();
-  const slugs = getMarketSlots();   // every populated slot
+  // Wave 2026-12-13 (§7): the plan's own regions only — a slot held beyond the plan's count (after a downgrade) is listed,
+  // not rendered with its benchmarks; Pro: all six.
+  const nSlots = getUnlockedSlotCount();
+  const slugs = [], held = [];
+  for (let i = 0; i < 6; i++) { const m = getMarketForSlot(i); if (m) (i < nSlots ? slugs : held).push(m); }
 
   const paint = (intelMap, detailsUnavailable = false) => {
     let html;
@@ -2644,6 +2648,7 @@ async function renderGuideMarketIntel() {
       // DealFit's built-in benchmarks, never a cached or "refreshed" copy of the details.
       if (detailsUnavailable) html += '<div class="gi-offline" role="status">Premium market details couldn’t load — no connection to DealFit’s server. The benchmarks shown are DealFit’s built-in figures.</div>';
     }
+    if (held.length) html += '<p class="gi-note">Held outside your plan: ' + held.map(m => escapeHtml(getMarketLabel(m))).join(', ') + '. Your plan includes ' + nSlots + ' market regions.</p>';   // wave 2026-12-13
     // Investor sees what Pro adds; the funding ladder is shown to everyone.
     if (tier === 'investor') html += buildInvestorUpgradeCTA();
     html += buildFundingLadderHTML(tier);

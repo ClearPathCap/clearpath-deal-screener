@@ -36,7 +36,7 @@ import {
   getPrimaryMarket, getMarket2,
   completePrimarySelection, recordSlotChange, applyServerLock,
   isSlotLocked, slotLockedUntilDate, slotWillLockUntilDate,
-  getUnlockedSlotCount, isMarketUnlocked, getMarketLabel,
+  getUnlockedSlotCount, getMarketLabel,   // wave 2026-12-13: isMarketUnlocked counted held slots beyond the plan; main.js planHasMarket replaces it
   getActiveMarketId,
   migrateMarketStorage,
   redeemCode,
@@ -475,8 +475,9 @@ function reviewDeal(id) {
       if (ci && Number.isFinite(+ci[k])) { el.value = (+ci[k]).toLocaleString('en-US'); el.dataset.userEdited = '1'; el.dataset.reviewPrefill = '1'; } else el.value = '';
     }
     { const dmk = data && data.dealMarket, s = document.getElementById('f-deal-market');   // 2026-12-10: the deal's own market choice comes back with it
-      if (typeof setFlipDealMarket === 'function') setFlipDealMarket(dmk && dmk.id && typeof dealMarketPlan === 'function' ? dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && isMarketUnlocked(dmk.id) }) : null);
-      if (s) { s.value = dmk && dmk.id ? dmk.id : ''; s.dataset.chosen = '1'; } }   // a reviewed deal keeps its own market (or the region it was saved with)
+      if (typeof setFlipDealMarket === 'function') setFlipDealMarket(dmk && dmk.id && typeof dealMarketPlan === 'function' ? withSavedMarket(dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && planHasMarket(dmk.id) }), dmk) : null);   // wave 2026-12-13: + what it was saved with
+      if (s) { s.value = dmk && dmk.id ? dmk.id : ''; s.dataset.chosen = '1'; }   // a reviewed deal keeps its own market (or the region it was saved with)
+      try { refreshDealMarketNote(); } catch { /* sliced test pages */ } }   // wave 2026-12-13: the note describes THIS deal as saved
     if (data && data.loanMode === 'pct' && typeof pctConsistent === 'function' && !pctConsistent(data)) {   // C1 §4A L5: a mixed record is its fixed loan
       for (const id of ['f-lev-p', 'f-lev-r']) { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.reviewPrefill; } }
       { const l = document.getElementById('f-loan'); if (l && +data.loan > 0) l.value = Math.round(+data.loan).toLocaleString('en-US'); }
@@ -489,8 +490,9 @@ function reviewDeal(id) {
   }
   if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof rentalDM === 'function' && typeof dealMarketPlan === 'function') {   // 2026-12-10: the deal's own market choice comes back with it
     const dmk = data && data.dealMarket, s = document.getElementById({ ltr: 'l', brrr: 'b', rental: 'v' }[type] + '-deal-market');
-    rentalDM()[type] = dmk && dmk.id ? dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && isMarketUnlocked(dmk.id) }) : null;
+    rentalDM()[type] = dmk && dmk.id ? withSavedMarket(dealMarketPlan({ id: dmk.id, unlocked: !dmk.regionalOnly && planHasMarket(dmk.id) }), dmk) : null;   // wave 2026-12-13: + what it was saved with
     if (s) { s.value = dmk && dmk.id ? dmk.id : ''; s.dataset.chosen = '1'; }
+    try { refreshRentalMarketNote(type); } catch { /* sliced test pages */ }   // wave 2026-12-13: the note describes THIS deal as saved
   }
   if ((type === 'ltr' || type === 'brrr' || type === 'rental') && typeof refreshRentalTax === 'function') { try { refreshRentalTax(type); } catch { /* sliced test pages */ } }   // notes say the saved figures are the deal's own
   if (type === 'ltr' || type === 'brrr') {
@@ -895,6 +897,7 @@ function renderMarketSlots(containerId, tabType) {
   }
 
   container.innerHTML = html.join('');
+  if (typeof syncDealMarketsToPlan === 'function') syncDealMarketsToPlan();   // wave 2026-12-13: a deal's market status follows the plan as it is now
 
   // Auto-load the active slot's preset on render
   const activeId = getMarketForSlot(_activeSlot);
@@ -1414,8 +1417,16 @@ export function maybeDefaultDealName(nameFieldId, addrFieldId) {
   if (!street) return;
   const fromAddr = (addrEl.value || '').split(',').slice(1).map(s => s.trim()).filter(Boolean)
     .join(' ').replace(/\s*\b\d{5}(?:-\d{4})?\b\s*$/, '').trim();
-  const marketId = getActiveMarketId();
-  const region = fromAddr || (marketId ? slotDisplayName(getMarketLabel(marketId).replace(', ', ' ')) : '');
+  // Wave 2026-12-13 (owner observation: saved-deal names differed from the selections on screen — a Rock Hill, SC deal was
+  // saved as "… — Columbia", the selected region's city). The property's own City / State fields come first, then the
+  // address, then the market chosen for this deal; the selected region only when nothing says where the property is.
+  const pre = String(addrFieldId).split('-')[0];
+  const fv = (k) => ((document.getElementById(pre + '-' + k) || {}).value || '').trim();
+  const fromFields = [fv('city'), fv('state').toUpperCase()].filter(Boolean).join(' ');
+  const dm = pre === 'f' ? (typeof getFlipDealMarket === 'function' ? getFlipDealMarket() : null)
+    : (typeof rentalDM === 'function' ? rentalDM()[{ v: 'rental', l: 'ltr', b: 'brrr' }[pre]] : null);
+  const marketId = (dm && dm.id) || getActiveMarketId();
+  const region = fromFields || fromAddr || (marketId ? slotDisplayName(getMarketLabel(marketId).replace(', ', ' ')) : '');
   const auto = region ? street + ' — ' + region : street;
   nameEl.value = auto;
   nameEl.dataset.autoName = auto;
@@ -3078,37 +3089,92 @@ function fillDealMarketSelect() {
   for (const [id, name] of opts) { const o = document.createElement('option'); o.value = id; o.textContent = name; sel.appendChild(o); }
   sel.dataset.filled = '1';
 }
+// ─── Wave 2026-12-13 · market regions, one truth (owner observation: Charlotte shown as a selected region yet described as
+// "not one of your plan's market regions"). The per-deal market's status was worked out once, when it was applied, and never
+// again — so adding the market to a region afterwards (or the plan resolving at sign-in) left the old status on screen.
+// Now: a market is the plan's only while it sits in a slot the plan unlocks (Pro: every market; a slot held beyond the plan's
+// count after a downgrade is not). After every slot render the deal markets follow the plan as it is NOW — re-applied at once
+// while no result is on screen; while one is, its figures stand (no silent change under a result or a waiting save) and the
+// note says what changed and offers the switch. A reviewed saved deal states what it was saved with. One wording for every
+// analyzer, canonical "City, ST" labels, and a fallback to the selected region is always said, never silent.
+function planHasMarket(id) {
+  if (!id) return false;
+  if (getActiveTier() === 'pro') return true;
+  const n = getUnlockedSlotCount();
+  for (let i = 0; i < n; i++) if (getMarketForSlot(i) === id) return true;
+  return false;
+}
+function withSavedMarket(plan, dmk) { if (plan && dmk) plan.saved = { regionalOnly: !!dmk.regionalOnly }; return plan; }
+function mktLabel(id) { try { return getMarketLabel(id); } catch { return String(id || ''); } }
+function sameCityName(a, b) { const n = (x) => String(x || '').toLowerCase().replace(/^(city|town) of /, '').replace(/[^a-z]/g, ''); return !!n(a) && n(a) === n(b); }
+// The note for a deal market `dm` (or none). Returns { text, offer } — offer = a market id whose benchmarks can be switched on.
+function dealMarketSentences({ dm, s, city, st, slotId, reviewing, live, defaultsWord = '', figures = 'benchmarks' }) {
+  const parts = []; let offer = null;
+  const name = dm ? mktLabel(dm.id) : '';
+  const fallback = dm ? (defaultsWord || (dm.region || 'Southeast') + ' regional figures') : '';
+  const where = city && st ? city + ', ' + st : '';
+  if (dm && reviewing && dm.saved) {
+    parts.push('This saved deal was analyzed with ' + (dm.saved.regionalOnly ? fallback + ' (' + name + ' was not one of your plan\u2019s market regions when it was saved)' : name + ' ' + figures) + '.');
+    if (dm.saved.regionalOnly && planHasMarket(dm.id)) parts.push(name + ' is one of your regions now; a new analysis of this property can use its ' + figures + '.');
+  } else if (dm) {
+    if (dm.auto) parts.push('Using ' + name + (s && s.how === 'metro' && where ? ', the nearest supported market to ' + where : '') + ' for this deal \u2014 change it above if you prefer.');
+    if (dm.regionalOnly && live && planHasMarket(dm.id)) { parts.push('The results on screen use ' + fallback + '. ' + name + ' is one of your plan\u2019s market regions now.'); offer = dm.id; }
+    else if (dm.regionalOnly) parts.push(name + ' is not one of your plan\u2019s market regions, so this deal uses ' + fallback + ' \u2014 never another market\u2019s.');
+    else if (live && !planHasMarket(dm.id)) parts.push('The results on screen use ' + name + ' ' + figures + ', which are no longer in your plan\u2019s market regions; analyzing again uses ' + (defaultsWord || (dm.region || 'Southeast') + ' regional figures') + '.');
+    else if (!dm.auto) parts.push('This deal uses ' + name + ' ' + figures + '.');
+  }
+  const using = dm ? dm.id : slotId;
+  if (!reviewing && s && s.id !== using) parts.push('Nearest supported market to ' + where + ': ' + mktLabel(s.id) + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its ' + figures + ' for this deal.');
+  else if (!dm && !s && where && slotId) {
+    const slotName = mktLabel(slotId);
+    if (!(slotName.endsWith(', ' + st) && sameCityName(city, slotName.replace(/,\s*[A-Z]{2}$/, ''))))
+      parts.push('DealFit has no market for ' + where + ', so this deal uses your selected region, ' + slotName + ' \u2014 pick a closer market above if there is one, and treat these ' + figures + ' as approximate.');
+  } else if (!dm && !slotId && (city || st)) parts.push('No market region is selected, so this deal uses DealFit\u2019s default ' + figures + '.');
+  if (city || st || dm) parts.push('Property tax follows the property\u2019s own location, whatever market you choose.');
+  return { text: parts.join(' '), offer };
+}
+// A small action under the note: "Use Charlotte, NC benchmarks" (only when the plan now has the market and a result is on screen).
+function dealMarketUseButton(note, offer, onUse) {
+  let b = note.nextElementSibling;
+  if (!b || !b.classList || !b.classList.contains('dm-use')) { if (!offer) return; b = document.createElement('button'); b.type = 'button'; b.className = 'dm-use'; note.insertAdjacentElement('afterend', b); }
+  b.hidden = !offer;
+  if (offer) { b.textContent = 'Use ' + mktLabel(offer) + ' benchmarks'; b.onclick = (e) => { e.preventDefault(); onUse(); }; }
+}
+var _dmSyncQueued = false;   // var: renderMarketSlots runs at start-up before this part of the module is reached
+function syncDealMarketsToPlan() {
+  if (_dmSyncQueued) return; _dmSyncQueued = true;
+  Promise.resolve().then(() => {
+    _dmSyncQueued = false;
+    const reviewing = typeof getReviewingDealId === 'function' && getReviewingDealId() != null;
+    const stale = (dm) => !!dm && !!dm.regionalOnly !== !planHasMarket(dm.id);
+    try { const dm = getFlipDealMarket(); if (!reviewing && staleSignature.flip == null && stale(dm)) applyDealMarket(dm.id, { auto: !!dm.auto }); else refreshDealMarketNote(); } catch { /* sliced test pages */ }
+    for (const t of ['ltr', 'brrr', 'rental']) {
+      try { const dm = rentalDM()[t]; if (!reviewing && staleSignature[t] == null && stale(dm)) setRentalDealMarket(t, dm.id, !!dm.auto); else refreshRentalMarketNote(t); } catch { /* sliced test pages */ }
+    }
+  });
+}
 function refreshDealMarketNote() {
   const note = document.getElementById('f-market-note'), sel = document.getElementById('f-deal-market');
   if (!note) return;
   const v = (id) => (document.getElementById(id)?.value || '').trim();
   const city = v('f-city'), st = v('f-state').toUpperCase();
   const s = suggestMarket({ city, state: st, type: 'flip' });
+  const reviewing = typeof getReviewingDealId === 'function' && getReviewingDealId() != null;
   // Owner UX item 7 (2026-12-10): the property's own market is the default for THIS deal — applied automatically until the
   // investor picks one in "Market for this deal" (and never during a saved-deal review, whose market is the deal's own).
-  if (sel && sel.dataset.chosen !== '1' && !(typeof getReviewingDealId === 'function' && getReviewingDealId() != null)) {
+  if (sel && sel.dataset.chosen !== '1' && !reviewing) {
     const cur = getFlipDealMarket();
     const want = s ? s.id : null;
     if ((cur ? cur.id : null) !== want && (want || (cur && cur.auto))) { sel.value = want || ''; applyDealMarket(want, { auto: true }); return; }
   }
   const dm = getFlipDealMarket();
-  const slotId = getActiveMarketId();
-  const using = dm ? dm.id : slotId;
-  const parts = [];
-  if (dm && dm.auto) parts.push('Using ' + dm.name + (s && s.how === 'metro' ? ', the nearest supported market to ' + city + ', ' + st : '') + ' for this deal \u2014 change it above if you prefer.');
-  if (dm && dm.regionalOnly) parts.push(dm.name + ' is not one of your plan\u2019s market regions, so this deal uses ' + dm.region + ' regional figures \u2014 never another market\u2019s.');
-  else if (dm && !dm.auto) parts.push('This deal uses ' + dm.name + ' benchmarks.');
-  if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its benchmarks for this deal.');
-  else if (!s && city && st && slotId && !dm) {
-    const slotName = getMarketLabel(slotId);
-    if (!slotName.endsWith(', ' + st)) parts.push('Your selected region is ' + slotName + ' and this property is in ' + city + ', ' + st + '. Pick the market nearest the property above if there is one.');
-  }
-  if (city || st || dm) parts.push('Property tax follows the property\u2019s own county, whatever market you choose.');
-  note.textContent = parts.join(' ');
+  const r = dealMarketSentences({ dm, s, city, st, slotId: getActiveMarketId(), reviewing, live: staleSignature.flip != null });
+  note.textContent = r.text;
+  dealMarketUseButton(note, r.offer, () => { if (sel) { sel.value = r.offer; sel.dataset.chosen = '1'; } applyDealMarket(r.offer); });
   if (sel && !dm && sel.value) sel.value = '';
 }
 function applyDealMarket(id, { auto = false } = {}) {
-  const plan = id ? dealMarketPlan({ id, unlocked: isMarketUnlocked(id) }) : null;
+  const plan = id ? dealMarketPlan({ id, unlocked: planHasMarket(id) }) : null;
   if (plan && auto) plan.auto = true;
   setFlipDealMarket(plan);
   try { renderMarketSlots('flip-slots', 'flip'); } catch { /* sliced test pages */ }
@@ -3140,21 +3206,19 @@ function refreshRentalMarketNote(type) {
   const city = v(p + '-city'), st = v(p + '-state').toUpperCase();
   const s = suggestMarket({ city, state: st, type: RENTAL_DM_TYPE[type] });
   const sel = document.getElementById(p + '-deal-market');
-  if (sel && sel.dataset.chosen !== '1' && !(typeof getReviewingDealId === 'function' && getReviewingDealId() != null)) {   // owner UX item 7: the property's market by default
+  const reviewing = typeof getReviewingDealId === 'function' && getReviewingDealId() != null;
+  if (sel && sel.dataset.chosen !== '1' && !reviewing) {   // owner UX item 7: the property's market by default
     const cur = rentalDM()[type], want = s ? s.id : null;
     if ((cur ? cur.id : null) !== want && (want || (cur && cur.auto))) { sel.value = want || ''; setRentalDealMarket(type, want, true); return; }
   }
-  const dm = rentalDM()[type], slotId = getActiveMarketId(), using = dm ? dm.id : slotId;
-  const parts = [];
-  if (dm && dm.auto) parts.push('Using ' + dm.name + ' for this deal \u2014 change it above if you prefer.');
-  if (dm && dm.regionalOnly) parts.push(dm.name + ' is not one of your plan\u2019s market regions, so this deal uses ' + (type === 'rental' ? 'DealFit\u2019s defaults' : dm.region + ' regional figures') + ' \u2014 never another market\u2019s.');
-  else if (dm && !dm.auto) parts.push('This deal uses ' + dm.name + ' figures.');
-  if (s && s.id !== using) parts.push('Nearest supported market to ' + city + ', ' + st + ': ' + s.name + (s.how === 'metro' ? ' (same metro area)' : '') + '. Choose it above to use its figures for this deal.');
-  if (city || st || dm) parts.push('Property tax follows the property\u2019s own county, whatever market you choose.');
-  note.textContent = parts.join(' ');
+  const dm = rentalDM()[type];
+  const r = dealMarketSentences({ dm, s, city, st, slotId: getActiveMarketId(), reviewing, live: staleSignature[type] != null,
+    defaultsWord: type === 'rental' ? 'DealFit\u2019s defaults' : '', figures: type === 'rental' ? 'figures' : 'benchmarks' });
+  note.textContent = r.text;
+  dealMarketUseButton(note, r.offer, () => { if (sel) { sel.value = r.offer; sel.dataset.chosen = '1'; } setRentalDealMarket(type, r.offer, false); });
 }
 function setRentalDealMarket(type, id, auto) {
-  const plan = id ? dealMarketPlan({ id, unlocked: isMarketUnlocked(id) }) : null;
+  const plan = id ? dealMarketPlan({ id, unlocked: planHasMarket(id) }) : null;
   if (plan && auto) plan.auto = true;
   rentalDM()[type] = plan;
   try { renderMarketSlots(RENTAL_SLOTS[type], type); } catch { /* sliced test pages */ }

@@ -430,6 +430,19 @@ function pendingDealStats(d) {
   ];
 }
 
+// Wave 2026-12-13 (owner observation: saved-deal region names differed from the selections and tax notes on screen). What a
+// saved deal's benchmarks were, read from its own record — display only, nothing is rewritten. A deal saved on regional
+// figures (its market was not in the plan) used to show no market at all, or "saved before regions were recorded".
+export function savedBenchmarkLabel(deal) {
+  const dm = deal && deal.data && deal.data.dealMarket;
+  if (dm && dm.id) {
+    const name = getMarketLabel(dm.id);
+    if (!dm.regionalOnly) return name;
+    const m = ALL_MARKETS.find(x => x.id === dm.id);
+    return (deal.type === 'rental' ? 'DealFit\u2019s defaults' : ((m && m.region) || 'Southeast') + ' regional figures') + ' (' + name + ' chosen; not one of the plan\u2019s regions when saved)';
+  }
+  return deal && deal.marketLabel ? deal.marketLabel : '';
+}
 function detailSection(title, rows) {
   return `<div class="detail-section"><div class="detail-title">${title}</div>${
     rows.filter(Boolean).map(r => `<div class="detail-row"><span class="dl">${r.l}</span><span class="dv">${r.v}</span></div>`).join('')
@@ -787,7 +800,7 @@ function buildFlipEditForm(d) {
           <option value="">— No region —</option>
           ${buildMarketOptions(d.market)}
         </select>
-        ${!d.market ? `<div class="field-hint">This deal was saved before regions were recorded — pick the market it was underwritten against. The deal keeps it even if your active market changes later.</div>` : ''}
+        ${!d.market ? (data.dealMarket && data.dealMarket.id ? `<div class="field-hint">Saved with ${escapeHtml(savedBenchmarkLabel(d))}.</div>` : `<div class="field-hint">This deal was saved before regions were recorded — pick the market it was underwritten against. The deal keeps it even if your active market changes later.</div>`) : ''}
       </div>
       <div class="field full"><label>Notes <span>(optional)</span></label>
         <textarea data-pe="notes">${escapeHtml(d.notes || '')}</textarea></div>
@@ -1078,7 +1091,7 @@ function buildFlipDetail(d, deal) {
     // Finding 3 retention rule: the market this analysis was underwritten
     // against, stamped at save time — the active region moving later (or
     // syncing in from another device) never rewrites it. Legacy deals lack it.
-    ...(deal && deal.marketLabel ? [{ l: 'Underwritten in', v: escapeHtml(deal.marketLabel) }] : []),
+    ...(savedBenchmarkLabel(deal) ? [{ l: 'Underwritten in', v: escapeHtml(savedBenchmarkLabel(deal)) }] : []),   // wave 2026-12-13: a deal on regional figures says so
   ];
   const metrics = [
     { l: 'Net profit',             v: d.profit   != null ? fmt(d.profit)   : '—',

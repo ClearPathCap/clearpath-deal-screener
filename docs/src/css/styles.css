@@ -1271,3 +1271,8 @@ body.uw-wide .uw-current{display:none}
 .mhelp:focus-visible{outline:2px solid var(--accent,#22c55e);outline-offset:2px}
 .mhelp-text{flex-basis:100%;width:100%;margin-top:6px;font-size:12px;line-height:1.45;opacity:.85;text-transform:none;letter-spacing:normal;font-weight:400}
 .brow{flex-wrap:wrap}
+
+/* Wave 2026-12-13: switch a deal to its market's benchmarks once the plan has the market (main.js dealMarketUseButton) */
+.dm-use{display:inline-block;background:none;border:0;padding:6px 0;margin-top:2px;color:var(--accent);font:inherit;font-size:12px;font-weight:700;cursor:pointer;text-align:left;min-height:32px}
+.dm-use:hover{text-decoration:underline}
+.dm-use[hidden]{display:none}

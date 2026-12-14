@@ -407,7 +407,9 @@ ok("[DEFECT-CLOSING · F3] refresh (re-hydration) retains the market",
    storage.getDeals().find(d => d.id === 6002).market === 'lake-murray-sc');
 // F4 · the read-only detail advertises the association
 ok("[DEFECT-CLOSING · F4] expanded detail renders the Underwritten-in row",
-   /'Underwritten in', v: escapeHtml\(deal\.marketLabel\)/.test(plSrc2));
+   // RE-PINNED wave 2026-12-13: the row reads savedBenchmarkLabel(deal) — the stamped marketLabel for every record that has one,
+   // and the regional figures a deal was saved with when its market was outside the plan (tests/wave1213 B01–B05).
+   /'Underwritten in', v: escapeHtml\(savedBenchmarkLabel\(deal\)\)/.test(plSrc2) && /return deal && deal\.marketLabel \? deal\.marketLabel : '';/.test(plSrc2));
 // F5 · the ACTIVE market has no say: change it, save again, stamp unmoved
 store.set('activeSlot', '0'); store.set('primaryMarket', 'charlotte-nc');
 await pipeline.saveDealEdits(6002);

@@ -67,7 +67,9 @@ for (const p of ['f', 'l', 'b', 'v']) ok(mainSrc.includes(`'${p}-state','${p}-co
 // L11 Rapid Fire stays location-free.
 ok(!/county|zip|-state'/.test(rfSrc.replace(/flip: \['f-addr'[^\]]*\]|ltr:  \['l-addr'[^\]]*\]|brrr: \['b-addr'[^\]]*\]/g, '')) && !/rf-(state|county|zip|city)/.test(html), 'L11 Rapid Fire asks for no location');
 // L12 entitlement wording: a paying Investor is never told the data "comes with a paid plan".
-ok(!/comes with a paid plan/.test(mainSrc) && (mainSrc.match(/is not one of your plan\\u2019s market regions/g) || []).length === 2, 'L12 regional-figures note names the plan regions, not "a paid plan"');
+// RE-PINNED wave 2026-12-13: Fix & Flip and the rental analyzers now share one wording (main.js dealMarketSentences, pinned by
+// tests/wave1213 M04–M13), so the sentence appears once instead of twice.
+ok(!/comes with a paid plan/.test(mainSrc) && (mainSrc.match(/is not one of your plan\\u2019s market regions/g) || []).length === 1 && /function dealMarketSentences\(/.test(mainSrc), 'L12 regional-figures note names the plan regions, not "a paid plan"');
 
 // L13 (review 88c648a L1): a ZIP is filled only from a confident parse whose state it agrees with — never from a bare trailing number.
 ok(/const z = parsed\.state \? zipFromAddress\(addr\.value \|\| ''\) : ''; const zs = z && CPZ\.zipState \? CPZ\.zipState\(z\) : null; fill\(zip, z && \(!zs \|\| zs === parsed\.state\) \? z : ''\);/.test(mainSrc), 'L13 ZIP autofill is gated on the parser and on ZIP / state agreement');

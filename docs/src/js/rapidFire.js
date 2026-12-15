@@ -1,8 +1,9 @@
 // ─── Rapid Fire any-exit v1: the adapter (pure; no DOM) ──────────────────────
 // Dan's build handoff, 2026-11-29 (Aaron approved v1 on a live call). One phone
-// screen screens a deal as a Fix & Flip, a Hold, or a Hold with refinance
-// (BRRRR) — and every number comes from the EXISTING engines in finance.js:
-// computeFlip / computeFlipStress, computeLtr, computeBrrr. This file only maps
+// screen screens a deal as a Fix & Flip, a Hold, a Hold with refinance (BRRRR) or
+// — DF-RF-STR (2026-12-14) — a Short-Term Rental, and every number comes from the
+// EXISTING engines: computeFlip / computeFlipStress, computeLtr, computeBrrr
+// (finance.js) and computeStr (strFinance.js, the Short-Term analyzer's own engine). This file only maps
 // Rapid Fire's few inputs plus labeled defaults onto those engines, runs the
 // selected path once at repair-low and once at repair-high, and shapes three
 // results. It holds NO formula of its own (tests/rapidfire pins that).
@@ -14,6 +15,7 @@
 // Compliance: illustrative modeling only — no lender pricing, no CPC referral
 // gates (90% LTC / 70% ARV) used as loan amounts, no "you qualify" language.
 import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings } from './finance.js';
+import { computeStr } from './strFinance.js';
 import { currencyMaskValue } from './format.js';
 import { HOLD_PLANNING, monthlyTaxAt } from './propertyTax.js';
 
@@ -35,12 +37,19 @@ export function rfReadNumber(raw, unit) {
 // Bounds for assumption overrides (the analyzers' validateInputs ranges where they exist).
 const RF_BOUNDS = { '%': [0, 100], 'mo': [0, 60], 'yr': [1, 40], '$': [0, 10000000] };
 const RATE_KEYS = ['rate', 'acqRate', 'refiRate'], POINT_KEYS = ['points', 'acqPoints'];
+// DF-RF-STR explicit zero: the Short-Term analyzer reads a 0 in its down payment, occupancy and platform-fee fields as
+// "use the default" (rental.js `|| 20`, `|| 65`, `|| 3`), so Rapid Fire never applies a 0 there — it would screen a deal
+// the analyzer then shows differently. A 0 is refused on the row ("not applied") and the default stays in force.
+// (A 0% property manager IS representable — the analyzer's self-manage switch — and a 0% rate and $0 amounts are honoured.)
+const RF_STR_FLOOR = { down: [1, 100], occ: [1, 100], mgmt: [0.1, 100] };
 export function rfBounds(key, unit) {
   if (RATE_KEYS.includes(key)) return [0, 30];
   if (POINT_KEYS.includes(key)) return [0, 15];
+  if (RF_STR_FLOOR[key]) return RF_STR_FLOOR[key];
   return RF_BOUNDS[unit] || [0, 1e9];
 }
-export const RF_FIELD_LABELS = { price: 'Purchase price', repLow: 'Repairs, low', repHigh: 'Repairs, high', arv: 'ARV', rent: 'Monthly rent' };
+export const RF_FIELD_LABELS = { price: 'Purchase price', repLow: 'Repairs, low', repHigh: 'Repairs, high', arv: 'ARV', rent: 'Monthly rent',
+                                 nightly: 'Nightly rate', strRev: 'Gross monthly revenue' };
 
 export const RF_LABELS = {
   ltv:        'DealFit illustrative modeling assumption',
@@ -56,13 +65,14 @@ export const RF_LABELS = {
 };
 // RF-P2: the two assumptions whose default is the full analyzer's own market starting figure (main.js
 // resolves both through flip.js / ltr.js, regional fallback included). Every other default is unchanged.
-const RF_MARKET_DEFAULTS = { flip: { carry: 'flipCarry' }, hold: { vac: 'vacPct' } };
+const RF_MARKET_DEFAULTS = { flip: { carry: 'flipCarry' }, hold: { vac: 'vacPct' }, str: { occ: 'strOccPct' } };
 // Property-tax fallback: the ONE place the flat rate lives, as a whole-number percent. Used only when no
 // market is selected or the selected market has no tax data. Set to 1.25 by Dan with GPT under Aaron's
 // direction (2026-11-29); changing it is this one line.
 export const RF_TAX_FALLBACK_PCT = 1.25;
 export const RF_DSCR_TARGET = 1.25;       // shown as a screening target only
-export const RF_FLIP_TARGET = 40000;      // the analyzer's default Min profit target with no market selected; a selected market's own target replaces it (RF-P1 F1)
+export const RF_FLIP_TARGET = 40000;
+export const RF_STR_TARGET = 6;           // the Short-Term analyzer's starting cash-on-cash target (v-target), shown as a screening target only      // the analyzer's default Min profit target with no market selected; a selected market's own target replaces it (RF-P1 F1)
 
 // Assumptions per path, in the units the investor sees (whole-number percent, $, months, years).
 // `basis` defaults (taxes / insurance) are computed from the deal and labeled preliminary.
@@ -88,6 +98,21 @@ export const RF_ASSUMPTIONS = {
     { key: 'capex',    label: 'CapEx reserve',                unit: '%',  def: 5 },
     { key: 'tax',      label: 'Property taxes (per year)',    unit: '$',  basis: { tax: true, of: 'price' }, note: RF_LABELS.taxIns },
     { key: 'ins',      label: 'Insurance (per year)',         unit: '$',  basis: { pct: 1.0, of: 'price' }, note: RF_LABELS.taxIns },
+  ],
+  // DF-RF-STR: exactly the Short-Term analyzer's starting figures (index.html / main.js Clear & New Deal: down 20%, rate
+  // 6.75%, occupancy 65% or the market's, platform 3%, a hired manager 8%, taxes + insurance $5,500, maintenance $3,000,
+  // utilities $0, HOA $0, furnishing $15,000) — pinned by tests/rfstr — so an untouched screen and the analyzer agree.
+  str: [
+    { key: 'down',    label: 'Down payment (% of purchase)',          unit: '%', def: 20,    note: RF_LABELS.ltv, financed: true },
+    { key: 'rate',    label: 'Interest rate (30-year)',               unit: '%', def: 6.75,  note: RF_LABELS.rate, financed: true },
+    { key: 'occ',     label: 'Occupancy',                             unit: '%', def: 65 },
+    { key: 'mgmt',    label: 'Platform fee (Airbnb / VRBO)',          unit: '%', def: 3 },
+    { key: 'pm',      label: 'Property manager (0 = self-managed)',   unit: '%', def: 8 },
+    { key: 'tax',     label: 'Taxes + insurance (per year)',          unit: '$', def: 5500,  note: RF_LABELS.taxIns },
+    { key: 'maint',   label: 'Maintenance (per year)',                unit: '$', def: 3000 },
+    { key: 'util',    label: 'Owner-paid utilities (per year)',       unit: '$', def: 0 },
+    { key: 'hoa',     label: 'HOA (per month)',                       unit: '$', def: 0 },
+    { key: 'furnish', label: 'Furnishing / setup (one-time)',         unit: '$', def: 15000 },
   ],
   brrrr: [
     { key: 'acqPct',      label: 'Purchase loan (% of purchase)',        unit: '%',  def: 75,  note: RF_LABELS.ltv, financed: true },
@@ -115,17 +140,20 @@ export function rfInitialState() {
   return {
     strategy: 'flip', brrrr: false,
     price: null, repLow: null, repHigh: null, arv: null, rent: null,
-    financed: { flip: true, hold: true, brrrr: true },
-    overrides: { flip: {}, hold: {}, brrrr: {} },
+    nightly: null, strRev: null, strMode: 'nightly',   // DF-RF-STR: Short-Term revenue as a nightly rate + occupancy, or gross monthly revenue
+    financed: { flip: true, hold: true, brrrr: true, str: true },
+    overrides: { flip: {}, hold: {}, brrrr: {}, str: {} },
     market: null,                                      // the selected market's tax data, holding cost and vacancy (rfSetMarket); null = none selected
     invalid: {},                                       // main fields holding a malformed entry
-    badOverrides: { flip: {}, hold: {}, brrrr: {} },   // assumption entries that are malformed or out of range (not applied)
+    badOverrides: { flip: {}, hold: {}, brrrr: {}, str: {} },   // assumption entries that are malformed or out of range (not applied)
   };
 }
-export function rfPath(state) { return state.strategy === 'hold' ? (state.brrrr ? 'brrrr' : 'hold') : 'flip'; }
-export function rfSetStrategy(state, strategy) { return { ...state, strategy: strategy === 'hold' ? 'hold' : 'flip' }; }
+export function rfPath(state) { return state.strategy === 'str' ? 'str' : state.strategy === 'hold' ? (state.brrrr ? 'brrrr' : 'hold') : 'flip'; }
+export function rfSetStrategy(state, strategy) { return { ...state, strategy: strategy === 'hold' || strategy === 'str' ? strategy : 'flip' }; }
 export function rfSetBrrrr(state, on) { return { ...state, brrrr: !!on }; }
-const FIELDS = ['price', 'repLow', 'repHigh', 'arv', 'rent'];
+// DF-RF-STR: how the Short-Term revenue is entered. Switching keeps both figures (as switching strategy keeps every field).
+export function rfSetStrMode(state, mode) { return { ...state, strMode: mode === 'monthly' ? 'monthly' : 'nightly' }; }
+const FIELDS = ['price', 'repLow', 'repHigh', 'arv', 'rent', 'nightly', 'strRev'];
 // `invalid` true = the investor typed something that is not a dollar amount: the field counts as empty
 // AND the screen says so (never a number).
 export function rfSetField(state, key, value, invalid = false) {
@@ -167,8 +195,14 @@ export function rfSetMarket(state, market) {
   // RF-P1 F1 (fix 2026-12-14): the market's own Fix & Flip profit target, so the stress check grades a flip the way the
   // analyzer will (Myrtle Beach: $28,000, not the fixed $40,000). Kept only as a finite whole-dollar figure from $10,000 up.
   const ft = +market.flipTarget, flipTarget = Number.isFinite(ft) && ft >= 10000 && ft <= 10000000 ? Math.round(ft) : null;
+  // DF-RF-STR: the Short-Term analyzer's own market starting figures (rental.js strMarketStart): the occupancy it sets and
+  // the nightly range it holds — city data, or the region's estimate (`strCity` says which). The range is a hint only.
+  const st = market.str && typeof market.str === 'object' ? market.str : null;
+  const adr = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 100000 ? v : null;
+  const strAdr = st && adr(st.adrLow) != null && adr(st.adrHigh) != null && st.adrLow <= st.adrHigh ? [st.adrLow, st.adrHigh] : null;
   return { ...state, market: { id: String(market.id), label: String(market.label || market.id), taxPct,
-                               vacPct: usable(market.vacPct, 'vac', '%'), flipTarget } };
+                               vacPct: usable(market.vacPct, 'vac', '%'), flipTarget,
+                               strOccPct: st ? usable(st.occPct, 'occ', '%') : null, strAdr, strCity: !!(st && st.city) } };
 }
 // RF-P2: the market default for the Flip holding cost or the Hold vacancy, with the row note saying where it
 // came from. null = an assumption this does not apply to (its fixed default and note stand).
@@ -187,7 +221,8 @@ export function rfMarketDefault(state, path, key) {
       note: 'Estimate: property tax ' + tr.pct + '% of purchase price a year (' + (tr.source === 'market' ? mk.label + ' market rate' : 'flat placeholder')
         + ') + $' + RF_HOLD_FIXED + ' insurance, utilities & upkeep (placeholders) \u00b7 ' + RF_LABELS.marketEstimate };
   }
-  if (mk && mk[field] != null) return { value: mk[field], source: 'market', note: 'Market estimate: ' + mk.label + ' · ' + RF_LABELS.marketEstimate };
+  if (mk && mk[field] != null) return { value: mk[field], source: 'market',
+    note: 'Market estimate: ' + mk.label + (field === 'strOccPct' && !mk.strCity ? ' (regional figure)' : '') + ' · ' + RF_LABELS.marketEstimate };
   return { value: null, source: 'default', note: RF_LABELS.dealfitDefault };
 }
 // RF-P1 F2 (Dan / GPT D4, 2026-12-02): the last sentence of the transfer note, by analyzer. Flip and Hold carry an
@@ -195,6 +230,7 @@ export function rfMarketDefault(state, path, key) {
 export const RF_FULL_NOTE_END = Object.freeze({
   flip: 'A holding cost you enter here carries over; otherwise the full analyzer starts from the same holding cost shown here. Its other assumptions are its own.',
   ltr: 'A vacancy you enter here carries over; otherwise the full analyzer starts from the same vacancy shown here. Its other assumptions are its own.',
+  rental: 'An assumption you enter here carries over; otherwise the full analyzer starts from the same figures shown here.',
   brrr: 'The full analyzer uses its own assumptions.',
 });
 // The rate behind the property-tax default, with its label: the selected market's data, or the flat
@@ -242,14 +278,19 @@ export function rfMissing(state, path = rfPath(state)) {
   if (state.repLow == null && state.repHigh == null) need.push('repairs');
   if ((path === 'flip' || path === 'brrrr') && !(state.arv > 0)) need.push('arv');
   if ((path === 'hold' || path === 'brrrr') && !(state.rent > 0)) need.push('rent');
+  if (path === 'str') { const k = rfStrRevenueKey(state); if (!(state[k] > 0)) need.push(k); }
   return need;
 }
+// DF-RF-STR: the one Short-Term revenue field in use (the other keeps its value, unused).
+export function rfStrRevenueKey(state) { return state.strMode === 'monthly' ? 'strRev' : 'nightly'; }
 export const RF_PROMPTS = {
   invalid: 'Not a valid dollar amount — use numbers only (for example 250,000).',
   price:   'Enter the purchase price.',
   repairs: 'Enter a repair estimate (low and high; enter 0 if none).',
   arv:     'Enter the ARV (after-repair value).',
   rent:    'Enter the monthly rent to see Hold results.',
+  nightly: 'Enter the expected nightly rate to see Short-Term results.',
+  strRev:  'Enter the expected gross monthly revenue to see Short-Term results.',
   order:   'Repair low must not be higher than repair high.',
 };
 
@@ -257,6 +298,7 @@ export const RF_PROMPTS = {
 export const RF_RESULT_LABELS = {
   flip:  [['profit', 'Estimated net profit'], ['cash', 'Total project cash required'], ['loan', 'Illustrative loan amount']],
   hold:  [['cashflow', 'Estimated monthly cash flow'], ['cash', 'Total initial cash required (incl. repairs)'], ['dscr', 'Estimated DSCR']],
+  str:   [['cashflowYr', 'Estimated annual cash flow'], ['cash', 'Estimated total initial cash (incl. repairs and furnishing)'], ['dscr', 'Estimated DSCR']],
   brrrr: [['left', 'Capital left in after refinance'], ['before', 'Capital required before refinance'], ['cashflow', 'Post-refinance monthly cash flow']],
 };
 
@@ -292,6 +334,27 @@ export function rfRunBrrrr(state, rep) {
   return { m: computeBrrr(inp), inp, financed };
 }
 
+// DF-RF-STR: the Short-Term analyzer takes revenue as ANNUAL revenue at 100% occupancy (rental.js v-rent) plus an
+// occupancy. Rapid Fire's two quick forms are only re-expressed in that unit — no financial formula: a nightly rate is a
+// year of nights (365) at the occupancy shown; gross monthly revenue is what the analyzer itself says to do with booked
+// revenue ("already includes occupancy — enter it here and set Occupancy to 100%", index.html), i.e. twelve months at 100%.
+// The annual figure is whole dollars, as the analyzer's money field holds it, so the screen and the analyzer get the same input.
+export const RF_NIGHTS_PER_YEAR = 365, RF_MONTHS_PER_YEAR = 12;
+export function rfStrRevenue(state) {
+  const a = valuesOf(rfAssumptions(state, 'str'));
+  if (state.strMode === 'monthly') return { annual: Math.round(state.strRev * RF_MONTHS_PER_YEAR), occPct: 100, occFrom: 'revenue' };
+  return { annual: Math.round(state.nightly * RF_NIGHTS_PER_YEAR), occPct: a.occ, occFrom: 'occupancy' };
+}
+export function rfRunStr(state) {
+  const a = valuesOf(rfAssumptions(state, 'str'));
+  const financed = !!state.financed.str;
+  const rev = rfStrRevenue(state);
+  // The analyzer's own reading (rental.js analyzeRental): whole-number percents / 100; all cash = 100% down (no loan).
+  const inp = { price: state.price, rent: rev.annual, down: financed ? a.down / 100 : 1, occ: rev.occPct / 100, mgmt: a.mgmt / 100, pm: a.pm / 100,
+                tax: a.tax, maint: a.maint, furnish: a.furnish, tgtCoc: RF_STR_TARGET, interestRate: a.rate / 100, util: a.util, hoa: a.hoa };
+  return { m: computeStr(inp), inp, financed, rev };
+}
+
 // ── The model the screen renders ──
 export function rapidFireModel(state) {
   const path = rfPath(state);
@@ -300,7 +363,8 @@ export function rapidFireModel(state) {
   const need = rfMissing(state, path);
   const lo0 = state.repLow == null ? state.repHigh : state.repLow;
   const hi0 = state.repHigh == null ? state.repLow : state.repHigh;
-  const relevant = ['price', 'repLow', 'repHigh', ...(path !== 'hold' ? ['arv'] : []), ...(path !== 'flip' ? ['rent'] : [])];
+  const relevant = ['price', 'repLow', 'repHigh', ...(path === 'flip' || path === 'brrrr' ? ['arv'] : []), ...(path === 'hold' || path === 'brrrr' ? ['rent'] : []),
+                    ...(path === 'str' ? [rfStrRevenueKey(state)] : [])];
   const invalidFields = relevant.filter((k) => (state.invalid || {})[k]);
   const errors = [...(invalidFields.length ? ['invalid'] : []), ...(lo0 != null && hi0 != null && lo0 > hi0 ? ['order'] : [])];
   const base = { path, assumptions, financed: !!state.financed[path], flags: [], warnings: [], invalidFields };
@@ -338,6 +402,22 @@ export function rapidFireModel(state) {
     if (R.m.cashFlowMo < 0) warnings.push('Negative monthly cash flow.');
     if (R.m.marginOfSafety === 'fails') warnings.push('Fails the stress check (rent −5%, vacancy +3 pts, rate +0.5%).');
     for (const w of plausibilityWarnings(R.m)) warnings.push(w.label + ' ' + w.message);
+  } else if (path === 'str') {
+    const R = rfRunStr(state);   // the Short-Term engine has no repair input: repairs only add to the cash required
+    const m = R.m, one = (x) => Math.round(x * 10) / 10;
+    at('cashflowYr').value = single(m.cashflow);
+    at('cashflowYr').note = 'After platform fees, management, taxes + insurance, maintenance, utilities, HOA and the modeled debt · '
+      + 'cash-on-cash ' + one(m.coc) + '%, cap rate ' + one(m.capRate) + '% (before repairs, as the full analyzer computes them)';
+    at('cash').value = pair(m.downAmt + repLow, m.downAmt + repHigh);
+    at('cash').note = (R.financed ? 'Down payment' : 'Purchase price (all cash)') + ' + furnishing + repairs · no closing costs are modeled';
+    at('dscr').value = m.debt > 0 ? single(m.dscr) : null;
+    at('dscr').note = m.debt > 0 ? 'Target ' + RF_DSCR_TARGET.toFixed(2) + ' — ' + RF_LABELS.dscrTarget : 'All-cash view: no debt to cover';
+    flags.push(RF_LABELS.noCarry);
+    if (R.rev.occFrom === 'revenue') flags.push('Gross monthly revenue is treated as booked revenue (occupancy already in it), so the full analyzer gets twelve months of it at 100% occupancy.');
+    if (m.debt > 0 && m.dscr < 1.0) warnings.push('Revenue does not cover the modeled debt (DSCR below 1.00).');
+    else if (m.debt > 0 && m.dscr < RF_DSCR_TARGET) warnings.push('Below the ' + RF_DSCR_TARGET.toFixed(2) + ' DSCR screening target.');
+    if (m.cashflow < 0) warnings.push('Negative annual cash flow.');
+    if (m.cls === 'pass') warnings.push('Cash-on-cash of ' + one(m.coc) + '% is below the ' + RF_STR_TARGET + '% starting target the full analyzer uses (or its cap rate is under 4.5%).');
   } else {
     const L = rfRunBrrrr(state, repLow), H = rfRunBrrrr(state, repHigh);
     at('left').value = pair(L.m.capitalLeft, H.m.capitalLeft);
@@ -372,6 +452,28 @@ export function rfCarryOver(state) {
              note: 'Carries your price, ARV, high repair estimate and the illustrative loan.' + NEW,
              fields: { 'f-ask': state.price, 'f-arv': state.arv, 'f-rep': rep, 'f-loan': r.loan > 0 ? r.loan : '' },
              assumed: { 'f-loan': r.loan > 0 && !has('loanPct') }, expenses: {}, assumptionFields: { 'f-carry': 'carry' }, pageNote: '' };
+  }
+  if (path === 'str') {
+    // DF-RF-STR: the Short-Term analyzer (saved-deal type 'rental', page Rentals, sub-view Short-Term). Price, revenue and
+    // occupancy are written; an occupancy that is Rapid Fire's DEFAULT (the market's or 65%) is written as a default, never
+    // as the investor's own, so the analyzer's market preset may set the same figure. Gross monthly revenue goes in at 100%
+    // occupancy (the investor's choice of entry, so it is theirs). All cash = 100% down, theirs. Taxes + insurance carry only
+    // if entered (rfExpenseCarry); any other assumption only if entered (rfAssumptionCarry); a 0% manager turns the analyzer's
+    // self-manage switch on, which is how it holds a 0% fee. Owner-paid utilities start at the form's own $0 in every new draft.
+    const repTxt = rep > 0 ? (lo !== rep ? usd(lo) + '\u2013' + usd(rep) : usd(rep)) : '';
+    const rev = rfStrRevenue(state), occEntered = has('occ') || rev.occFrom === 'revenue';
+    const fields = { 'v-price': state.price, 'v-rent': rev.annual, 'v-occ': rev.occPct };
+    if (!state.financed.str) fields['v-down'] = 100;
+    const assumptionFields = { 'v-down': 'down', 'v-interest-rate': 'rate', 'v-mgmt': 'mgmt', 'v-pm': 'pm', 'v-maint': 'maint', 'v-util': 'util', 'v-hoa': 'hoa', 'v-furnish': 'furnish' };
+    if (!state.financed.str) delete assumptionFields['v-down'];
+    return { type: 'rental', page: 'rental', view: 'str',
+             note: 'Carries your price, revenue and occupancy.' + (repTxt ? ' The Short-Term analyzer has no repair field, so its cash figures leave out your repairs (' + repTxt + ').' : '')
+               + ' Taxes and insurance carry only if you entered them here.' + NEW,
+             fields, assumed: { 'v-occ': !occEntered }, exactFields: { 'v-occ': true, 'v-down': true },
+             expenses: { 'v-tax': 'tax' }, assumptionFields,
+             toggles: has('pm') && o.pm === 0 ? { 'self-manage-toggle': true } : {},
+             fresh: ['v-util'],
+             pageNote: repTxt ? 'From Rapid Fire: your repairs (' + repTxt + ') are not in this analyzer\u2019s cash figures. It has no repair field, so add them to your own cash plan.' : '' };
   }
   if (path === 'hold') {
     const repTxt = rep > 0 ? (lo !== rep ? usd(lo) + '\u2013' + usd(rep) : usd(rep)) : '';
@@ -419,6 +521,13 @@ export function rfAssumptionCarry(state, path = rfPath(state)) {
 }
 // Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"
 // (below zero there is a good outcome: cash back), never for DSCR.
+// DF-RF-STR: the nightly-rate hint — the market's range the Short-Term analyzer holds (a hint, never a value: a missing
+// rate is a prompt). null = no market selected, or no range.
+export function rfStrHint(state) {
+  const mk = state.market;
+  if (!mk || !mk.strAdr) return null;
+  return 'Market range: ' + usd(mk.strAdr[0]) + '\u2013' + usd(mk.strAdr[1]) + ' a night (est.) \u00b7 ' + mk.label + (mk.strCity ? '' : ' (regional figure)');
+}
 export function rfValueClass(key, v) {
   if (!v || key === 'dscr' || key === 'left') return '';
   return v.high < 0 ? 'rf-neg' : '';

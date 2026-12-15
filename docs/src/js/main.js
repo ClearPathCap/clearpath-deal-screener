@@ -2,7 +2,7 @@
 
 import { analyzeFlip, setFlipPreset, resetFlip, getLastFlipResult, clearLastFlipResult,
          refreshFlipSummaries, openFlipDetails, flipCarryForMarket, FLIP_ZERO_OK, flipZeroEntered, markFlipLegacyZeros } from './flip.js';
-import { analyzeRental, setRentalPreset, resetRental, clearLastRentalResult, getLastRentalResult } from './rental.js';
+import { analyzeRental, setRentalPreset, resetRental, clearLastRentalResult, getLastRentalResult, strMarketStart } from './rental.js';
 import { analyzeLtr, setLtrPreset, resetLtr, getLastLtrResult, clearLastLtrResult, ltrVacancyPct } from './ltr.js';
 import { analyzeBrrr, setBrrrPreset, resetBrrr, clearLastBrrrResult, getLastBrrrResult } from './brrr.js';
 import { setRepairTier, calcRepair, useRepairEstimate,
@@ -57,7 +57,7 @@ import { canStepBack, topSheet } from './viewstack.js';   // native-readiness: A
 import { AUTH_LINK_PARAMS } from './signinCode.js';   // native-readiness: an app deep link carries the same sign-in link parameters a browser visit would
 import { fetchMarketIntel } from './marketIntel.js';
 import { initGuideTips, guideModeChanged } from './guideTips.js';   // wave 2026-12-13: Guide mode = tappable terms + one compact explanation sheet
-import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfOpenFullAnalyzer, rfBack, rfForgetCarry, rfConfirmReplace, rfCancelReplace } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
+import { initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfUiSetStrMode, rfOpenFullAnalyzer, rfBack, rfForgetCarry, rfConfirmReplace, rfCancelReplace } from './rapidFireView.js';   // Rapid Fire any-exit v1: one screen over the existing engines
 import { hydratePipeline, clearPipelineCache, getDeals, dropForeignPipeline,
          pipelineLoadState, PIPELINE_ALLOWANCE } from './storage.js';
 import { currentResultFor, onPipelineReloaded } from './pipeline.js';
@@ -2763,6 +2763,7 @@ Object.assign(window, {
   openRapidFire,
   rfSetStrategy: rfUiSetStrategy,
   rfSetBrrrr: rfUiSetBrrrr,
+  rfSetStrMode: rfUiSetStrMode,   // DF-RF-STR
   rfOpenFullAnalyzer,
   rfBack,
   rfConfirmReplace,
@@ -2878,7 +2879,9 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
   getMarket: () => { const slot = _activeSlot < getUnlockedSlotCount() && getMarketForSlot(_activeSlot) ? _activeSlot : 0; const id = getMarketForSlot(slot);
                      return id ? { id, label: getMarketLabel(id), taxRate: LTR_MARKETS[id]?.taxRate, vacPct: ltrVacancyPct(id),
                                   // RF-P1 F1 (fix 2026-12-14): the profit target the Fix & Flip analyzer starts this market with (setFlipPreset's rule)
-                                  flipTarget: (() => { try { const m = getFlipMarket(id); return Math.max(10000, Math.round(((m && m.medianArv) || 300000) * 0.09 / 1000) * 1000); } catch { return null; } })() } : null; },
+                                  flipTarget: (() => { try { const m = getFlipMarket(id); return Math.max(10000, Math.round(((m && m.medianArv) || 300000) * 0.09 / 1000) * 1000); } catch { return null; } })(),
+                                  // DF-RF-STR: the occupancy and nightly range the Short-Term analyzer starts this market with (rental.js strMarketStart)
+                                  str: (() => { try { return strMarketStart(id); } catch { return null; } })() } : null; },
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();

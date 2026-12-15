@@ -1126,6 +1126,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 .rf-brrrr[hidden],.rf-swap .field[hidden]{display:none}
 .rf-brrrr input{width:20px;height:20px;accent-color:var(--accent)}
 .rf-swap.rf-one{grid-template-columns:1fr}   /* one swap field (Flip: ARV; Hold: rent) spans the row; BRRRR shows both */
+.rf-seg.rf-seg3{grid-template-columns:1fr 1fr 1fr}   /* DF-RF-STR: Fix & Flip · Hold · Short-Term */
+.rf-str[hidden],.rf-str .field[hidden],.rf-str .field-row[hidden],.rf-swap[hidden],.rf-str .field-hint[hidden],.rf-str .rf-aerr[hidden]{display:none}
 .rf-prompt{font-size:var(--fs-label);color:var(--warn);margin:var(--sp-3) 0 0}
 .rf-prompt[hidden]{display:none}
 .rf-results{display:grid;grid-template-columns:1fr;gap:6px;margin:var(--sp-3) 0 0}

@@ -6,26 +6,28 @@ import { escapeHtml } from './format.js';
 import {
   rfInitialState, rfPath, rfSetStrategy, rfSetBrrrr, rfSetField, rfSetFinanced, rfSetOverride,
   rapidFireModel, rfCarryOver, rfReadMoney, rfReadNumber, rfValueClass, rfClearBad, RF_LABELS,
-  rfSetMarket, rfExpenseCarry, rfAssumptionCarry, RF_FULL_NOTE_END,
+  rfSetMarket, rfExpenseCarry, rfAssumptionCarry, RF_FULL_NOTE_END, rfSetStrMode, rfAssumptions, rfStrHint,
 } from './rapidFire.js';
 
 let _state = rfInitialState();
 let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null, clearDeal: null,
               reviewing: null, openModal: null, closeModal: null };
 // What Rapid Fire's last transfer into each analyzer carried, and the analyzer's whole form right after it.
-const _lastCarry = { flip: null, ltr: null, brrr: null };
-const FORM = { flip: 'page-flip', ltr: 'rental-view-ltr', brrr: 'rental-view-brrr' };
-const ANALYZER_NAME = { flip: 'Fix & Flip', ltr: 'Long-Term Rental', brrr: 'BRRRR' };
+// DF-RF-STR: 'rental' is the Short-Term analyzer — its saved-deal type, Clear & New Deal key and review key (main.js).
+const _lastCarry = { flip: null, ltr: null, brrr: null, rental: null };
+const FORM = { flip: 'page-flip', ltr: 'rental-view-ltr', brrr: 'rental-view-brrr', rental: 'rental-view-str' };
+const ANALYZER_NAME = { flip: 'Fix & Flip', ltr: 'Long-Term Rental', brrr: 'BRRRR', rental: 'Short-Term Rental' };
 let _pendingTransfer = false;
 const LOAN_FIELD = { flip: 'f-loan', brrr: 'b-acqloan' };
-const PRICE_FIELD = { flip: 'f-ask', ltr: 'l-price', brrr: 'b-price' };
+const PRICE_FIELD = { flip: 'f-ask', ltr: 'l-price', brrr: 'b-price', rental: 'v-price' };
 let _assumptionPath = null;           // which path (and market) the assumption list on screen was built for
 let _statusTimer = 0;
 let _openedFrom = 'card';             // 'card' (Fix & Flip's card), 'rental' (the Rentals card, ordinary entry) or 'return' (back from a transfer)
 let _returnY = 0;                     // Rapid Fire's scroll position at the last transfer, restored by the Rentals card's return
 
 const $ = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
-const MAIN_FIELDS = { 'rf-price': 'price', 'rf-rep-low': 'repLow', 'rf-rep-high': 'repHigh', 'rf-arv': 'arv', 'rf-rent': 'rent' };
+const MAIN_FIELDS = { 'rf-price': 'price', 'rf-rep-low': 'repLow', 'rf-rep-high': 'repHigh', 'rf-arv': 'arv', 'rf-rent': 'rent',
+                      'rf-nightly': 'nightly', 'rf-str-rev': 'strRev' };
 
 export function rapidFireState() { return _state; }
 
@@ -33,10 +35,11 @@ export function rapidFireState() { return _state; }
 function money(n) { const r = Math.round(Math.abs(n)); return (n < 0 && r !== 0 ? '\u2212$' : '$') + r.toLocaleString('en-US'); }   // DF-FORMAT-NEG: one rounding rule
 export function rfFormatValue(key, v) {
   if (v == null) return '—';
-  const one = (x) => key === 'dscr' ? x.toFixed(2) : money(x) + (key === 'cashflow' ? '/mo' : '');
+  const one = (x) => key === 'dscr' ? x.toFixed(2) : money(x) + (key === 'cashflow' ? '/mo' : key === 'cashflowYr' ? '/yr' : '');
   return v.isRange ? one(v.low) + ' – ' + one(v.high) : one(v.low);
 }
 function numShown(a) { return a.unit === '$' ? Math.round(a.value).toLocaleString('en-US') : String(a.value); }
+// DF-RF-STR: the annual cash flow reads "/yr" (the Short-Term analyzer's own annual figure; no division is made here).
 
 export function initRapidFire(deps = {}) {
   _deps = { ..._deps, ...deps };
@@ -51,6 +54,14 @@ export function initRapidFire(deps = {}) {
       _state = rfSetField(_state, key, r.value, r.invalid);
       render();
     });
+  }
+  // DF-RF-STR: occupancy sits beside the nightly rate on the screen, but it is the Short-Term path's occupancy assumption
+  // (default the market's starting figure, else 65%), read and bounded exactly like every assumption row.
+  const occ = $('rf-occ');
+  if (occ && !occ.dataset.rfWired) {
+    occ.dataset.rfWired = '1';
+    occ.addEventListener('input', () => { const r = rfReadNumber(occ.value, '%'); _state = rfSetOverride(_state, 'str', 'occ', r.value, r.invalid); renderOcc(false); renderResults(); });
+    occ.addEventListener('change', () => renderOcc(true));   // a cleared field shows its default again
   }
   const list = $('rf-assumption-list');
   if (list && !list.dataset.rfWired) {
@@ -112,6 +123,7 @@ export const RF_FIELD_ACTIONS = Object.freeze({
   flip: Object.freeze({ 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep', 'rep-undo': 'f-rep' }),   // "Use DealFit midpoint", "Use midpoint estimate", its Undo (audit 2026-12-10)
   ltr: Object.freeze({}),
   brrr: Object.freeze({}),
+  rental: Object.freeze({}),   // DF-RF-STR: the Short-Term analyzer has no button that writes a deal field in code
 });
 // RF-P1 H2 (Dan / GPT, 2026-12-02): the field becomes the investor's only when the action SUCCEEDS. Each action
 // writes its own success signal: "Use DealFit midpoint" sets dfAdopted (flip.js adoptDealFitTarget), "Use midpoint
@@ -179,7 +191,7 @@ function syncMarket() {
 // sub-view and for every account. While a rental analyzer holds a Rapid Fire transfer it is that analyzer's way back (the
 // reviewed return, rfReturn); otherwise it is an ordinary entry, and Back returns to Rentals as it was left.
 export function openRapidFire(from) {
-  if (from === 'rental' && (_lastCarry.ltr || _lastCarry.brrr)) { rfReturn(); return; }
+  if (from === 'rental' && (_lastCarry.ltr || _lastCarry.brrr || _lastCarry.rental)) { rfReturn(); return; }
   _openedFrom = from === 'rental' ? 'rental' : 'card';
   if (_deps.showPage) _deps.showPage('rapid');
   render();
@@ -208,27 +220,53 @@ export function rfReturn() {
 }
 
 export function rfUiSetStrategy(strategy) { _state = rfSetStrategy(_state, strategy); render(); }
+export function rfUiSetStrMode(mode) { _state = rfSetStrMode(_state, mode); render(); }   // DF-RF-STR
 export function rfUiSetBrrrr(on) { _state = rfSetBrrrr(_state, on); render(); }
 
 function render() {
   if (typeof document === 'undefined' || !$('page-rapid')) return;
   syncMarket();
   const path = rfPath(_state);
-  const isHold = _state.strategy === 'hold';
-  const rFlip = $('rf-s-flip'), rHold = $('rf-s-hold');
-  if (rFlip) rFlip.checked = !isHold;
+  const isHold = _state.strategy === 'hold', isStr = path === 'str';
+  const rFlip = $('rf-s-flip'), rHold = $('rf-s-hold'), rStr = $('rf-s-str');
+  if (rFlip) rFlip.checked = !isHold && !isStr;
   if (rHold) rHold.checked = isHold;
+  if (rStr) rStr.checked = isStr;
   const bWrap = $('rf-brrrr-wrap'); if (bWrap) bWrap.hidden = !isHold;
   const bBox = $('rf-brrrr'); if (bBox) bBox.checked = !!_state.brrrr;
   const arvF = $('rf-arv-field'); if (arvF) arvF.hidden = !(path === 'flip' || path === 'brrrr');
   const rentF = $('rf-rent-field'); if (rentF) rentF.hidden = !(path === 'hold' || path === 'brrrr');
-  const swap = arvF && arvF.parentNode; if (swap && swap.classList) swap.classList.toggle('rf-one', path !== 'brrrr');
+  const swap = arvF && arvF.parentNode; if (swap && swap.classList) { swap.classList.toggle('rf-one', path !== 'brrrr'); swap.hidden = isStr; }
+  // DF-RF-STR: the Short-Term inputs — a nightly rate with occupancy, or gross monthly revenue (both kept when switching).
+  const strBox = $('rf-str-fields'); if (strBox) strBox.hidden = !isStr;
+  const monthly = _state.strMode === 'monthly';
+  const mN = $('rf-str-mode-nightly'), mM = $('rf-str-mode-monthly');
+  if (mN) mN.checked = !monthly;
+  if (mM) mM.checked = monthly;
+  const nRow = $('rf-str-nightly-row'); if (nRow) nRow.hidden = monthly;
+  const rRow = $('rf-str-rev-row'); if (rRow) rRow.hidden = !monthly;
+  const hint = $('rf-nightly-hint'); if (hint) { const h = rfStrHint(_state); hint.textContent = h || ''; hint.hidden = !h; }
+  renderOcc(false);
   for (const [id, key] of Object.entries(MAIN_FIELDS)) {
     const el = $(id); if (!el) continue;
     if ((_state.invalid || {})[key]) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
   }
   renderAssumptions(_assumptionPath !== assumptionKey());
   renderResults();
+}
+// DF-RF-STR: the occupancy field beside the nightly rate — the same value, tag, note and "not applied" message as an
+// assumption row. The field being typed in is never rewritten, unless `settle` after the investor leaves it.
+function renderOcc(settle) {
+  const el = $('rf-occ');
+  if (!el) return;
+  const a = rfAssumptions(_state, 'str').find((x) => x.key === 'occ');
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  if (a.tag === 'defaulted' && !a.bad && (el !== active || settle)) el.value = numShown(a);
+  if (a.bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+  const tag = $('rf-occ-tag'); if (tag) tag.textContent = a.bad ? 'not applied' : a.tag;
+  const note = $('rf-occ-note'); if (note && note.textContent !== (a.note || '')) note.textContent = a.note || '';
+  const err = $('rf-occ-err');
+  if (err) { err.hidden = !a.bad; err.textContent = a.bad ? 'Enter a number from ' + a.bounds[0] + ' to ' + a.bounds[1] + '. Using the default until then.' : ''; }
 }
 // The assumption list is rebuilt when the path or the market changes (the tax row's label follows the market).
 function assumptionKey() { return rfPath(_state) + '|' + ((_state.market && _state.market.id) || ''); }
@@ -288,7 +326,7 @@ function renderAssumptions(rebuild, settle = false) {
     list.innerHTML =
       '<label class="rf-fin"><input type="checkbox" id="rf-financed"' + (financed ? ' checked' : '') + ' aria-describedby="rf-fin-note"> Model with financing</label>'
       + '<p class="rf-anote" id="rf-fin-note">' + escapeHtml(RF_LABELS.financing) + '. Turn off for an all-cash view.</p>'
-      + m.assumptions.map((a) => {
+      + m.assumptions.filter((a) => !(path === 'str' && a.key === 'occ')).map((a) => {   // DF-RF-STR: occupancy is on the screen itself
         const id = 'rf-a-' + a.key;
         const desc = 'rf-t-' + a.key + (a.note ? ' rf-n-' + a.key : '') + ' rf-e-' + a.key;
         return '<div class="rf-arow" data-rf-row="' + a.key + '"' + (a.financed && !financed ? ' hidden' : '') + '>'
@@ -305,6 +343,7 @@ function renderAssumptions(rebuild, settle = false) {
   }
   const active = typeof document !== 'undefined' ? document.activeElement : null;
   for (const a of m.assumptions) {
+    if (path === 'str' && a.key === 'occ') continue;   // DF-RF-STR: renderOcc
     const tag = list.querySelector('[data-rf-tag="' + a.key + '"]'); if (tag) tag.textContent = a.bad ? 'not applied' : a.tag;
     const nt = $('rf-n-' + a.key); if (nt && a.note && nt.textContent !== a.note) nt.textContent = a.note;   // RF-P1 H8: the note follows entered / defaulted
     const err = list.querySelector('[data-rf-err="' + a.key + '"]');
@@ -343,6 +382,7 @@ const DETAILS = {
   flip: ['f-addr', 'f-city', 'f-state', 'f-ptype', 'f-units', 'sqft'],
   ltr:  ['l-addr', 'l-city', 'l-state', 'l-ptype', 'l-units'],
   brrr: ['b-addr', 'b-city', 'b-state', 'b-ptype', 'b-units'],
+  rental: ['v-addr', 'v-city', 'v-state', 'v-county', 'v-zip', 'v-ptype', 'v-units'],   // DF-RF-STR (its County and ZIP are typed details too)
 };
 function htmlDefault(el) {
   if (el.tagName === 'SELECT') {
@@ -394,6 +434,9 @@ export function rfOpenFullAnalyzer(opts = {}) {
   }
   if (_deps.clearDeal) _deps.clearDeal(c.type);                  // rule 1: a new draft (ends a review; saves nothing)
   freshSelects(c.type);                                            // F2: the property type starts at its default too
+  // DF-RF-STR: a control the analyzer's Clear & New Deal leaves as it was (Short-Term: owner-paid utilities) starts at the
+  // form's own HTML default in Rapid Fire's new draft, so no previous deal's figure reaches the screen it is compared with.
+  for (const id of c.fresh || []) { const el = $(id); if (el) { el.value = htmlDefault(el); if (el.dataset) { delete el.dataset.userEdited; delete el.dataset.reviewPrefill; delete el.dataset.rfInvestor; delete el.dataset.rfCarried; } } }
   const written = [];
   const put = (el, v, own, exact = false) => {
     el.value = v === '' ? '' : exact ? String(v) : Math.round(v).toLocaleString('en-US');   // RF-P2: `exact` keeps an entered percent such as 5.5 as typed
@@ -405,7 +448,7 @@ export function rfOpenFullAnalyzer(opts = {}) {
     const el = $(id);
     if (!el || v == null) continue;
     const assumed = !!(c.assumed && c.assumed[id]);
-    put(el, v, !assumed);                 // the investor's own number: market presets must not replace it
+    put(el, v, !assumed, !!(c.exactFields && c.exactFields[id]));   // the investor's own number: market presets must not replace it (DF-RF-STR: a percent is written as is)
     if (assumed) el.dataset.rfDefault = '1'; else delete el.dataset.rfDefault;
     written.push(el);
   }
@@ -414,6 +457,14 @@ export function rfOpenFullAnalyzer(opts = {}) {
   _returnY = (typeof window !== 'undefined' && window.scrollY) || 0;   // read before the page changes (showPage scrolls to the top)
   navigate(c);
   for (const el of written) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch {} }
+  // DF-RF-STR: a switch the analyzer uses to hold a value (Short-Term: self-managed = a 0% manager), turned on through its own
+  // handler (an untrusted change event: the analyzer's own code runs, and it is not counted as the investor's edit).
+  for (const [id, on] of Object.entries(c.toggles || {})) {
+    const el = $(id); if (!el) continue;
+    el.checked = !!on;
+    if (el.dataset) el.dataset.rfCarried = '1';
+    try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch {}
+  }
   const note = $('rf-carried-' + c.type);
   if (note) { note.textContent = c.pageNote || ''; note.hidden = !c.pageNote; }
   _lastCarry[c.type] = { snap: formSnapshot(c.type) };

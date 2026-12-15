@@ -524,6 +524,7 @@
   <div class="slabel">Market Regions</div>
   <div class="market-slots" id="rental-slots"></div>
   <div class="review-banner" id="rental-review-banner" style="display:none"></div>
+  <p class="rf-carried" id="rf-carried-rental" role="status" hidden></p>
 
   <div class="slabel">Property Info</div>
   <div class="field full">
@@ -1129,12 +1130,13 @@
       </div>
     </div>
   </div>
-  <p class="rf-lede">Screen a deal as a flip or a hold in seconds. Estimates only.</p>
+  <p class="rf-lede">Screen a deal as a flip, a hold or a short-term rental in seconds. Estimates only.</p>
 
-  <fieldset class="rf-seg">
+  <fieldset class="rf-seg rf-seg3">
     <legend class="sr-only">Exit strategy</legend>
     <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-flip" value="flip" checked onchange="rfSetStrategy('flip')"><span>Fix &amp; Flip</span></label>
     <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-hold" value="hold" onchange="rfSetStrategy('hold')"><span>Hold</span></label>
+    <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-str" value="str" onchange="rfSetStrategy('str')"><span>Short-Term</span></label>
   </fieldset>
   <label class="rf-brrrr" id="rf-brrrr-wrap" hidden><input type="checkbox" id="rf-brrrr" onchange="rfSetBrrrr(this.checked)"> Refinance after rehab (BRRRR)</label>
 
@@ -1160,6 +1162,32 @@
     <div class="field" id="rf-rent-field" hidden>
       <label for="rf-rent">Monthly rent</label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="rf-rent" class="has-pfx" placeholder="e.g. 2,000" data-currency></div>
+    </div>
+  </div>
+  <!-- DF-RF-STR (2026-12-14): Short-Term revenue, as a nightly rate with occupancy or as gross monthly revenue. Results come from the Short-Term analyzer's own engine (strFinance.js). -->
+  <div class="rf-str" id="rf-str-fields" hidden>
+    <fieldset class="rf-seg">
+      <legend class="sr-only">Short-term revenue</legend>
+      <label class="rf-opt"><input type="radio" name="rf-str-mode" id="rf-str-mode-nightly" value="nightly" checked onchange="rfSetStrMode('nightly')"><span>Nightly rate</span></label>
+      <label class="rf-opt"><input type="radio" name="rf-str-mode" id="rf-str-mode-monthly" value="monthly" onchange="rfSetStrMode('monthly')"><span>Monthly revenue</span></label>
+    </fieldset>
+    <div class="field-row" id="rf-str-nightly-row">
+      <div class="field">
+        <label for="rf-nightly">Nightly rate <span>(est.)</span></label>
+        <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="decimal" id="rf-nightly" class="has-pfx" placeholder="e.g. 250" data-currency aria-describedby="rf-nightly-hint"></div>
+        <div class="field-hint" id="rf-nightly-hint" hidden></div>
+      </div>
+      <div class="field">
+        <label for="rf-occ">Occupancy <span class="rf-tag" id="rf-occ-tag">defaulted</span></label>
+        <div class="input-wrap"><input type="text" inputmode="decimal" id="rf-occ" class="has-sfx" aria-describedby="rf-occ-note rf-occ-err"><span class="sfx">%</span></div>
+        <div class="field-hint" id="rf-occ-note"></div>
+        <div class="rf-aerr" id="rf-occ-err" hidden></div>
+      </div>
+    </div>
+    <div class="field" id="rf-str-rev-row" hidden>
+      <label for="rf-str-rev">Gross monthly revenue <span>(est., booked)</span></label>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="rf-str-rev" class="has-pfx" placeholder="e.g. 4,500" data-currency></div>
+      <div class="field-hint">What you expect to collect in a month, with occupancy already in it (an AirDNA or Rabbu monthly figure).</div>
     </div>
   </div>
 

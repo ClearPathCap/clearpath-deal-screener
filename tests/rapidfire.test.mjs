@@ -25,7 +25,11 @@ const deal = (o = {}) => {
 console.log('— §A one engine, no duplicate math —');
 ok(/import \{ computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings \} from '\.\/finance\.js';/.test(src), 'A1 the adapter imports the existing engines from finance.js');
 { const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-  ok(!/Math\.pow|amortized|rentYr|\/ 12\b|\* 12\b|incomeBlock|NOI|EGI/.test(code), 'A2 no payment, income or interest formula of its own (no Math.pow, /12, NOI, EGI, incomeBlock)'); }
+  ok(!/Math\.pow|amortized|rentYr|\/ 12\b|\* 12\b|incomeBlock|NOI|EGI/.test(code), 'A2 no payment, income or interest formula of its own (no Math.pow, /12, NOI, EGI, incomeBlock)');
+  // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the Short-Term path re-expresses its quick revenue entry in the analyzer's unit (annual at 100%
+  // occupancy) with two NAMED constants, 365 nights and 12 months, inside rfStrRevenue only; tests/rfstr A2b pins that this is the
+  // only place either is used, and that every Short-Term result is computeStr's own output.
+  ok((code.match(/RF_NIGHTS_PER_YEAR|RF_MONTHS_PER_YEAR/g) || []).length === 4, 'A2a the two unit constants are declared once and used once each (rfStrRevenue)'); }
 ok(!/tier|getActiveTier|entitle|supabase|startCheckout|redeem/i.test(src + viewSrc), 'A3 no tier gating, entitlement, Supabase, checkout or redeem in Rapid Fire');
 ok(!/CPC_BROKER_MIN|qualifiesForCpc|0\.9\b|90%|70% ARV|LTC/i.test(src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')), 'A4 no CPC referral gates (90% LTC / 70% ARV, broker minimum) used as loan amounts');
 
@@ -137,7 +141,9 @@ console.log('— §H compliance copy and the screen —');
   ok(!/you qualify|you'?ll qualify|pre-?approved|CPC can bring|we can get you|guaranteed/i.test(copy), 'H1 no "you qualify", pre-approval, guarantee or "CPC can bring you X%" language');
   ok(/Estimate only — not a loan offer, approval, or guarantee of terms\./.test(page) && /Clear Path Capital is a broker; final terms come from the lender\./.test(page) && /Taxes, insurance and operating expenses are estimates/.test(page), 'H2 the estimate / broker disclosure and the expense-estimate line are on the screen');
   const radios = page.match(/<input type="radio" name="rf-strategy"/g) || [];
-  ok(radios.length === 2 && /id="rf-s-flip"[^>]*checked[^>]*><span>Fix &amp; Flip<\/span><\/label>/.test(page) && /id="rf-s-hold"[^>]*><span>Hold<\/span><\/label>/.test(page), 'H3 one two-option segmented control, Fix & Flip | Hold, Fix & Flip selected');
+  // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): a third option, Short-Term, joins Fix & Flip and Hold.
+  ok(radios.length === 3 && /id="rf-s-flip"[^>]*checked[^>]*><span>Fix &amp; Flip<\/span><\/label>/.test(page) && /id="rf-s-hold"[^>]*><span>Hold<\/span><\/label>/.test(page)
+     && /id="rf-s-str"[^>]*><span>Short-Term<\/span><\/label>/.test(page), 'H3 one three-option segmented control, Fix & Flip | Hold | Short-Term, Fix & Flip selected');
   ok(/id="rf-brrrr-wrap" hidden><input type="checkbox" id="rf-brrrr"[^>]*> Refinance after rehab \(BRRRR\)<\/label>/.test(page), 'H4 one checkbox "Refinance after rehab (BRRRR)", hidden until Hold');
   const p = (id) => page.indexOf('id="' + id + '"');
   ok(p('rf-price') < p('rf-rep-low') && p('rf-rep-low') < p('rf-rep-high') && p('rf-rep-high') < p('rf-arv') && p('rf-arv') < p('rf-rent'), 'H5 price, repair low, repair high sit above the one swapping slot (ARV / rent)');
@@ -217,8 +223,8 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   // the tax rate it pins here is unchanged.
   // RE-PINNED 2026-12-10 (owner decision 1): getMarket no longer supplies a market-median holding cost; the tax rate is unchanged.
   // RE-PINNED fix 2026-12-14 (RF-P1 F1): getMarket also supplies the market's Fix & Flip profit target, by setFlipPreset's own rule.
-  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\),\n[^\n]*RF-P1 F1[^\n]*\n\s*flipTarget: \(\(\) => \{ try \{ const m = getFlipMarket\(id\); return Math\.max\(10000, Math\.round\(\(\(m && m\.medianArv\) \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\); \} catch \{ return null; \} \}\)\(\) \} : null; \},/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
-     'K9 the rate is the app\'s selected market\'s LTR tax data; Rapid Fire adds no market picker');
+  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\),\n[^\n]*RF-P1 F1[^\n]*\n\s*flipTarget: \(\(\) => \{ try \{ const m = getFlipMarket\(id\); return Math\.max\(10000, Math\.round\(\(\(m && m\.medianArv\) \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\); \} catch \{ return null; \} \}\)\(\),\n[^\n]*DF-RF-STR[^\n]*\n\s*str: \(\(\) => \{ try \{ return strMarketStart\(id\); \} catch \{ return null; \} \}\)\(\) \} : null; \},/.test(mainSrc) && !/<select/i.test(page) && !/market/i.test(page.replace(/<!--[\s\S]*?-->/g, '')),
+     'K9 the rate is the app\'s selected market\'s LTR tax data; Rapid Fire adds no market picker (re-pinned 2026-12-14, DF-RF-STR: getMarket also supplies the Short-Term analyzer\'s market starting figures)');
   // Tax and insurance on a transfer (final simplification): only an amount ENTERED in Rapid Fire is carried.
   ok(JSON.stringify(R.rfExpenseCarry(h)) === '{}' && R.rfExpenseCarry(R.rfSetOverride(h, 'hold', 'tax', 4100))['l-tax'] === 4100
      && R.rfExpenseCarry(R.rfSetOverride(b, 'brrrr', 'ins', 1800))['b-ins'] === 1800 && JSON.stringify(R.rfExpenseCarry(deal())) === '{}',
@@ -242,7 +248,8 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   ok(li({ assumedLoan: true }).source === 'DealFit default' && li({}).source === 'Your entry' && li({ assumedLoan: true, prefilled: { 'f-loan': true } }).source === 'From your saved deal',
      'K20 Quick look: a carried default loan reads "DealFit default", never "Your entry"; a typed loan and a saved deal read as before');
   const fn = viewSrc.slice(viewSrc.indexOf('export function rfOpenFullAnalyzer'));
-  ok(fn.indexOf('if (_deps.clearDeal) _deps.clearDeal(c.type);') > 0 && fn.indexOf('if (_deps.clearDeal) _deps.clearDeal(c.type);') < fn.indexOf('put(el, v, !assumed)')
+  // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the write now also says whether a percent is written as entered.
+  ok(fn.indexOf('if (_deps.clearDeal) _deps.clearDeal(c.type);') > 0 && fn.indexOf('if (_deps.clearDeal) _deps.clearDeal(c.type);') < fn.indexOf('put(el, v, !assumed, ')
      && /if \(assumed\) el\.dataset\.rfDefault = '1'; else delete el\.dataset\.rfDefault;/.test(fn) && /if \(!e \|\| e\.isTrusted\) delete el\.dataset\.rfDefault;/.test(viewSrc),
      'K21 every transfer starts a new draft (Clear & New Deal) before writing; a default loan loses its mark on a real keystroke');
   ok(!/saveDeal|updateDeal|deleteDeal|savePipeline|removeDeal|storage\.js|pipeline\.js|supabase/i.test(viewSrc) && /Saved deals are never changed\./.test(fn),
@@ -661,7 +668,8 @@ console.log('— §M §4A corrective (F1 / F2): every deal control, through the 
     ok(st === 'opened' && modal.length === 0, 'M26 automatic defaults (a preset target, the estimator’s auto-filled repair figure) never ask'); }
   // RE-PINNED 2026-12-10 (underwriting audit candidate C1): the repair estimate's Undo is a third investor field write (it
   // restores the Repair costs figure the midpoint replaced); M20–M22 now exercise it like the other two.
-  ok(JSON.stringify(RFA) === JSON.stringify({ flip: { 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep', 'rep-undo': 'f-rep' }, ltr: {}, brrr: {} }) && Object.isFrozen(RFA)
+  // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the Short-Term analyzer ('rental') joins with no audited field action.
+  ok(JSON.stringify(RFA) === JSON.stringify({ flip: { 'fg-adopt': 'f-target', 'use-est-btn': 'f-rep', 'rep-undo': 'f-rep' }, ltr: {}, brrr: {}, rental: {} }) && Object.isFrozen(RFA)
      && /root\.addEventListener\('click', \(e\) => markAction\(type, root, e\), true\);/.test(viewSrc) && /if \(!e \|\| !e\.isTrusted\) return;/.test(viewSrc)
      && /t\.value = _lastGuide\.mid\.toLocaleString\(\);/.test(rd('docs/src/js/flip.js')) && /repField\.value = mid\.toLocaleString\(\);/.test(rd('docs/src/js/repair.js')),
      'M27 the mechanism is pinned: one trusted delegated click listener per analyzer form marks exactly the audited fields; flip.js and repair.js still write them in code');
@@ -878,7 +886,8 @@ console.log('— §N Rapid Fire on Rentals: the permanent card, its return and i
   ok(/export function rfReturn\(\) \{\n  _openedFrom = 'return';\n  if \(_deps\.showPage\) _deps\.showPage\('rapid'\);\n  render\(\);/.test(viewSrc.replace(/\r\n/g, '\n'))
      && !/(clearDeal|openModal|rfSetField|rfSetStrategy)/.test(viewSrc.slice(viewSrc.indexOf('export function openRapidFire'), viewSrc.indexOf('export function rfUiSetStrategy'))),
      'N17 the mechanism is pinned: the cards, Back and the return only show pages and repaint (no clear, no sheet, no state change)');
-  ok(/if \(from === 'rental' && \(_lastCarry\.ltr \|\| _lastCarry\.brrr\)\) \{ rfReturn\(\); return; \}/.test(viewSrc),
+  // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the Short-Term analyzer is a rental analyzer too.
+  ok(/if \(from === 'rental' && \(_lastCarry\.ltr \|\| _lastCarry\.brrr \|\| _lastCarry\.rental\)\) \{ rfReturn\(\); return; \}/.test(viewSrc),
      'N18 the card returns exactly while a rental analyzer holds Rapid Fire\'s last transfer (released by Clear & New Deal and a saved-deal review via rfForgetCarry)');
   delete globalThis.document;
   if (hadWindow) globalThis.window = oldWindow; else delete globalThis.window; }
@@ -986,9 +995,9 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
      && A(at(aaron(), MB), 'brrrr', 'carry').value === 600 && A(at(aaron(), MB), 'brrrr', 'vac').value === 5 && A(at(aaron(), CLT), 'brrrr', 'carry').value === 600 && !A(at(aaron(), MB), 'brrrr', 'carry').note && !A(at(aaron(), MB), 'brrrr', 'vac').note,
      'P8c every other assumption (all BRRRR rows: $600 / 5%) keeps its value and note with a market; only the two named rows follow it');
   // 9. The market source: main.js getMarket no longer supplies a market-median holding cost; id, label, tax and vacancy as before.
-  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\),\n[^\n]*RF-P1 F1[^\n]*\n\s*flipTarget: \(\(\) => \{ try \{ const m = getFlipMarket\(id\); return Math\.max\(10000, Math\.round\(\(\(m && m\.medianArv\) \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\); \} catch \{ return null; \} \}\)\(\) \} : null; \},/.test(mainSrc)
+  ok(/return id \? \{ id, label: getMarketLabel\(id\), taxRate: LTR_MARKETS\[id\]\?\.taxRate, vacPct: ltrVacancyPct\(id\),\n[^\n]*RF-P1 F1[^\n]*\n\s*flipTarget: \(\(\) => \{ try \{ const m = getFlipMarket\(id\); return Math\.max\(10000, Math\.round\(\(\(m && m\.medianArv\) \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\); \} catch \{ return null; \} \}\)\(\),\n[^\n]*DF-RF-STR[^\n]*\n\s*str: \(\(\) => \{ try \{ return strMarketStart\(id\); \} catch \{ return null; \} \}\)\(\) \} : null; \},/.test(mainSrc)
      && /clearLastLtrResult, ltrVacancyPct \} from '\.\/ltr\.js';/.test(mainSrc),
-     'P9 main.js getMarket supplies id, label, taxRate and vacPct; no flipCarry');
+     'P9 main.js getMarket supplies id, label, taxRate and vacPct; no flipCarry (re-pinned 2026-12-14, DF-RF-STR: and the Short-Term starting figures)');
   // 10. Overrides: an entered figure wins, survives market changes; untouched defaults follow the market; decimals kept.
   let s = R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200);
   s = hold(R.rfSetOverride(hold(s), 'hold', 'vac', 5.5));

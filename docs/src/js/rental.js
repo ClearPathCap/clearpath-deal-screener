@@ -31,6 +31,15 @@ function getStrMarket(slug) {
   return STR_REGIONAL_DEFAULTS[region] || STR_NATIONAL_DEFAULT;
 }
 
+// DF-RF-STR (2026-12-14): the starting figures this analyzer takes from a market — the occupancy it sets (the midpoint of
+// the market's range, exactly as setRentalPreset sets it) and the nightly-rate range — so Rapid Fire's Short-Term path
+// starts from the same figures. City data where DealFit holds it, else the region's estimate, as setRentalPreset.
+export function strMarketStart(slug) {
+  const m = getStrMarket(slug);
+  return { occPct: Math.round(((m.occLow || 0.55) + (m.occHigh || 0.65)) / 2 * 100),
+           adrLow: m.adrLow ?? null, adrHigh: m.adrHigh ?? null, city: hasCityStrData(slug) };
+}
+
 let lastRentalResult = null;
 
 export function getLastRentalResult() { return lastRentalResult; }
@@ -40,9 +49,8 @@ export function clearLastRentalResult() { lastRentalResult = null; }
 
 export function setRentalPreset(slug, el) {
   if (el) el.classList.add('slot-active');
-  const m = getStrMarket(slug);
-  // Set occupancy from market data (midpoint of low/high range)
-  const occ = Math.round(((m.occLow || 0.55) + (m.occHigh || 0.65)) / 2 * 100);
+  // Set occupancy from market data (midpoint of low/high range) — DF-RF-STR: one helper, shared with Rapid Fire
+  const occ = strMarketStart(slug).occPct;
   const occEl = document.getElementById('v-occ');
   if (occEl && !occEl.dataset.userEdited) occEl.value = occ;   // user-edited law (2026-09-05)
   // Keep other fields at their current values if already set, or use defaults

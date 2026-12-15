@@ -8,8 +8,8 @@
 //   CPC_CRM_EVENTS_SECRET     shared HMAC secret (≥ 32 chars), the same value configured at CPC
 //   CRM_RELAY_INVOKE_SECRET   bearer the scheduler presents
 //   DEALFIT_CRM_EVENTS_ENABLED 'true' to send; anything else = dry run (claims nothing)
-import { createClient } from 'npm:@supabase/supabase-js@2';   // same import as the other Edge Functions
-import { drain } from '../_shared/crm_event.mjs';
+import { createClient } from 'npm:@supabase/supabase-js@2.117.2';   // exact, as the billing functions (tests/functionpins)
+import { drain, sendHealth } from '../_shared/crm_event.mjs';
 
 Deno.serve(async (req) => {
   const auth = req.headers.get('Authorization') || '';
@@ -29,6 +29,10 @@ Deno.serve(async (req) => {
     markRetry: (row: any, status: number | null, error: string, nextAt: string, attempts: number) => update(row.id, { attempts, last_status: status, last_error: error.slice(0, 300), next_attempt_at: nextAt }),
     markDead: (row: any, status: number | null, error: string, attempts: number) => update(row.id, { status: 'dead', attempts, last_status: status, last_error: error.slice(0, 300) }),
   };
-  const result = await drain({ outbox, endpoint: Deno.env.get('CPC_CRM_EVENTS_ENDPOINT')!, secret: Deno.env.get('CPC_CRM_EVENTS_SECRET')! });
-  return Response.json({ enabled: true, ...result });
+  const endpoint = Deno.env.get('CPC_CRM_EVENTS_ENDPOINT')!, secret = Deno.env.get('CPC_CRM_EVENTS_SECRET')!;
+  const result = await drain({ outbox, endpoint, secret });
+  // N1125 rev 5: the heartbeat (counts only) after the drain, so it reports this run's outcome. A failure never fails the run.
+  const { data: hs, error: herr } = await db.rpc('account_event_health');
+  const health = herr || !Array.isArray(hs) || !hs[0] ? null : await sendHealth({ stats: hs[0], endpoint, secret });
+  return Response.json({ enabled: true, ...result, health });
 });

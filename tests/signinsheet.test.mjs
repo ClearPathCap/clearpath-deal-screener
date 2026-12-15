@@ -7,6 +7,8 @@
 // persistence, account isolation, the pending save, checkout confirmation, prices, plan copy, tier law.
 import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
+import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
+import { privacyOnly } from './_privacy342.mjs';   // release 3.4.2: the new privacy text, pinned whole
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +25,8 @@ const pos = (s) => sheet.indexOf(s);
 console.log('— §A labels and words —');
 ok(/<label class="sheet-field-label" id="signin-label" for="signin-email">Email<\/label>/.test(sheet) && pos('id="signin-label"') < pos('id="signin-email"'),
    'A1 #signin-email has a visible label (not placeholder-only, not screen-reader-only), above the field');
-ok(/id="signin-email"[^>]*aria-describedby="signin-hint"/.test(sheet) && /<p id="signin-hint" class="signin-hint">No password\. We'll email you a code to sign in\.<\/p>/.test(sheet),
+// RE-PINNED 2026-12-15 (DF-SIGNIN-NOTICE, Aaron): the field also points to the notice under the hint (law: tests/signinnotice).
+ok(/id="signin-email"[^>]*aria-describedby="signin-hint signin-notice"/.test(sheet) && /<p id="signin-hint" class="signin-hint">No password\. We'll email you a code to sign in\.<\/p>/.test(sheet),
    'A2 one short hint says what happens next, and the field points to it');
 ok(/<label class="sheet-field-label" for="redeem-code-input">Have a code\?<\/label>/.test(sheet) && pos('for="redeem-code-input"') < pos('id="redeem-code-input"'),
    'A3 #redeem-code-input has a visible label, in the same sentence-case style as Email');
@@ -217,7 +220,9 @@ if (have) {
   // RE-PINNED 2026-12-15 (DF-CHECKOUT-REUSE and DF-RENEWAL-GAP, LOCAL; nothing deployed; reasoning in
   // tests/_checkoutreuse_repin.mjs): the checkout Edge Function and _shared/stripe_normalize.mjs may differ by exactly that
   // file's edits. Undone, each must be the base byte for byte.
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
+  // RE-PINNED 2026-12-15 (release 3.4.2): the privacy page may differ by exactly the new pinned text (tests/_privacy342.mjs), and
+  // the three CRM relay / migration files only while byte-identical to their pins (tests/_r32_pins.mjs). Neither is switched on here.
+  const allowed = (f) => ALLOWED.includes(f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',
@@ -237,8 +242,8 @@ if (have) {
     ok(strip(b.replace(/subhead:\s*'Your pipeline[^']*',/, "subhead: '',")) === strip(c), 'F4 upgradeModalLayout changes only the signed-out subhead (titles, plans lead-in, ordering flag unchanged)'); }
   { const tag = (h, id) => (h.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>')) || [''])[0];
     const bh = show('docs/index.html');
-    ok(tag(bh, 'signin-email').replace(' aria-describedby="signin-hint"', '') === tag(html, 'signin-email') .replace(' aria-describedby="signin-hint"', '') && tag(html, 'signin-email').includes('aria-describedby="signin-hint"'),
-       'F5 the email field keeps every attribute (type, autocomplete="email", inputmode, Enter) — it only gains its hint');
+    ok(tag(bh, 'signin-email').replace(' aria-describedby="signin-hint"', '') === tag(html, 'signin-email') .replace(' aria-describedby="signin-hint signin-notice"', '') && tag(html, 'signin-email').includes('aria-describedby="signin-hint signin-notice"'),
+       'F5 the email field keeps every attribute (type, autocomplete="email", inputmode, Enter) — it only gains its hint and the notice (DF-SIGNIN-NOTICE)');
     ok(tag(bh, 'signin-code') === tag(html, 'signin-code') && tag(bh, 'redeem-code-input') === tag(html, 'redeem-code-input'),
        'F6 the code field (autocomplete="one-time-code", numeric) and the redeem field are byte-identical');
     const cmp = (h) => h.slice(h.indexOf('id="upgrade-compare"'), h.indexOf('id="upgrade-toptier-note"'));

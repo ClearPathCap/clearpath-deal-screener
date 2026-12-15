@@ -17,6 +17,7 @@
 //  §E [PRESERVATION] keepalive contract: the workflow bytes still target
 //     /rest/v1/entitlements and migration 0008 does not drop/rename the
 //     legacy table or touch its RLS. Green at baseline AND after Wave 5.
+import { privacyDated } from './_privacy342.mjs';
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -149,8 +150,9 @@ ok("[K-4B] docs/privacy.html exists and is a DealFit page",
 // Re-pinned 2026-11-23 (owner publication GO, Mobile Phase 0): the privacy policy's Effective Date is
 // the actual publication date, November 23, 2026 (its §5 hosting/software-delivery wording changed);
 // the Terms are unchanged and keep August 26, 2026.
+// Re-pinned 2026-12-15 (release 3.4.2): privacy's date is that release's day, or its placeholder until then (law: tests/release342).
 ok("[K-4B] both documents carry the governed effective date",
-   /Effective Date: August 26, 2026/.test(termsHtml) && /Effective Date: November 23, 2026/.test(privacyHtml));
+   /Effective Date: August 26, 2026/.test(termsHtml) && privacyDated());
 ok("[K-4B] the app links to Terms at its canonical path", /href="terms\.html"/.test(html));
 ok("[K-4B] the app links to Privacy at its canonical path", /href="privacy\.html"/.test(html));
 ok("[K-4B] the legal links live in a single quiet footer, not the analyzer body",

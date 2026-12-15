@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
+import { R32_FILES, r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (p) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
@@ -48,8 +49,9 @@ ok(JSON.stringify(touching) === JSON.stringify(['0008_wave5_entitlement_grants.s
 // ── K4: independent of every other pending migration ────────────────────────────────────────────────────────────────
 ok(!/apply_stripe_grant|effective_tier_for|current_tier|redeem_comp_code|issue_comp_code|prepare_account_deletion|account_deleted|comp_codes_v2|redemptions_v2|checkout_attempts|payment_config/.test(code),
   'K4 0018 names no function and no table but campaign_slots and entitlement_grants: independent of the ratchet (0017), the native deletion work and the CRM event');
-ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql']),
-  'K4b after 0016 come exactly 0017 (the ratchet) and 0018: final numbers; a later branch renumbers its own migrations');
+ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql', '0022_account_deleted_events.sql'])
+  && r32Only(root, 'supabase/migrations/0022_account_deleted_events.sql'),
+  'K4b after 0016 come exactly 0017 (the ratchet), 0018, and since release 3.4.2 the pinned, unapplied 0022 (0019 to 0021 belong to other, unreleased work)');
 
 // ── K5: the SQL proof asserts the behaviour (condition and label pinned) ────────────────────────────────────────────
 const proof = rd(PROOF);
@@ -75,7 +77,7 @@ if (haveBase) {
   const sameMigs = migs.filter(f => f < '0017').every(f => show('supabase/migrations/' + f) === rd('supabase/migrations/' + f));
   ok(sameMigs && show(M18) === null && show(PROOF) === null, 'K6 migrations 0001–0016 are byte-identical to 3.3.1, and 0018 and its proof are new');
   const listed = execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', BASE, '--', 'supabase/functions'], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  ok(listed.length > 0 && listed.every(f => show(f) === rd(f) || checkoutReuseOnly(f, () => rd(f), () => show(f))), 'K6b no Edge Function or shared module changed (DF-CHECKOUT-REUSE\'s and DF-RENEWAL-GAP\'s later edits undone): the fix needs no function deploy');
+  ok(listed.length > 0 && listed.every(f => show(f) === rd(f) || checkoutReuseOnly(f, () => rd(f), () => show(f)) || (Object.hasOwn(R32_FILES, f) && r32Only(root, f))), 'K6b no Edge Function or shared module changed (DF-CHECKOUT-REUSE\'s and DF-RENEWAL-GAP\'s later edits undone; release 3.4.2\'s CRM relay only at its pinned bytes): the fix needs no function deploy');
 } else console.log('K6 skipped: base commit not in this clone');
 
 console.log(`\ncompslotfk: ${pass} passed, ${fail} failed`);

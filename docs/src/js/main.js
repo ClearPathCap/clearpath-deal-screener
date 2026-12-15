@@ -2129,6 +2129,19 @@ async function manageSubscription() {
   showToast('Subscription management isn\'t available yet.');
 }
 
+// What to say after checkout (DF-RENEWAL-GAP reviews L-2, N-2, N-3, M-1, M-2; the words are Aaron's, 2026-12-15): it follows the
+// plan this account shows now, never that a payment arrived. Someone who was on Investor and still is may have paid for Pro,
+// and it may still be on its way.
+// `signedOut` is true only when the sign-in client says so without an error: a failed refresh is not a sign-out.
+// The longer messages stay up long enough to read on a phone.
+export function checkoutReturnToast(now, before, signedOut) {
+  if (signedOut) return ['You’re signed out. Sign in to view your subscription.', 6500];
+  if (now === 'starter') return ['Your subscription may still be processing. Please check again in a moment.', 6500];
+  if (now === 'investor') return before === 'investor'
+    ? ['Your Investor plan is active. If you’ve upgraded to Pro, please allow a moment for your account to update.', 6500] : ['Welcome to DealFit Investor! Your plan is active.'];
+  return ['Your Pro plan is active.'];
+}
+
 // Checkout return (success/cancel redirect): a TRIGGER only, never proof of
 // payment — reconcile reads authoritative Stripe state server-side and repairs
 // the grant if the webhook write was lost; the UI then re-syncs from the server.
@@ -2139,12 +2152,14 @@ function handleCheckoutReturn() {
   try { history.replaceState(null, '', location.pathname); } catch {}
   if (flag === 'cancel') { showToast('Checkout canceled — nothing was charged.'); return; }
   if (flag !== 'success') return;
+  const before = getActiveTier();   // the plan this app last showed: the one held before checkout
   showToast('Finalizing your plan…');
   supabase.functions.invoke('reconcile', { body: {} })
     .then((r) => { if (r?.error) logFunctionsFailure('reconcile', r.error); })
     .catch((e) => { logFunctionsFailure('reconcile', e); })
     .then(() => syncEntitlement())
-    .then(() => { refreshTierUI(); showToast('Your plan is active on this account.'); })
+    .then(() => supabase.auth.getSession().then(({ data, error }) => !error && !data?.session, () => false))
+    .then((signedOut) => { refreshTierUI(); showToast(...checkoutReturnToast(getActiveTier(), before, signedOut)); })
     .catch((e) => { logFunctionsFailure('checkout-return', e); showToast('Payment received — your plan will appear after the next sign-in.'); });
 }
 

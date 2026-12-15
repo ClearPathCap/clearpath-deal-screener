@@ -184,7 +184,9 @@ const blankLinks = html.match(/<a [^>]*target="_blank"[^>]*>/g) || [];
 // Terms/Privacy — following one must not displace an unsaved deal. Each severs the opener (checked below).
 // RE-PINNED wave 2026-12-13 (owner scope addition): ONE more — the Guide tab's "Meet Our Founders" button opens CPC's About
 // page (https://clearpathcapfunding.com/about). It severs the opener and, like the other CPC links, keeps its referrer.
-ok("every new-tab link exists and is accounted for", blankLinks.length === 11 && blankLinks.some(a => /id="guide-founders-link" href="https:\/\/clearpathcapfunding\.com\/about"/.test(a)));
+// RE-PINNED 2026-12-15 (DF-SIGNIN-NOTICE, Aaron): TWO more, the sign-in notice's Terms and Privacy Policy. A new tab keeps a
+// typed email; both sever the opener (tests/signinnotice N3).
+ok("every new-tab link exists and is accounted for", blankLinks.length === 13 && blankLinks.some(a => /id="guide-founders-link" href="https:\/\/clearpathcapfunding\.com\/about"/.test(a)));
 ok("[seo/n1122] the five Field Guide tool-page links are the new-tab additions",
    ["/risk-evaluation/", "/fix-and-flip-calculator/", "/dscr-calculator/", "/brrrr-calculator/", "/short-term-rental-calculator/"]
      .every(p => blankLinks.some(a => a.includes(`href="${p}"`))));

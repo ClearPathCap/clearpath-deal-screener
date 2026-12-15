@@ -18,6 +18,7 @@
 //     can never leak through the formatter. R1's actual exception was lost to
 //     a bare `catch {}` — proven failing at 9ae341e.
 //  §E shared surface — portal logs through the same safe path.
+import { privacyDated } from './_privacy342.mjs';
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -382,8 +383,8 @@ ok("[K-4C2] no custom client-side consent control exists — consent lives only 
 ok("[K-4C2] the shipped legal surface still serves the URLs Stripe is configured with",
    /href="terms\.html"/.test(shellHtml) && /href="privacy\.html"/.test(shellHtml)
    && /Effective Date: August 26, 2026/.test(src("docs/terms.html"))
-   // Re-pinned 2026-11-23 (owner publication GO): privacy's governed date is its publication date.
-   && /Effective Date: November 23, 2026/.test(src("docs/privacy.html")));
+   // Re-pinned 2026-12-15 (release 3.4.2): privacy's governed date is that release's day, or its placeholder until then.
+   && privacyDated());
 
 console.error = realConsoleError;
 console.log(`\ntransport: ${pass} passed, ${fail} failed`);

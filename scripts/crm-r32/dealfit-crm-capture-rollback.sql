@@ -1,0 +1,28 @@
+-- R-32 / DF-OWNER-04 · DealFit → CPC CRM account events · ACTIVATION_SEQUENCE.md step 8 rollback (Step A only, on the activation GO). PREPARED, NOT RUN. No secret in this file.
+-- Carried from N1125 rev 7 (activation\dealfit-capture-rollback.sql), committed with the candidate so it is reviewed with it.
+-- N1125 · DealFit capture rollback (NOT RUN). Stops NEW capture without losing the audit trail — and without losing later deletions.
+-- Run with:  npx supabase db query --linked --project-ref qbddbblhduzwcfwslbac --file scripts/crm-r32/dealfit-crm-capture-rollback.sql
+--
+-- Step A (stop capture of NEW registrations).
+-- UNDO (only if Aaron decides capture resumes; independent re-check r2, L2): re-apply the builder's file for the published commit —
+-- scripts/crm-r32/dealfit-crm-build-apply.ps1, then `npx supabase db query --linked --project-ref qbddbblhduzwcfwslbac --file <it>`:
+-- 0016 THEN 0022 in ONE transaction. Both files are idempotent and keep every outbox row; 0016 re-creates this trigger and 0022
+-- restores the deletion-first claim. NEVER re-run 0016 alone: it re-creates claim_account_events in id order, undoing 0022's
+-- deletion-first claim (behind 30 due verifications, 0 of 5 due deletions are claimed). Then dealfit-crm-verify.sql: 3 triggers.
+-- Review D3-1: drop ONLY the verification trigger. The two DELETION triggers stay while CPC holds any DealFit address — without
+-- them, deleting a DealFit user records no deletion, the health counts read zero, the CRM notice clears, and CPC would not learn
+-- that the account was deleted.
+drop trigger if exists dealfit_account_verified on auth.users;
+-- Check: only the two deletion triggers remain
+select tgname from pg_trigger where tgrelid = 'auth.users'::regclass and tgname like 'dealfit_account_%' order by 1;
+--   expect exactly: dealfit_account_deleted, dealfit_account_soft_deleted
+--
+-- Step B (ONLY if the integration is being retired, and ONLY after (1) every account_deleted row is delivered AND (2) CPC holds
+-- no DealFit address any more — e.g. the owner decided how CPC's platform accounts are removed; until then the deletion triggers are
+-- CPC's only deletion signal):
+--   select status, event_type, count(*) from public.account_event_outbox group by 1, 2;   -- expect no pending/dead account_deleted
+--   drop trigger if exists dealfit_account_deleted on auth.users;
+--   drop trigger if exists dealfit_account_soft_deleted on auth.users;
+--   delete from public.account_event_outbox where event_type = 'account_verified';         -- removes stored emails (destructive:
+--                                                                                          -- needs Aaron's named OK)
+-- The table, its functions and the delivered deletion rows stay until the owner decides otherwise.

@@ -101,6 +101,12 @@ const webPath = (t) => [tokenize(bodyOf(t, 'startCheckout', 'async function')), 
 const NATIVE_SUBS = [
   ['    if (data.url) { location.href = data.url; return; }', '    if (data.url) { if (openPaymentPage(data.url)) return; showToast(NATIVE_PAYMENT_MESSAGE); return; }'],
   ['    if (!error && data?.url) { location.href = data.url; return; }', '    if (!error && data?.url) { if (openPaymentPage(data.url)) return; showToast(NATIVE_PAYMENT_MESSAGE); return; }'],
+  // RE-PINNED 2026-12-15 (DF-RENEWAL-GAP reviews L-2, N-2, N-3, M-1): the message after checkout follows the plan the app shows.
+  // These two edits only; their law is tests/checkoutreturn.test.mjs.
+  ["  if (flag !== 'success') return;\n  showToast(",
+   "  if (flag !== 'success') return;\n  const before = getActiveTier();   // the plan this app last showed: the one held before checkout\n  showToast("],
+  ["    .then(() => syncEntitlement())\n    .then(() => { refreshTierUI(); showToast('Your plan is active on this account.'); })\n",
+   "    .then(() => syncEntitlement())\n    .then(() => supabase.auth.getSession().then(({ data, error }) => !error && !data?.session, () => false))\n    .then((signedOut) => { refreshTierUI(); showToast(...checkoutReturnToast(getActiveTier(), before, signedOut)); })\n"],
 ];
 const withNative = (t) => {
   let w = webPath(t), n = 0;
@@ -108,10 +114,10 @@ const withNative = (t) => {
   w = w.replace(/^(async function startCheckout\(tierName\) \{)\n/m, '$1\n' + GUARD_TOKEN + '\n').replace(/^(async function manageSubscription\(\) \{)\n/m, '$1\n' + GUARD_TOKEN + '\n');
   return n === NATIVE_SUBS.length ? w : null;
 };
-const WEB_PATH_SHA256 = '7646e1ff8c49f8d0af69a55004e5c65ae2d48cee48d48f0d42c788ef4caad9b9';   // integrated web path at native-on-c2 (base 77671f8)
+const WEB_PATH_SHA256 = '324ad4cc2a3a57dee23eea1848c235eb580ac3cce7fc1973cbeb8099d9e253d3';   // integrated web path at native-on-c2 (base 77671f8), plus the message after checkout
 ok(createHash('sha256').update(webPath(mainNow)).digest('hex') === WEB_PATH_SHA256,
   'P1 main.js startCheckout / manageSubscription (outside the guard line) and handleCheckoutReturn hash to the reviewed integrated web path');
-if (mainBase) ok(withNative(mainBase) !== null && webPath(mainNow) === withNative(mainBase), 'P1 … and equal the integration base\'s web path plus only this wave\'s guard and redirect substitutions (git comparison)');
+if (mainBase) ok(withNative(mainBase) !== null && webPath(mainNow) === withNative(mainBase), 'P1 … and equal the integration base\'s web path plus only this wave\'s guard and redirect substitutions and the message after checkout (git comparison)');
 const EXPECT_GUARD = {
   startCheckout: /^  if \(!paymentsInApp\(\)\) \{ showToast\(await appPayment\('purchase', tierName\)\); return; \}(   \/\/ [^\n]*)?$/,
   manageSubscription: /^  if \(!paymentsInApp\(\)\) \{ showToast\(await appPayment\('manage', null\)\); return; \}(   \/\/ [^\n]*)?$/,

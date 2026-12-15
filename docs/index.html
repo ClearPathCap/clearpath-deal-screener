@@ -1537,10 +1537,14 @@
              setSigninFocus) — no email box, plan cards or "Have a code?" box competing with it. -->
         <h4 id="signin-code-title" class="signin-code-title" hidden>Enter the code from your email</h4>
         <div class="redeem-row" id="signin-email-step">
-          <input type="email" id="signin-email" placeholder="you@email.com" autocomplete="email" inputmode="email" spellcheck="false" aria-describedby="signin-hint" onkeydown="if(event.key==='Enter')sendSignInCode()">
+          <input type="email" id="signin-email" placeholder="you@email.com" autocomplete="email" inputmode="email" spellcheck="false" aria-describedby="signin-hint signin-notice" onkeydown="if(event.key==='Enter')sendSignInCode()">
           <button class="btn-redeem btn-redeem-fixed" onclick="sendSignInCode()">Send code</button>
         </div>
         <p id="signin-hint" class="signin-hint">No password. We'll email you a code to sign in.</p>
+        <!-- DF-SIGNIN-NOTICE (Aaron, 2026-12-15): said before a code is asked for, at the one place an account is created. A
+             notice, not a choice: no checkbox, nothing stored. Its links open a new tab, so a typed email stays. Publish only
+             with, or after, the privacy text that covers it. -->
+        <p id="signin-notice" class="signin-notice">Clear Path Capital operates DealFit and may email you about its financing and other services. You can unsubscribe anytime. See our <a href="terms.html" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
         <div class="redeem-row" id="signin-code-step" style="display:none;margin-top:8px">
           <label for="signin-code" class="sr-only">Sign-in code from your email</label>
           <input type="text" id="signin-code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="64" placeholder="Enter your code" spellcheck="false" aria-describedby="signin-msg" onkeydown="if(event.key==='Enter')verifySignInCode()">

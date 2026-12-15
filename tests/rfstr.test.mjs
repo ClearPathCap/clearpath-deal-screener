@@ -275,6 +275,8 @@ console.log('— §J the screen —');
   ok(/<p class="rf-carried" id="rf-carried-rental" role="status" hidden><\/p>/.test(strView), 'J3 the Short-Term analyzer has its "from Rapid Fire" line');
   ok(/rfSetStrMode: rfUiSetStrMode,/.test(mainSrc) && /import \{ initRapidFire, openRapidFire, rfUiSetStrategy, rfUiSetBrrrr, rfUiSetStrMode,/.test(mainSrc)
      && /str: \(\(\) => \{ try \{ return strMarketStart\(id\); \} catch \{ return null; \} \}\)\(\)/.test(mainSrc), 'J4 main.js exposes the revenue switch and gives Rapid Fire the Short-Term market starting figures');
+  ok((html.match(/<span class="rf-entry-sub">Screen a flip, a hold or a short-term rental in seconds<\/span>/g) || []).length === 2 && /Screen a deal as a flip, a hold or a short-term rental in seconds\. Estimates only\./.test(page),
+     'J6 both Rapid Fire cards and the screen\'s lede name short-term rentals');
   ok(/rental: 'rental-view-str'/.test(viewSrc) && /rental: 'Short-Term Rental'/.test(viewSrc) && /_lastCarry\.rental\)\) \{ rfReturn\(\); return; \}/.test(viewSrc), 'J5 the view knows the Short-Term analyzer, and the Rentals card returns from it'); }
 
 console.log('\nrfstr: ' + pass + ' passed, ' + fail + ' failed');

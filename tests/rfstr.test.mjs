@@ -48,7 +48,7 @@ ok(/^import \{ computeStr \} from '\.\/strFinance\.js';$/m.test(src) && !/comput
   ok(m.ready && m.path === 'str' && near(val(m, 'cashflowYr').low, e.cashflow) && !val(m, 'cashflowYr').isRange, 'A3 annual cash flow is computeStr\'s cashflow (' + Math.round(e.cashflow) + ')');
   ok(near(val(m, 'cash').low, e.downAmt + 10000) && near(val(m, 'cash').high, e.downAmt + 20000) && val(m, 'cash').isRange, 'A4 cash required = computeStr\'s down payment + furnishing (downAmt), plus repairs low..high');
   ok(near(val(m, 'dscr').low, e.dscr), 'A5 DSCR is computeStr\'s dscr (' + e.dscr.toFixed(2) + ')');
-  ok(m.results.find((r) => r.key === 'cashflowYr').note.includes('cash-on-cash ' + Math.round(e.coc * 10) / 10 + '%, cap rate ' + Math.round(e.capRate * 10) / 10 + '%'),
+  ok(m.results.find((r) => r.key === 'cashflowYr').note.includes('cash-on-cash ' + Math.round(e.coc * 10) / 10 + '%, cap rate ' + Math.round(e.capRate * 10) / 10 + '% (before repairs'),
      'A6 the cash-flow note quotes computeStr\'s cash-on-cash and cap rate'); }
 { let s = R.rfSetStrMode(deal({ strRev: 4500 }), 'monthly'); const m = R.rapidFireModel(s), e = engine({ rent: 54000, occ: 1 });
   ok(m.ready && near(val(m, 'cashflowYr').low, e.cashflow) && near(val(m, 'dscr').low, e.dscr), 'A7 gross monthly revenue $4,500: computeStr with $54,000 at 100% occupancy (the analyzer\'s own advice for booked revenue)'); }
@@ -62,6 +62,35 @@ ok(/^import \{ computeStr \} from '\.\/strFinance\.js';$/m.test(src) && !/comput
      'A9 every entered assumption (a 0% rate, 0% manager, $0 taxes, $0 furnishing included) reaches computeStr as the analyzer would read it'); }
 { const s = deal({ nightly: 120 }), m = R.rapidFireModel(s);
   ok(m.warnings.some((w) => /below the 6% starting target/.test(w)) && m.warnings.some((w) => /DSCR/.test(w)), 'A10 a weak deal says so (cash-on-cash below the analyzer\'s 6% starting target; DSCR below the screening target)'); }
+{ // Review L-1: a warning fires exactly when its own figure is below the threshold it names — the analyzer's own rule.
+  const set = (s, o) => Object.entries(o).reduce((x, [k, v]) => R.rfSetOverride(x, 'str', k, v), s);
+  const W = (s) => { const m = R.rapidFireModel(s); return { w: m.warnings.filter((x) => /Cash-on-cash|Cap rate/.test(x)), m: R.rfRunStr(s).m, note: m.results.find((r) => r.key === 'cashflowYr').note }; };
+  const hi = W(set(deal({ nightly: 100 }), { rate: 0, occ: 70 }));   // cash-on-cash 6.7%, cap rate under 4.5%
+  ok(Math.round(hi.m.coc * 10) / 10 === 6.7 && hi.m.cls === 'pass' && !hi.w.some((x) => /Cash-on-cash/.test(x)) && hi.w.length === 1 && /^Cap rate of [\d.]+% is below 4\.5%, thin margins/.test(hi.w[0]),
+     'A11 cash-on-cash 6.7% never reads as below 6%: only the cap rate is warned about (' + hi.w.join(' | ') + ')');
+  const lo = W(deal({ nightly: 151 }));                              // every default: cash-on-cash 4.6%
+  ok(Math.round(lo.m.coc * 10) / 10 === 4.6 && lo.m.cls === 'warm' && lo.w.length === 1 && lo.w[0] === 'Cash-on-cash of 4.6% is below the 6% starting target the full analyzer uses.',
+     'A12 cash-on-cash 4.6% is warned about, although the engine calls the deal "Dig Deeper", not thin');
+  ok(/label: 'Cash-on-Cash',\s+val: [^\n]*cClass\(coc, tgtCoc, tgtCoc \* 0\.75\)/.test(rentalSrc) && /label: 'Cap Rate',\s+val: [^\n]*cClass\(capRate, 6, 4\.5\)/.test(rentalSrc)
+     && /capRate >= 4\.5\)/.test(rd('docs/src/js/strFinance.js')) && R.RF_STR_TARGET === 6 && R.RF_STR_CAP_MIN === 4.5,
+     'A13 both thresholds are the analyzer\'s: its Cash-on-Cash figure is green only from the target up, its Cap Rate red below 4.5%');
+  const bad = [], seen = { coc: 0, noCoc: 0, cap: 0, noCap: 0, just: 0 };
+  for (let n = 60; n <= 320; n += 0.5) for (const rate of [0, 2, 6.75]) {
+    const r = W(set(deal({ nightly: n }), { rate })), hasC = r.w.some((x) => /^Cash-on-cash/.test(x)), hasK = r.w.some((x) => /^Cap rate/.test(x));
+    if (hasC !== (r.m.coc < 6) || hasK !== (r.m.capRate < 4.5) || r.w.some((x) => /^Cash-on-cash of 6% is below|^Cap rate of 4\.5% is below/.test(x))) bad.push(n + '@' + rate);
+    seen[hasC ? 'coc' : 'noCoc']++; seen[hasK ? 'cap' : 'noCap']++; if (r.w.some((x) => /just under/.test(x))) seen.just++;
+  }
+  ok(bad.length === 0 && Object.values(seen).every((x) => x > 0), 'A14 over 1,563 deals each warning fires exactly below its threshold, and a value that rounds up to it reads "just under" (' + JSON.stringify(seen) + ')' + (bad.length ? ' — ' + bad.slice(0, 5).join(', ') : ''));
+  const edge = W(deal({ nightly: 155.8 }));                          // 5.957%: rounds up to the target, and is still below it
+  ok(edge.m.coc >= 5.95 && edge.m.coc < 6 && edge.w.length === 1 && edge.w[0] === 'Cash-on-cash of just under 6% is below the 6% starting target the full analyzer uses.',
+     'A14b 5.96% is warned about (compared unrounded, as the analyzer does) and reads "just under 6%", never "6% is below 6%"');
+  // Review L-2: negative percentages carry the app's true minus (format.js pct), as the analyzer shows them.
+  const { pct } = await import('../docs/src/js/format.js');
+  const neg = W(set(deal(), { occ: 1 })), all = neg.note + ' ' + neg.w.join(' ');
+  ok(neg.m.coc < 0 && neg.m.capRate < 0 && neg.note.includes('cash-on-cash ' + pct(neg.m.coc) + ', cap rate ' + pct(neg.m.capRate)) && neg.w.length === 2
+     && neg.w[0].startsWith('Cash-on-cash of ' + pct(neg.m.coc)) && neg.w[1].startsWith('Cap rate of ' + pct(neg.m.capRate)) && (all.match(/\u2212[\d.]+%/g) || []).length === 4 && !/-\d/.test(all),
+     'A15 negative percentages read "\u2212", through the shared pct (' + neg.w[0].slice(0, 28) + ')');
+}
 
 console.log('— §B the defaults are the Short-Term analyzer\'s starting figures —');
 { const clr = mainSrc.slice(mainSrc.indexOf("['v-addr','v-city','v-state','v-county','v-zip','v-price','v-rent'].forEach"), mainSrc.indexOf("document.getElementById('self-manage-toggle').checked = false;"));
@@ -167,7 +196,9 @@ console.log('— §F the carry-over —');
      'F6 only ENTERED assumptions carry (percents as typed); taxes + insurance only if entered; a 0% manager turns the analyzer\'s self-manage switch on');
   ok(JSON.stringify(R.rfAssumptionCarry(deal(), 'str')) === '{}' && JSON.stringify(R.rfExpenseCarry(deal(), 'str')) === '{}' && JSON.stringify(R.rfCarryOver(deal()).toggles) === '{}',
      'F7 an untouched screen carries no assumption: the analyzer starts from the same figures');
-  ok(JSON.stringify(c.fresh) === '["v-util"]', 'F8 owner-paid utilities start at the form\'s own $0 in every new draft (Clear & New Deal leaves that field as it was)');
+  ok(JSON.stringify(c.fresh) === '["v-util"]', 'F8 owner-paid utilities start at the form\'s own $0 in every new draft (Clear & New Deal restores that field too: main.js resetAnalyzerProtection)');
+  ok(/rental: \[[\s\S]{0,900}?\['v-util','util','\$'\]/.test(mainSrc) && /function resetAnalyzerProtection\(type\) \{\n  const ids = \(REVIEW_FIELDS\[type\][\s\S]{0,1400}?el\.value = el\.defaultValue != null \? String\(el\.defaultValue\) : '';/.test(mainSrc),
+     'F8b the analyzer\'s own Clear & New Deal restores owner-paid utilities to the form\'s $0 (review I-2: every reviewed field, by resetAnalyzerProtection)');
   ok(/^Carries your price, revenue and occupancy\. The Short-Term analyzer has no repair field, so its cash figures leave out your repairs \(\$10,000–\$20,000\)\. Taxes and insurance carry only if you entered them here\. Each transfer starts a new analysis there; saved deals are never changed\.$/.test(c.note)
      && /^From Rapid Fire: your repairs \(\$10,000–\$20,000\) are not in this analyzer’s cash figures\./.test(c.pageNote) && R.RF_FULL_NOTE_END.rental,
      'F9 the transfer note and the analyzer\'s "from Rapid Fire" line say what carries and that repairs do not'); }
@@ -192,8 +223,9 @@ console.log('— §G the transfer through the real view code, on a simulated pag
   const V = await import('../docs/src/js/rapidFireView.js');
   const log = { clear: 0, modal: [], pages: [], views: [], selfManage: 0 };
   let reviewing = null;
-  // A stand-in for main.js clearNewDeal('rental') over these controls: Clear & New resets them to its values (not v-util, as
-  // main.js; updateSelfManage then makes the 0% manager field 8%), ends a review, saves nothing.
+  // A stand-in for main.js clearNewDeal('rental') over these controls: it resets them to their values (updateSelfManage then
+  // makes the 0% manager field 8%), ends a review, saves nothing. The real one restores v-util too (F8b); this one leaves it
+  // on purpose, so G2 proves the transfer's own reset.
   const clear = () => { log.clear++; reviewing = null; V.rfForgetCarry('rental');
     for (const id of STR) { if (id === 'v-util') continue; els[id].value = HTML_DEF[id] || ''; els[id].dataset = {}; }
     els['v-pm'].value = '8'; els['self-manage-toggle'].checked = false; };
@@ -203,7 +235,7 @@ console.log('— §G the transfer through the real view code, on a simulated pag
   const type = (id, v) => { els[id].value = v; els[id].dispatchEvent(new Event('input')); };
   V.rfUiSetStrategy('str');
   type('rf-price', '300,000'); type('rf-rep-low', '10,000'); type('rf-rep-high', '20,000'); type('rf-nightly', '250');
-  els['v-util'].value = '2,400';   // a previous deal's utilities, left by Clear & New Deal
+  els['v-util'].value = '2,400';   // a previous deal's utilities
   let r = V.rfOpenFullAnalyzer();
   ok(r.status === 'opened' && r.page === 'rental' && r.view === 'str' && log.clear === 1 && log.pages.at(-1) === 'rental' && log.views.at(-1) === 'str' && log.modal.length === 0,
      'G1 a first transfer into a blank Short-Term analyzer starts a new draft and opens Rentals › Short-Term, no question');

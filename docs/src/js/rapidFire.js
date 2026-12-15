@@ -16,7 +16,7 @@
 // gates (90% LTC / 70% ARV) used as loan amounts, no "you qualify" language.
 import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings } from './finance.js';
 import { computeStr } from './strFinance.js';
-import { currencyMaskValue } from './format.js';
+import { currencyMaskValue, pct } from './format.js';
 import { HOLD_PLANNING, monthlyTaxAt, estimateInvestmentTax } from './propertyTax.js';
 
 // Money fields read through the app's own F-3 currency rule: "250k", "-5000", "1e5" or a second
@@ -71,9 +71,10 @@ const RF_MARKET_DEFAULTS = { flip: { carry: 'flipCarry' }, hold: { vac: 'vacPct'
 // direction (2026-11-29); changing it is this one line.
 export const RF_TAX_FALLBACK_PCT = 1.25;
 export const RF_DSCR_TARGET = 1.25;       // shown as a screening target only
-export const RF_FLIP_TARGET = 40000;
-export const RF_STR_TARGET = 6;
-export const RF_STR_INS_PCT = 1.0;        // the Short-Term analyzer's preliminary insurance, % of the price a year (main.js refreshRentalTax)           // the Short-Term analyzer's starting cash-on-cash target (v-target), shown as a screening target only      // the analyzer's default Min profit target with no market selected; a selected market's own target replaces it (RF-P1 F1)
+export const RF_FLIP_TARGET = 40000;       // the analyzer's default Min profit target with no market selected; a selected market's own target replaces it (RF-P1 F1)
+export const RF_STR_TARGET = 6;           // the Short-Term analyzer's starting cash-on-cash target (v-target), shown as a screening target only
+export const RF_STR_CAP_MIN = 4.5;        // the cap rate below which that analyzer shows Cap Rate in red and calls the margins thin (rental.js, strFinance.js)
+export const RF_STR_INS_PCT = 1.0;        // the Short-Term analyzer's preliminary insurance, % of the price a year (main.js refreshRentalTax)
 
 // Assumptions per path, in the units the investor sees (whole-number percent, $, months, years).
 // `basis` defaults (taxes / insurance) are computed from the deal and labeled preliminary.
@@ -418,10 +419,10 @@ export function rapidFireModel(state) {
     for (const w of plausibilityWarnings(R.m)) warnings.push(w.label + ' ' + w.message);
   } else if (path === 'str') {
     const R = rfRunStr(state);   // the Short-Term engine has no repair input: repairs only add to the cash required
-    const m = R.m, one = (x) => Math.round(x * 10) / 10;
+    const m = R.m;
     at('cashflowYr').value = single(m.cashflow);
     at('cashflowYr').note = 'After platform fees, management, taxes + insurance, maintenance, utilities, HOA and the modeled debt · '
-      + 'cash-on-cash ' + one(m.coc) + '%, cap rate ' + one(m.capRate) + '% (before repairs, as the full analyzer computes them)';
+      + 'cash-on-cash ' + pct(m.coc) + ', cap rate ' + pct(m.capRate) + ' (before repairs, as the full analyzer computes them)';
     at('cash').value = pair(m.downAmt + repLow, m.downAmt + repHigh);
     at('cash').note = (R.financed ? 'Down payment' : 'Purchase price (all cash)') + ' + furnishing + repairs · no closing costs are modeled';
     at('dscr').value = m.debt > 0 ? single(m.dscr) : null;
@@ -431,7 +432,12 @@ export function rapidFireModel(state) {
     if (m.debt > 0 && m.dscr < 1.0) warnings.push('Revenue does not cover the modeled debt (DSCR below 1.00).');
     else if (m.debt > 0 && m.dscr < RF_DSCR_TARGET) warnings.push('Below the ' + RF_DSCR_TARGET.toFixed(2) + ' DSCR screening target.');
     if (m.cashflow < 0) warnings.push('Negative annual cash flow.');
-    if (m.cls === 'pass') warnings.push('Cash-on-cash of ' + one(m.coc) + '% is below the ' + RF_STR_TARGET + '% starting target the full analyzer uses (or its cap rate is under 4.5%).');
+    // Review L-1: each warning follows the threshold it names, by the analyzer's own rule — its Cash-on-Cash figure leaves green
+    // below the target, and its Cap Rate turns red below 4.5% (rental.js cClass). Compared unrounded, as the analyzer does, so a
+    // value that would round up to the threshold reads "just under". pct: the app's one percentage format (DF-FORMAT-NEG, review L-2).
+    const under = (v, min) => (pct(v) === pct(min) ? 'just under ' : '') + pct(v);
+    if (m.coc < RF_STR_TARGET) warnings.push('Cash-on-cash of ' + under(m.coc, RF_STR_TARGET) + ' is below the ' + RF_STR_TARGET + '% starting target the full analyzer uses.');
+    if (m.capRate < RF_STR_CAP_MIN) warnings.push('Cap rate of ' + under(m.capRate, RF_STR_CAP_MIN) + ' is below ' + RF_STR_CAP_MIN + '%, thin margins by the full analyzer\u2019s measure.');
   } else {
     const L = rfRunBrrrr(state, repLow), H = rfRunBrrrr(state, repHigh);
     at('left').value = pair(L.m.capitalLeft, H.m.capitalLeft);
@@ -533,8 +539,6 @@ export function rfAssumptionCarry(state, path = rfPath(state)) {
   }
   return out;
 }
-// Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"
-// (below zero there is a good outcome: cash back), never for DSCR.
 // DF-RF-STR: the nightly-rate hint — the market's range the Short-Term analyzer holds (a hint, never a value: a missing
 // rate is a prompt). null = no market selected, or no range.
 export function rfStrHint(state) {
@@ -542,6 +546,8 @@ export function rfStrHint(state) {
   if (!mk || !mk.strAdr) return null;
   return 'Market range: ' + usd(mk.strAdr[0]) + '\u2013' + usd(mk.strAdr[1]) + ' a night (est.) \u00b7 ' + mk.label + (mk.strCity ? '' : ' (regional figure)');
 }
+// Display colour for a result: red only when the WHOLE range is below zero, never for "capital left"
+// (below zero there is a good outcome: cash back), never for DSCR.
 export function rfValueClass(key, v) {
   if (!v || key === 'dscr' || key === 'left') return '';
   return v.high < 0 ? 'rf-neg' : '';

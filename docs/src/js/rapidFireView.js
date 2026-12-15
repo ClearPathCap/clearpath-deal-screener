@@ -434,8 +434,8 @@ export function rfOpenFullAnalyzer(opts = {}) {
   }
   if (_deps.clearDeal) _deps.clearDeal(c.type);                  // rule 1: a new draft (ends a review; saves nothing)
   freshSelects(c.type);                                            // F2: the property type starts at its default too
-  // DF-RF-STR: a control the analyzer's Clear & New Deal leaves as it was (Short-Term: owner-paid utilities) starts at the
-  // form's own HTML default in Rapid Fire's new draft, so no previous deal's figure reaches the screen it is compared with.
+  // DF-RF-STR: owner-paid utilities start at the form's own HTML default in Rapid Fire's new draft. Clear & New Deal already
+  // restores it (main.js resetAnalyzerProtection); this keeps the transfer's figures matching the screen by itself.
   for (const id of c.fresh || []) { const el = $(id); if (el) { el.value = htmlDefault(el); if (el.dataset) { delete el.dataset.userEdited; delete el.dataset.reviewPrefill; delete el.dataset.rfInvestor; delete el.dataset.rfCarried; } } }
   const written = [];
   const put = (el, v, own, exact = false) => {

@@ -17,7 +17,7 @@
 import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings } from './finance.js';
 import { computeStr } from './strFinance.js';
 import { currencyMaskValue } from './format.js';
-import { HOLD_PLANNING, monthlyTaxAt } from './propertyTax.js';
+import { HOLD_PLANNING, monthlyTaxAt, estimateInvestmentTax } from './propertyTax.js';
 
 // Money fields read through the app's own F-3 currency rule: "250k", "-5000", "1e5" or a second
 // decimal point are INVALID (a prompt), never silently normalized into a plausible number.
@@ -72,7 +72,8 @@ const RF_MARKET_DEFAULTS = { flip: { carry: 'flipCarry' }, hold: { vac: 'vacPct'
 export const RF_TAX_FALLBACK_PCT = 1.25;
 export const RF_DSCR_TARGET = 1.25;       // shown as a screening target only
 export const RF_FLIP_TARGET = 40000;
-export const RF_STR_TARGET = 6;           // the Short-Term analyzer's starting cash-on-cash target (v-target), shown as a screening target only      // the analyzer's default Min profit target with no market selected; a selected market's own target replaces it (RF-P1 F1)
+export const RF_STR_TARGET = 6;
+export const RF_STR_INS_PCT = 1.0;        // the Short-Term analyzer's preliminary insurance, % of the price a year (main.js refreshRentalTax)           // the Short-Term analyzer's starting cash-on-cash target (v-target), shown as a screening target only      // the analyzer's default Min profit target with no market selected; a selected market's own target replaces it (RF-P1 F1)
 
 // Assumptions per path, in the units the investor sees (whole-number percent, $, months, years).
 // `basis` defaults (taxes / insurance) are computed from the deal and labeled preliminary.
@@ -100,15 +101,17 @@ export const RF_ASSUMPTIONS = {
     { key: 'ins',      label: 'Insurance (per year)',         unit: '$',  basis: { pct: 1.0, of: 'price' }, note: RF_LABELS.taxIns },
   ],
   // DF-RF-STR: exactly the Short-Term analyzer's starting figures (index.html / main.js Clear & New Deal: down 20%, rate
-  // 6.75%, occupancy 65% or the market's, platform 3%, a hired manager 8%, taxes + insurance $5,500, maintenance $3,000,
-  // utilities $0, HOA $0, furnishing $15,000) — pinned by tests/rfstr — so an untouched screen and the analyzer agree.
+  // 6.75%, occupancy 65% or the market's, platform 3%, a hired manager 8%, maintenance $3,000, utilities $0, HOA $0,
+  // furnishing $15,000; taxes + insurance: once there is a price, the analyzer's own fill — main.js refreshRentalTax, C2 §4A
+  // F2: this property's investment-property tax estimate + 1% of the price for insurance — else the form's $5,500) — pinned
+  // by tests/rfstr and the browser check, so an untouched screen and the analyzer agree.
   str: [
     { key: 'down',    label: 'Down payment (% of purchase)',          unit: '%', def: 20,    note: RF_LABELS.ltv, financed: true },
     { key: 'rate',    label: 'Interest rate (30-year)',               unit: '%', def: 6.75,  note: RF_LABELS.rate, financed: true },
     { key: 'occ',     label: 'Occupancy',                             unit: '%', def: 65 },
     { key: 'mgmt',    label: 'Platform fee (Airbnb / VRBO)',          unit: '%', def: 3 },
     { key: 'pm',      label: 'Property manager (0 = self-managed)',   unit: '%', def: 8 },
-    { key: 'tax',     label: 'Taxes + insurance (per year)',          unit: '$', def: 5500,  note: RF_LABELS.taxIns },
+    { key: 'tax',     label: 'Taxes + insurance (per year)',          unit: '$', def: 5500,  basis: { strTaxIns: true }, note: RF_LABELS.taxIns },
     { key: 'maint',   label: 'Maintenance (per year)',                unit: '$', def: 3000 },
     { key: 'util',    label: 'Owner-paid utilities (per year)',       unit: '$', def: 0 },
     { key: 'hoa',     label: 'HOA (per month)',                       unit: '$', def: 0 },
@@ -201,6 +204,7 @@ export function rfSetMarket(state, market) {
   const adr = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 100000 ? v : null;
   const strAdr = st && adr(st.adrLow) != null && adr(st.adrHigh) != null && st.adrLow <= st.adrHigh ? [st.adrLow, st.adrHigh] : null;
   return { ...state, market: { id: String(market.id), label: String(market.label || market.id), taxPct,
+                               taxRate: taxPct != null ? r : null,   // DF-RF-STR: the raw rate, for the analyzer's own estimator
                                vacPct: usable(market.vacPct, 'vac', '%'), flipTarget,
                                strOccPct: st ? usable(st.occPct, 'occ', '%') : null, strAdr, strCity: !!(st && st.city) } };
 }
@@ -252,7 +256,17 @@ export function rfAssumptions(state, path = rfPath(state)) {
   const tr = rfTaxRate(state);
   return RF_ASSUMPTIONS[path].map((a) => {
     let def = a.def, note = a.note;
-    if (a.basis) {
+    if (a.basis && a.basis.strTaxIns) {
+      // DF-RF-STR: the Short-Term analyzer's "Taxes + insurance" starting figure, by the analyzer's own estimator (propertyTax.js
+      // estimateInvestmentTax, the market's rate or DealFit's flat placeholder) + its preliminary insurance, 1% of the price.
+      const t = price > 0 ? estimateInvestmentTax({ value: price, market: state.market && state.market.taxRate != null ? { name: state.market.label, taxRate: state.market.taxRate } : null, fallbackPct: RF_TAX_FALLBACK_PCT }) : null;
+      if (t && t.annual != null) {
+        const ins = Math.round(price * RF_STR_INS_PCT / 100);
+        def = t.annual + ins;
+        note = 'Estimated: property tax $' + t.annual.toLocaleString('en-US') + '/yr (' + (t.method === 'market' ? state.market.label + ' market rate' : 'flat placeholder') + ') + insurance $'
+          + ins.toLocaleString('en-US') + '/yr (preliminary, ' + RF_STR_INS_PCT + '% of the price) \u00b7 the full analyzer\u2019s own starting figure \u00b7 ' + a.note;
+      }
+    } else if (a.basis) {
       const pct = a.basis.tax ? tr.pct : a.basis.pct;
       def = Math.round((pct / 100) * (a.basis.of === 'max' ? Math.max(price, arv) : price));
       if (a.basis.tax) note = tr.label + ' · ' + pct + '% of ' + (a.basis.of === 'max' ? 'the higher of purchase price and ARV' : 'purchase price') + ' · ' + a.note;

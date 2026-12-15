@@ -32,7 +32,8 @@ const deal = (o = {}) => {
 };
 const val = (m, key) => m.results.find((r) => r.key === key).value;
 // The analyzer's own engine call for the same deal, written out independently (no Rapid Fire helper).
-const engine = ({ price = 300000, rent, down = 0.2, occ = 0.65, mgmt = 0.03, pm = 0.08, tax = 5500, maint = 3000, furnish = 15000, interestRate = 0.0675, util = 0, hoa = 0 }) =>
+// Taxes + insurance on $300,000 with no market: the analyzer's fill, 1.25% flat placeholder tax ($3,750) + 1% insurance ($3,000).
+const engine = ({ price = 300000, rent, down = 0.2, occ = 0.65, mgmt = 0.03, pm = 0.08, tax = 6750, maint = 3000, furnish = 15000, interestRate = 0.0675, util = 0, hoa = 0 }) =>
   S.computeStr({ price, rent, down, occ, mgmt, pm, tax, maint, furnish, tgtCoc: 6, interestRate, util, hoa });
 
 console.log('— §A the Short-Term engine only —');
@@ -69,9 +70,24 @@ console.log('— §B the defaults are the Short-Term analyzer\'s starting figure
   const D = Object.fromEntries(R.RF_ASSUMPTIONS.str.map((a) => [a.key, a.def]));
   const pmRule = /if \(!pmInput\.value \|\| \+pmInput\.value === 0\) pmInput\.value = 8;/.test(mainSrc) && set('v-pm') === 0;   // Clear & New: 0, then updateSelfManage → 8 (hired)
   ok(D.down === set('v-down') && D.down === htmlVal('v-down') && D.occ === set('v-occ') && D.mgmt === set('v-mgmt') && pmRule && D.pm === 8
-     && D.tax === set('v-tax') && D.maint === set('v-maint') && D.furnish === set('v-furnish') && D.rate === set('v-interest-rate')
+     && D.tax === set('v-tax') && D.tax === htmlVal('v-tax') && R.rfAssumptions(R.rfSetField(deal(), 'price', null), 'str').find((a) => a.key === 'tax').value === 5500 && D.maint === set('v-maint') && D.furnish === set('v-furnish') && D.rate === set('v-interest-rate')
      && D.util === htmlVal('v-util') && D.hoa === htmlVal('v-hoa') && R.RF_STR_TARGET === set('v-target'),
-     'B1 down 20%, rate 6.75%, occupancy 65%, platform 3%, manager 8%, taxes + insurance $5,500, maintenance $3,000, utilities $0, HOA $0, furnishing $15,000, target 6% — the analyzer\'s own (' + JSON.stringify(D) + ')');
+     'B1 down 20%, rate 6.75%, occupancy 65%, platform 3%, manager 8%, taxes + insurance $5,500 (before a price), maintenance $3,000, utilities $0, HOA $0, furnishing $15,000, target 6% — the analyzer\'s own (' + JSON.stringify(D) + ')');
+  // Taxes + insurance once there is a price: the analyzer's own fill (main.js refreshRentalTax, C2 §4A F2), by its own estimator.
+  const PT = await import('../docs/src/js/propertyTax.js');
+  ok(/rental: \{ p: 'v', tax: null, basis: \['v-price'\],[^\n]*noteOnly: 'v-tax' \}/.test(mainSrc) && /const insPct = 1\.0, ins = value > 0 \? Math\.round\(value \* insPct \/ 100\) : 0;/.test(mainSrc)
+     && /el\.value = \(t\.annual \+ ins\)\.toLocaleString\('en-US'\)/.test(mainSrc) && R.RF_STR_INS_PCT === 1 && /fallbackPct: RF_TAX_FALLBACK_PCT/.test(mainSrc.slice(mainSrc.indexOf('function refreshRentalTax'))),
+     'B3 (the analyzer\'s rule, pinned) Short-Term fills Taxes + insurance with estimateInvestmentTax on the price + 1% of the price, while the investor has not entered their own');
+  const LT = (await import('../docs/src/js/markets.js')).LTR_MARKETS;
+  const bad = [];
+  for (const price of [87500, 300000, 1234567]) {
+    const want = (mk) => PT.estimateInvestmentTax({ value: price, market: mk, fallbackPct: R.RF_TAX_FALLBACK_PCT }).annual + Math.round(price * 0.01);
+    const got = (s) => R.rfAssumptions(R.rfSetField(s, 'price', price), 'str').find((a) => a.key === 'tax').value;
+    if (got(deal()) !== want(null)) bad.push('no market @' + price);
+    for (const [id, m] of Object.entries(LT)) { if (m.taxRate == null) continue; const s = R.rfSetMarket(deal(), { id, label: m.name, taxRate: m.taxRate });
+      if (got(s) !== want({ name: m.name, taxRate: m.taxRate })) bad.push(id + ' @' + price); }
+  }
+  ok(bad.length === 0, 'B4 Rapid Fire\'s Taxes + insurance default equals that fill — no market and every market with tax data, at three prices' + (bad.length ? ' — ' + bad.slice(0, 5).join(', ') : ''));
   ok(/occ\s*=\s*\(\+document\.getElementById\('v-occ'\)\.value \|\| 65\) \/ 100/.test(rentalSrc) && /rateRaw == null \|\| String\(rateRaw\)\.trim\(\) === '' \? 6\.75/.test(rentalSrc),
      'B2 the analyzer\'s own fallbacks are the same figures (occupancy 65%, rate 6.75%)'); }
 
@@ -230,10 +246,13 @@ console.log('— §H the analyzer itself computes what the screen showed —');
     return { getElementById: (id) => nodes[id] || (nodes[id] = node(id)), querySelector: () => null, querySelectorAll: () => [], createElement: () => node('x'), body: node('body') };
   };
   const analyzer = (vals) => {
-    const prev = globalThis.document; globalThis.document = make({ 'v-down': '20', 'v-occ': '65', 'v-mgmt': '3', 'v-pm': '8', 'v-tax': '5,500', 'v-maint': '3,000', 'v-util': '0', 'v-hoa': '0', 'v-furnish': '15,000', 'v-target': '6', 'v-interest-rate': '6.75', 'v-addr': '', ...vals });
+    const prev = globalThis.document; globalThis.document = make({ 'v-down': '20', 'v-occ': '65', 'v-mgmt': '3', 'v-pm': '8', 'v-tax': fill(vals['v-price']), 'v-maint': '3,000', 'v-util': '0', 'v-hoa': '0', 'v-furnish': '15,000', 'v-target': '6', 'v-interest-rate': '6.75', 'v-addr': '', ...vals });
     try { RN.analyzeRental(); return RN.getLastRentalResult(); } finally { globalThis.document = prev; }
   };
   const fmt = (v, exact) => (exact ? String(v) : Math.round(v).toLocaleString('en-US'));
+  // the analyzer's own Taxes + insurance fill on the written price (refreshRentalTax, no market): tax estimate + 1%
+  const PT = await import('../docs/src/js/propertyTax.js');
+  const fill = (p) => { const v = +String(p).replace(/,/g, ''); return (PT.estimateInvestmentTax({ value: v, market: null, fallbackPct: 1.25 }).annual + Math.round(v / 100)).toLocaleString('en-US'); };
   const written = (s) => { const c = R.rfCarryOver(s), out = {};
     for (const [id, v] of Object.entries(c.fields)) out[id] = fmt(v, c.exactFields && c.exactFields[id]);
     for (const [id, v] of Object.entries(R.rfExpenseCarry(s, 'str'))) out[id] = fmt(v);

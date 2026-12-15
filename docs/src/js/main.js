@@ -357,7 +357,7 @@ function reviewSetField(id, value, kind, status) {
   else if (kind === '$')    el.value = (+value).toLocaleString('en-US');
   else if (kind === '$0')   el.value = +value > 0 ? (+value).toLocaleString('en-US') : '';
   else if (kind === 'n0')   el.value = +value > 0 ? String(+value) : '';
-  else if (kind === 'x100') el.value = String(Math.round(+value * 100 * 100) / 100);
+  else if (kind === 'x100') el.value = String(+(+value * 100).toPrecision(12));   // every digit the investor saved (7.125, not 7.13); only arithmetic noise goes
   else if (kind === 'pm')   { if (!(+value > 0)) return false; el.value = String(+value); }
   else                      el.value = String(+value);
   // Protected from every programmatic writer (market presets, band defaults,
@@ -502,7 +502,7 @@ function reviewDeal(id) {
       try { refreshDealMarketNote(); } catch { /* sliced test pages */ } }   // wave 2026-12-13: the note describes THIS deal as saved
     if (data && data.loanMode === 'pct' && typeof pctConsistent === 'function' && !pctConsistent(data)) {   // C1 §4A L5: a mixed record is its fixed loan
       for (const id of ['f-lev-p', 'f-lev-r']) { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.reviewPrefill; } }
-      { const l = document.getElementById('f-loan'); if (l && +data.loan > 0) l.value = Math.round(+data.loan).toLocaleString('en-US'); }
+      { const l = document.getElementById('f-loan'); if (l && +data.loan > 0) l.value = (+data.loan).toLocaleString('en-US'); }
       if (typeof refreshFinNote === 'function') refreshFinNote();
     }
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(true);   // the saved deal's figures stand

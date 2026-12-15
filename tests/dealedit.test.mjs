@@ -668,7 +668,7 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
      /const zeroOwn = \(k\) => \{ const el = peField\(card, k\); return !!el && isExplicitZero\(el\.value\) && \(!!\(el\.dataset && el\.dataset\.zeroTyped\) \|\| oldEntered\.includes\(k\)\); \};/.test(plSrcZ)
      && /const carry  = zeroOwn\('carry'\) \? 0 : peNum\(card, 'carry',  old\.carry \?\? 900\) \|\| 900;/.test(plSrcZ)
      && /const hold   = peNum\(card, 'hold',   old\.hold \?\? 5\) \|\| 5;/.test(plSrcZ) && /const target = peNum\(card, 'target', old\.target \?\? 40000\) \|\| 40000;/.test(plSrcZ)
-     && /const cc1W   = peNum\(card, 'cc1',    old\.cc1 \?\? 2\);/.test(plSrcZ) && /const rateW  = peNum\(card, 'rate',   old\.rate != null \? old\.rate \* 100 : 10\);/.test(plSrcZ));
+     && /const cc1W   = peNum\(card, 'cc1',    old\.cc1 \?\? 2\);/.test(plSrcZ) && /const rateW  = peNum\(card, 'rate',   old\.rate != null \? savedPct\(old\.rate\) : 10\);/.test(plSrcZ));   // RE-PINNED 2026-12-15 (DF-UI-341): the same fallback, shown without float noise
   // ── RF-P3 (Quinn's scope; r3 Low 2, 2026-12-04): the editor's typed-zero mark, through the REAL inline handler. Each field's
   // own `oninput` attribute text is taken from the rendered editor and executed with a trusted (the investor's keystroke) or an
   // untrusted (a script, a synthetic event, a restore) input event; nothing re-types what the handler does. Synthetic records.
@@ -778,6 +778,63 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
   ok('[C2 §6] a dollar-loan deal keeps its $164,750 loan through a price edit and gains no percentages',
      fx && !fx.data.loanMode && fx.data.loan === 164750 && fx.data.ask === 120000);
   await storage.saveDeals(storage.getDeals().filter(d => d.id !== 4901 && d.id !== 4902));
+}
+
+// ── DF-UI-341 (2026-12-15): the editor keeps every digit of a saved percentage ──────────────────────────────────────────
+// Rate and points are stored as fractions; the form used to show them rounded to two decimals, so opening a 7.125% deal and
+// saving it stored 7.12%. Every value below is read back from the REAL rendered form, as a browser would hold it.
+{
+  const P0 = { type: 'flip', ask: 200000, arv: 320000, rep: 40000, hold: 5, cc1: 2.125, cc2: 5.375, carry: 900, target: 40000, sqft: 0, self: false, loan: 150000, rate: 7.125 / 100, points: 2.375 / 100 };
+  const PCT = { ...P0, loanMode: 'pct', levPurchase: 87.125, levRehab: 62.375, loan: (200000 * 87.125 + 40000 * 62.375) / 100 };
+  const pDeal = (id, data) => ({ id, name: 'Precision ' + id, type: 'flip', verdict: 'Stored', cls: 'warm', notes: '', date: 'Dec 15, 2026', market: null, marketLabel: null, data, stats: [] });
+  const SIX = ['rate', 'points', 'cc1', 'cc2', 'levPurchase', 'levRehab'], FIELD = { rate: 'rate', points: 'points', cc1: 'cc1', cc2: 'cc2', levPurchase: 'levP', levRehab: 'levR' };
+  const six = (d) => JSON.stringify(SIX.map(k => d[k] ?? null));
+  const finBox = mkEl('pe-fin'), oldQS = card.querySelector; let saves = [];
+  card.querySelector = (s) => s === '.pe-fin' ? finBox : /levP|levR/.test(s) ? pe(/\[data-pe="(\w+)"\]/.exec(s)[1]) : oldQS(s);
+  // open → read the rendered values into the fields → (edit) → save. Returns the saved record and what the form showed.
+  const trip = async (data, edits = {}, typedKeys = Object.keys(edits)) => {
+    const D = pDeal(8101, data); saves = [];
+    globalThis.__stubSupabase = { session, rpc: { get_pipeline: { data: JSON.parse(JSON.stringify([D, pDeal(8102, { ...P0, rate: 0.0712 })])), error: null }, save_pipeline: (a) => { saves.push(a.p_deals); return { data: { ok: true }, error: null }; } } };
+    await storage.hydratePipeline(); pipeline.renderPipeline(); pipeline.startDealEdit(8101);
+    const form = el('detail-host').innerHTML, shownNow = {};
+    for (const m of form.matchAll(/<input\b(?=[^>]*data-pe="(\w+)")[^>]*?\bvalue="([^"]*)"[^>]*>/g)) { shownNow[m[1]] = m[2]; pe(m[1]).value = m[2]; delete pe(m[1]).dataset.zeroTyped; }
+    finBox.dataset.peFinmode = /data-pe-finmode="(\w+)"/.exec(form)[1];
+    pe('market').value = ''; pe('rep').dataset.repOwned = 'manual'; pe('self').checked = false; pe('notes').value = '';
+    const opened = saves.length;
+    for (const [k, x] of Object.entries(edits)) { pe(k).value = x; if (typedKeys.includes(k)) pe(k).dataset.zeroTyped = '1'; }
+    const r = await pipeline.saveDealEdits(8101), last = saves.at(-1) || [];
+    return { r, shown: shownNow, opened, d: last.find(x => x.id === 8101), other: last.find(x => x.id === 8102) };
+  };
+  const calc = (d) => finance.computeFlip({ ask: d.ask, arv: d.arv, rep: d.rep, hold: d.hold, cc1: d.cc1 / 100, cc2: d.cc2 / 100, carry: d.carry, loan: d.loanMode === 'pct' ? 0 : d.loan, rate: d.rate, points: d.points, self: false,
+    ...(d.loanMode === 'pct' ? { levPurchase: d.levPurchase, levRehab: d.levRehab } : {}) });
+  const same = (t, d) => t.r.status === 'saved' && six(t.d.data) === six(d) && t.d.data.profit === calc(d).profit && t.d.data.finCost === calc(d).finCost;
+
+  let t = await trip(P0);
+  ok('[SP1] a dollar-loan deal at 7.125% and 2.375 points shows exactly that, and an untouched save keeps all four percentages and the figures', t.shown.rate === '7.125' && t.shown.points === '2.375' && t.shown.cc1 === '2.125' && t.shown.cc2 === '5.375' && same(t, P0));
+  t = await trip(PCT);
+  ok('[SP2] a percentage deal: all six percentages shown in full and unchanged by an untouched save, loan included', Object.keys(FIELD).every(k => t.shown[FIELD[k]] === String({ rate: 7.125, points: 2.375 }[k] ?? PCT[k])) && same(t, PCT) && t.d.data.loanMode === 'pct' && t.d.data.loan === PCT.loan);
+  ok('[SP3] opening the editor writes nothing, and saving one deal leaves another saved deal exactly as it was (7.12% stays 7.12%: no repair of older deals)', t.opened === 0 && JSON.stringify(t.other.data) === JSON.stringify({ ...P0, rate: 0.0712 }));
+  t = await trip(PCT, { name: 'Renamed' });
+  ok('[SP4] renaming the deal keeps all six', same(t, PCT) && t.d.name === 'Renamed');
+  t = await trip(PCT, { arv: '330,000' });
+  ok('[SP5] changing the ARV keeps all six and recomputes with them', same(t, { ...PCT, arv: 330000 }) && t.d.data.arv === 330000);
+  t = await trip(P0, { loan: '150,000.55' });
+  ok('[SP6] a dollar loan keeps its cents, and the percentages stand', same(t, { ...P0, loan: 150000.55 }) && t.d.data.loan === 150000.55 && (await trip({ ...P0, loan: 150000.55 })).d.data.loan === 150000.55);
+  { const bad = [];
+    for (const k of SIX) for (const x of [7.1, 6.875, 0.0625, 12.34567]) { const want = { ...PCT, [k]: k === 'rate' || k === 'points' ? x / 100 : x }, u = await trip(PCT, { [FIELD[k]]: String(x) }); if (!same(u, want)) bad.push(k + '=' + x); const again = await trip(u.d.data); if (again.shown[FIELD[k]] !== String(x) || !same(again, want)) bad.push(k + '=' + x + ' (reopened)'); }
+    ok('[SP7] an intended change to any one of the six is saved as typed, changes only that one, and survives reopening and saving again' + (bad.length ? ': ' + bad.join(', ') : ''), !bad.length); }
+  { const bad = [];
+    for (const k of ['rate', 'points', 'cc1', 'cc2']) { const want = { ...P0, [k]: 0 }, u = await trip(P0, { [FIELD[k]]: '0' }); if (!same(u, want) || JSON.stringify(u.d.data.zeroEntered) !== JSON.stringify([k])) bad.push(k); const again = await trip(u.d.data); if (again.shown[k] !== '0' || !same(again, want) || JSON.stringify(again.d.data.zeroEntered) !== JSON.stringify([k])) bad.push(k + ' (reopened)'); const legacy = await trip(want); if (!same(legacy, want) || 'zeroEntered' in legacy.d.data) bad.push(k + ' (older record)'); }
+    for (const k of ['levPurchase', 'levRehab']) { const L = { ...PCT, [k]: 0 }; L.loan = (L.ask * L.levPurchase + L.rep * L.levRehab) / 100; const u = await trip(PCT, { [FIELD[k]]: '0' }), again = await trip(u.d.data); if (!same(u, L) || again.shown[FIELD[k]] !== '0' || !same(again, L)) bad.push(k); }
+    ok('[SP8] zero in each of the six stays zero through save, reopen and save; a typed zero is recorded and an older one is not claimed' + (bad.length ? ': ' + bad.join(', ') : ''), !bad.length); }
+  { let bad = 0, n = 0; for (let w = 0.001; w <= 30; w = +(w + 0.177).toFixed(3)) { n++; const d = { ...P0, rate: w / 100, points: +(w / 6).toFixed(3) / 100 }, u = await trip(d); if (u.shown.rate !== String(w) || !same(u, d)) bad++; }
+    ok('[SP9] ' + n + ' rates and points at three decimals: shown as entered and unchanged by a save', bad === 0 && n > 150); }
+  t = await trip({ ...P0, rate: 0.07 + 1e-15, points: 1 / 33 });
+  ok('[SP10] a stored fraction no one typed (1/33) is kept bit for bit by an untouched save', t.d.data.rate === 0.07 + 1e-15 && t.d.data.points === 1 / 33 && t.shown.rate === '7');
+  t = await trip(P0, { rate: '', points: '' });
+  ok('[SP11] a blanked percentage falls back to the stored one, in full', same(t, P0));
+  { const N = { ...P0 }; delete N.rate; delete N.points; t = await trip(N); ok('[SP12] a record with no rate or points still starts at 10% and 3', t.shown.rate === '10' && t.shown.points === '3' && t.d.data.rate === 0.1 && t.d.data.points === 0.03); }
+  card.querySelector = oldQS;
 }
 
 console.log(`\ndealedit: ${pass} passed, ${fail} failed`);

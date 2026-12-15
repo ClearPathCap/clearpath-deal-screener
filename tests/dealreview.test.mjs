@@ -957,5 +957,49 @@ console.log('— §UW underwriting audit C1 —');
   Object.assign(globalThis.__authState, A0); globalThis.__notifyAuth(); await tick();
 }
 
+// ── DF-UI-341 (2026-12-15): "Review & Re-analyze" keeps every digit of a saved percentage ───────────────────────────────
+// The stored-fraction fields (Fix & Flip rate and points, the Short-Term rate) were written back rounded to two decimals, so
+// a 6.875% deal was re-analyzed at 6.88%. Real reviewDeal, real analyzers, real save.
+console.log('— SP saved precision —');
+{
+  const A0 = { ...globalThis.__authState }, keep = JSON.parse(snapshot());
+  const PF = { ...FLIP, id: 9101, name: 'Precision flip', data: { ...FLIP.data, cc1: 2.125, cc2: 5.375, rate: 7.125 / 100, points: 2.375 / 100, loan: 150000.55 } };
+  const PP = { ...FLIP, id: 9102, name: 'Precision pct flip', data: { ...FLIP.data, rate: 6.875 / 100, points: 1.0625 / 100, loanMode: 'pct', levPurchase: 87.125, levRehab: 62.375, loan: (200000 * 87.125 + 30000 * 62.375) / 100 } };
+  const PS = { ...STR, id: 9103, name: 'Precision STR', data: { ...STR.data, interestRate: 6.875 / 100, down: 22.5, occ: 64.25, mgmt: 3.125, pm: 10.375 } };
+  const PX = { ...FLIP, id: 9104, name: 'Precision mixed', data: { ...FLIP.data, loanMode: 'pct', levPurchase: 85, levRehab: 100, loan: 123456.78 } };
+  await storage.saveDeals([...keep, PF, PP, PS, PX]);
+  const start = snapshot(), rec = (id) => storage.getDeals().find(d => d.id === id);
+  const flipF = (d) => F.computeFlip({ ask: d.ask, arv: d.arv, rep: d.rep, hold: d.hold, cc1: d.cc1 / 100, cc2: d.cc2 / 100, carry: d.carry, loan: d.loan, rate: d.rate, points: d.points, self: false, ...(d.loanMode === 'pct' ? { levPurchase: d.levPurchase, levRehab: d.levRehab } : {}) });
+
+  globalThis.reviewDeal(PF.id);
+  ok(v('f-rate') === '7.125' && v('f-points') === '2.375' && v('f-cc1') === '2.125' && v('f-cc2') === '5.375' && v('f-loan') === '150,000.55', `SP1 a saved flip opens with every digit (rate ${v('f-rate')}, points ${v('f-points')}, loan ${v('f-loan')})`);
+  ok(snapshot() === start, 'SP2 opening it changes no saved deal');
+  globalThis.analyzeFlip(); let L = flip.getLastFlipResult();
+  ok(L && L.rate === PF.data.rate && L.points === PF.data.points && L.loan === PF.data.loan && L.profit === flipF(PF.data).profit, 'SP3 analyzing it unchanged uses the saved rate, points and loan exactly, and gives the engine\'s own figures for them');
+  await globalThis.saveDeal('flip');
+  ok(rec(PF.id).data.rate === PF.data.rate && rec(PF.id).data.points === PF.data.points && rec(PF.id).data.cc1 === 2.125 && rec(PF.id).data.cc2 === 5.375, 'SP4 updating it unchanged stores the same percentages');
+  globalThis.reviewDeal(PF.id); typed('f-arv', '330000'); globalThis.analyzeFlip(); await globalThis.saveDeal('flip');
+  ok(rec(PF.id).data.arv === 330000 && rec(PF.id).data.rate === PF.data.rate && rec(PF.id).data.points === PF.data.points, 'SP5 editing only the ARV keeps them');
+  globalThis.reviewDeal(PF.id); typed('f-rate', '6.0625'); typed('f-points', '0'); globalThis.analyzeFlip(); await globalThis.saveDeal('flip');
+  ok(rec(PF.id).data.rate === 6.0625 / 100 && rec(PF.id).data.points === 0, 'SP6 an intended change to 6.0625% and 0 points is saved as typed');
+  globalThis.reviewDeal(PF.id); ok(v('f-rate') === '6.0625' && v('f-points') === '0', 'SP7 and reopens as typed, zero included'); globalThis.cancelDealReview('flip');
+
+  globalThis.reviewDeal(PP.id); globalThis.analyzeFlip(); L = flip.getLastFlipResult();
+  ok(v('f-lev-p') === '87.125' && v('f-lev-r') === '62.375' && v('f-rate') === '6.875' && v('f-points') === '1.0625' && L && L.rate === PP.data.rate && L.loan === PP.data.loan && L.profit === flipF(PP.data).profit, 'SP8 a percentage-financed deal: both loan percentages, the rate and the points, and the same loan and profit');
+  globalThis.cancelDealReview('flip');
+
+  globalThis.reviewDeal(PS.id);
+  ok(v('v-interest-rate') === '6.875' && v('v-down') === '22.5' && v('v-occ') === '64.25' && v('v-mgmt') === '3.125' && v('v-pm') === '10.375', `SP9 a saved Short-Term deal opens at ${v('v-interest-rate')}%, its other percentages in full`);
+  globalThis.analyzeRental(); const R1 = rental.getLastRentalResult();
+  const D = PS.data, S1 = F.computeStr ? F : await import(JS + 'strFinance.js');
+  const want = S1.computeStr({ price: D.price, rent: D.rent, down: D.down / 100, occ: D.occ / 100, mgmt: D.mgmt / 100, pm: D.pm / 100, tax: D.tax, maint: D.maint, furnish: D.furnish, tgtCoc: D.tgtCoc, interestRate: D.interestRate, util: D.util || 0, hoa: D.hoa || 0 });
+  ok(R1 && R1.interestRate === D.interestRate && near(R1.cashflow, want.cashflow, 1e-6) && near(R1.dscr, want.dscr, 1e-9), 'SP10 and re-analyzes at exactly 6.875%, with the Short-Term engine\'s own figures');
+  await globalThis.saveDeal('rental'); ok(rec(PS.id).data.interestRate === D.interestRate, 'SP11 updating it unchanged stores 6.875%');
+
+  globalThis.reviewDeal(PX.id); ok(v('f-loan') === '123,456.78' && v('f-lev-p') === '', `SP12 a mixed record (a fixed loan with leftover percentages) keeps its loan's cents (${v('f-loan')})`); globalThis.cancelDealReview('flip');
+  { let bad = 0; for (const x of [0, 0.125, 3.0625, 6.99, 7.1, 7.25, 9.875, 12.34567, 33.333]) { const d = { ...FLIP, id: 9105, data: { ...FLIP.data, rate: x / 100, points: x / 100 } }; await storage.saveDeals([...storage.getDeals().filter(q => q.id !== 9105), d]); globalThis.reviewDeal(9105); if (v('f-rate') !== String(x) || v('f-points') !== String(x)) bad++; globalThis.cancelDealReview('flip'); } ok(bad === 0, 'SP13 ordinary and fractional percentages, and zero, open exactly as saved'); }
+  await storage.saveDeals(keep); Object.assign(globalThis.__authState, A0);
+}
+
 console.log(`\ndealreview: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

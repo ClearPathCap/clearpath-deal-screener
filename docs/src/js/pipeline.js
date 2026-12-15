@@ -658,6 +658,10 @@ function buildDealCard(d) {
 let editingDealId = null;
 
 const peField = (card, key) => card ? card.querySelector(`[data-pe="${key}"]`) : null;
+// Rate and points are stored as fractions (0.07125) and shown as percents (7.125). Twelve significant digits drop only the
+// arithmetic's own noise, never a digit the investor entered; a percent left as shown keeps the stored fraction itself.
+const savedPct = (f) => +(f * 100).toPrecision(12);
+const pctBack  = (w, f) => typeof f === 'number' && w === savedPct(f) ? f : w / 100;
 const peNum   = (card, key, fallback) => {
   const el = peField(card, key);
   const v = el ? parseComma(el.value) : NaN;
@@ -734,8 +738,8 @@ export function peSwitchFinMode(btn) {
 function buildFlipEditForm(d) {
   const data = d.data || {};
   const money = (v) => v != null && Number.isFinite(+v) ? (+v).toLocaleString() : '';
-  const ratePct   = data.rate   != null ? +(data.rate * 100).toFixed(2)   : 10;
-  const pointsPct = data.points != null ? +(data.points * 100).toFixed(2) : 3;
+  const ratePct   = data.rate   != null ? savedPct(data.rate)   : 10;
+  const pointsPct = data.points != null ? savedPct(data.points) : 3;
 
   // Ownership at form open. Persisted ownership wins; a legacy deal (nothing
   // persisted) recovers DealFit control ONLY on an exact match against the
@@ -973,8 +977,8 @@ export async function saveDealEdits(id) {
   const carry  = zeroOwn('carry') ? 0 : peNum(card, 'carry',  old.carry ?? 900) || 900;   // RF-P1 (D2): an entered $0 is $0, as in the analyzer
   const target = peNum(card, 'target', old.target ?? 40000) || 40000;
   const sqft   = peNum(card, 'sqft',   old.sqft ?? 0) || 0;
-  const rateW  = peNum(card, 'rate',   old.rate != null ? old.rate * 100 : 10);
-  const pointsW= peNum(card, 'points', old.points != null ? old.points * 100 : 3);
+  const rateW  = peNum(card, 'rate',   old.rate != null ? savedPct(old.rate) : 10);
+  const pointsW= peNum(card, 'points', old.points != null ? savedPct(old.points) : 3);
   const loanEl = peField(card, 'loan');
   const finBox = card && card.querySelector ? card.querySelector('.pe-fin') : null;
   const pctMode = finBox ? finBox.dataset.peFinmode === 'pct' : pctConsistent(old);   // 2026-12-10: only the explicit switch changes the mode
@@ -991,7 +995,7 @@ export async function saveDealEdits(id) {
   if (vErr.errors.length) { say(vErr.errors[0].label + ' ' + vErr.errors[0].message); return { status: 'invalid' }; }
 
   // ONE canonical engine — identical calls to the analyzer's.
-  const cc1 = cc1W / 100, cc2 = cc2W / 100, rate = rateW / 100, points = pointsW / 100;
+  const cc1 = cc1W / 100, cc2 = cc2W / 100, rate = pctBack(rateW, old.rate), points = pctBack(pointsW, old.points);
   const zeroEntered = Object.entries({ carry, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW }).filter(([k, v]) => v === 0 && zeroOwn(k)).map(([k]) => k);
   // 2026-12-10 owner direction (supersedes C1's keep-only-if-unchanged rule): a percentage deal stays a percentage deal
   // through every edit — price, rehab, anything — and its loan, verdict and stress are computed WITH the percentages,

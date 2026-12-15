@@ -65,7 +65,9 @@ ok(/attachRentalDealMarket\(type\); attachLocationExtras\(type\); return saveDea
 ok(/if \(county\) r\.county = county; else delete r\.county;/.test(mainSrc) && /if \(zip\) r\.zip = zip; else delete r\.zip;/.test(mainSrc), 'L10c absent when blank: older records keep their exact shape');
 for (const p of ['f', 'l', 'b', 'v']) ok(mainSrc.includes(`'${p}-state','${p}-county','${p}-zip'`), `L10d ${p}: Clear & New Deal clears county / ZIP`);
 // L11 Rapid Fire stays location-free.
-ok(!/county|zip|-state'/.test(rfSrc.replace(/flip: \['f-addr'[^\]]*\]|ltr:  \['l-addr'[^\]]*\]|brrr: \['b-addr'[^\]]*\]/g, '')) && !/rf-(state|county|zip|city)/.test(html), 'L11 Rapid Fire asks for no location');
+// RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the Short-Term analyzer's own detail fields join the list Rapid Fire uses to see whether
+// that analyzer holds typed details (its County and ZIP among them) — the analyzer's fields, not inputs Rapid Fire asks for.
+ok(!/county|zip|-state'/.test(rfSrc.replace(/flip: \['f-addr'[^\]]*\]|ltr:  \['l-addr'[^\]]*\]|brrr: \['b-addr'[^\]]*\]|rental: \['v-addr'[^\]]*\]/g, '')) && !/rf-(state|county|zip|city)/.test(html), 'L11 Rapid Fire asks for no location');
 // L12 entitlement wording: a paying Investor is never told the data "comes with a paid plan".
 // RE-PINNED wave 2026-12-13: Fix & Flip and the rental analyzers now share one wording (main.js dealMarketSentences, pinned by
 // tests/wave1213 M04–M13), so the sentence appears once instead of twice.

@@ -317,7 +317,8 @@ for (const p of ALL) {
   const mainY = src("docs/src/js/main.js"), rentalY = src("docs/src/js/rental.js");
   const valY = (id) => (app.match(new RegExp(`id="${id}"[^>]*value="([^"]*)"`)) || [])[1];
   ok(valY("v-occ") === "65" && /const occ = \+document\.getElementById\('v-occ'\)\?\.value \|\| 65;/.test(mainY)
-     && /const occ = Math\.round\(\(\(m\.occLow \|\| 0\.55\) \+ \(m\.occHigh \|\| 0\.65\)\) \/ 2 \* 100\);/.test(rentalY)
+     // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the midpoint moved into strMarketStart, which setRentalPreset calls (one helper for the analyzer and Rapid Fire)
+     && /occPct: Math\.round\(\(\(m\.occLow \|\| 0\.55\) \+ \(m\.occHigh \|\| 0\.65\)\) \/ 2 \* 100\),/.test(rentalY) && /const occ = strMarketStart\(slug\)\.occPct;/.test(rentalY)
      && /if \(occEl && !occEl\.dataset\.userEdited\) occEl\.value = occ;/.test(rentalY)
      && /DealFit starts at 65%; picking a market sets it to the middle of that market's range in DealFit's data, unless you've changed it\./.test(mainY),
      "Y1 the occupancy hint states DealFit's 65% default and the market-midpoint preset (rental.js), not an industry range");

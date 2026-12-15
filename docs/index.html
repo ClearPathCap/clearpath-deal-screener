@@ -252,11 +252,11 @@
   <div class="field-row" id="f-fin-pct-row">
     <div class="field">
       <label for="f-lev-p">Purchase financing: % of price</label>
-      <div class="input-wrap"><input type="number" id="f-lev-p" class="has-sfx" step="1" min="0" max="100" inputmode="decimal" placeholder="e.g. 85"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="f-lev-p" class="has-sfx" min="0" max="100" inputmode="decimal" placeholder="e.g. 85"><span class="sfx">%</span></div>
     </div>
     <div class="field">
       <label for="f-lev-r">Renovation financing: % of repairs</label>
-      <div class="input-wrap"><input type="number" id="f-lev-r" class="has-sfx" step="1" min="0" max="100" inputmode="decimal" placeholder="e.g. 100"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="f-lev-r" class="has-sfx" min="0" max="100" inputmode="decimal" placeholder="e.g. 100"><span class="sfx">%</span></div>
     </div>
   </div>
   <div class="field-hint lev-out" id="f-lev-out" hidden></div>
@@ -265,12 +265,12 @@
   <div class="field-row">
     <div class="field">
       <label for="f-rate">Interest rate</label>
-      <div class="input-wrap"><input type="number" id="f-rate" class="has-sfx" value="10" step="0.25" placeholder="10"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="f-rate" class="has-sfx" value="10" placeholder="10"><span class="sfx">%</span></div>
       <div class="field-hint beginner-only">DealFit starts at 10%, modelled interest-only. Use the rate your lender quotes.</div>
     </div>
     <div class="field">
       <label for="f-points">Points</label>
-      <div class="input-wrap"><input type="number" id="f-points" class="has-sfx" value="3" step="0.5" placeholder="3"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="f-points" class="has-sfx" value="3" placeholder="3"><span class="sfx">%</span></div>
       <div class="field-hint beginner-only">Lender + broker origination points. Estimate — set per deal.</div>
     </div>
   </div>
@@ -664,7 +664,7 @@
   <div class="field-row">
     <div class="field">
       <label for="v-interest-rate">Interest rate</label>
-      <div class="input-wrap"><input type="number" id="v-interest-rate" class="has-sfx" value="6.75" step="0.125" placeholder="6.75"><span class="sfx">%</span></div>
+      <div class="input-wrap"><input type="number" step="any" id="v-interest-rate" class="has-sfx" value="6.75" placeholder="6.75"><span class="sfx">%</span></div>
       <div class="field-hint pro-only">Your rate significantly impacts cash flow. DealFit starts at 6.75%; use the rate your lender quotes.</div>
       <div class="field-hint beginner-only">Your rate significantly impacts cash flow. DealFit starts at 6.75%; use the rate your lender quotes.<br><a href="https://clearpathcapfunding.com/" target="_blank" rel="noopener" class="hint-link" style="display:inline-block;margin-top:5px">→ Check with Clear Path Capital</a></div>
     </div>
@@ -835,7 +835,7 @@
     <div class="field-row">
       <div class="field">
         <label for="l-rate">Loan rate</label>
-        <div class="input-wrap"><input type="number" id="l-rate" class="has-sfx" value="7.25" step="0.125" placeholder="7.25"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-rate" class="has-sfx" value="7.25" placeholder="7.25"><span class="sfx">%</span></div>
         <div class="field-hint beginner-only">DSCR rates run ~0.5–1pt above owner-occupied. Check with Clear Path Capital.</div>
       </div>
       <div class="field">
@@ -846,11 +846,11 @@
     <div class="field-row">
       <div class="field">
         <label for="l-points">Points</label>
-        <div class="input-wrap"><input type="number" id="l-points" class="has-sfx" value="1" step="0.25" placeholder="1"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-points" class="has-sfx" value="1" placeholder="1"><span class="sfx">%</span></div>
       </div>
       <div class="field">
         <label for="l-cc">Closing costs</label>
-        <div class="input-wrap"><input type="number" id="l-cc" class="has-sfx" value="2" step="0.25" placeholder="2"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="l-cc" class="has-sfx" value="2" placeholder="2"><span class="sfx">%</span></div>
       </div>
     </div>
 
@@ -949,7 +949,7 @@
     <div class="field-row">
       <div class="field">
         <label for="b-cc">Purchase costs</label>
-        <div class="input-wrap"><input type="number" id="b-cc" class="has-sfx" value="2" step="0.25" placeholder="2"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-cc" class="has-sfx" value="2" placeholder="2"><span class="sfx">%</span></div>
       </div>
       <div class="field">
         <label for="b-hold">Rehab / hold period</label>
@@ -984,8 +984,8 @@
       <div class="field">
         <label>Acq. rate / points</label>
         <div class="field-row" style="gap:8px;margin:0">
-          <div class="input-wrap"><input type="number" id="b-acqrate" aria-label="Acquisition loan rate, percent" class="has-sfx" value="10" step="0.25" placeholder="10"><span class="sfx">%</span></div>
-          <div class="input-wrap"><input type="number" id="b-acqpoints" aria-label="Acquisition loan points" class="has-sfx" value="2" step="0.25" placeholder="2"><span class="sfx">pt</span></div>
+          <div class="input-wrap"><input type="number" step="any" id="b-acqrate" aria-label="Acquisition loan rate, percent" class="has-sfx" value="10" placeholder="10"><span class="sfx">%</span></div>
+          <div class="input-wrap"><input type="number" step="any" id="b-acqpoints" aria-label="Acquisition loan points" class="has-sfx" value="2" placeholder="2"><span class="sfx">pt</span></div>
         </div>
       </div>
     </div>
@@ -999,7 +999,7 @@
       </div>
       <div class="field">
         <label for="b-refirate">Refi rate</label>
-        <div class="input-wrap"><input type="number" id="b-refirate" class="has-sfx" value="7.0" step="0.125" placeholder="7.0"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-refirate" class="has-sfx" value="7.0" placeholder="7.0"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">
@@ -1009,7 +1009,7 @@
       </div>
       <div class="field">
         <label for="b-reficost">Refi costs</label>
-        <div class="input-wrap"><input type="number" id="b-reficost" class="has-sfx" value="3" step="0.25" placeholder="3"><span class="sfx">%</span></div>
+        <div class="input-wrap"><input type="number" step="any" id="b-reficost" class="has-sfx" value="3" placeholder="3"><span class="sfx">%</span></div>
       </div>
     </div>
     <div class="field-row">

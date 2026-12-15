@@ -698,9 +698,9 @@ function peFinanceHTML(data, money) {
       <div class="pe-fin" data-pe-finmode="${isPct ? 'pct' : 'fixed'}">
         <div class="field-row pe-fin-pct"${isPct ? '' : ' style="display:none"'}>
           <div class="field"><label>Loan % of price</label>
-            <div class="input-wrap"><input type="number" inputmode="decimal" class="has-sfx" data-pe="levP" value="${lp}"><span class="sfx">%</span></div></div>
+            <div class="input-wrap"><input type="number" step="any" inputmode="decimal" class="has-sfx" data-pe="levP" value="${lp}"><span class="sfx">%</span></div></div>
           <div class="field"><label>Loan % of rehab</label>
-            <div class="input-wrap"><input type="number" inputmode="decimal" class="has-sfx" data-pe="levR" value="${lr}"><span class="sfx">%</span></div></div>
+            <div class="input-wrap"><input type="number" step="any" inputmode="decimal" class="has-sfx" data-pe="levR" value="${lr}"><span class="sfx">%</span></div></div>
         </div>
         <div class="field-row pe-fin-fixed"${isPct ? ' style="display:none"' : ''}>
           <div class="field"><label>Loan amount <span>(blank = all-cash)</span></label>
@@ -769,9 +769,9 @@ function buildFlipEditForm(d) {
       </div>
       <div class="field-row">
         <div class="field"><label>Buying costs %</label>
-          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc1" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${data.cc1 ?? 2}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="any" class="has-sfx" data-pe="cc1" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${data.cc1 ?? 2}"><span class="sfx">%</span></div></div>
         <div class="field"><label>Selling costs %</label>
-          <div class="input-wrap"><input type="number" class="has-sfx" data-pe="cc2" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${data.cc2 ?? 5}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="any" class="has-sfx" data-pe="cc2" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${data.cc2 ?? 5}"><span class="sfx">%</span></div></div>
       </div>
       <div class="field-row">
         <div class="field"><label>Carrying cost / mo</label>
@@ -786,9 +786,9 @@ function buildFlipEditForm(d) {
       </div>
       <div class="field-row">
         <div class="field"><label>Interest rate %</label>
-          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="rate" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${ratePct}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="any" class="has-sfx" data-pe="rate" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${ratePct}"><span class="sfx">%</span></div></div>
         <div class="field"><label>Points %</label>
-          <div class="input-wrap"><input type="number" step="0.1" class="has-sfx" data-pe="points" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${pointsPct}"><span class="sfx">%</span></div></div>
+          <div class="input-wrap"><input type="number" step="any" class="has-sfx" data-pe="points" oninput="if (event.isTrusted) this.dataset.zeroTyped='1'" value="${pointsPct}"><span class="sfx">%</span></div></div>
       </div>
       <div class="toggle-row deal-edit-toggle">
         <div><div class="toggle-label">Self-Renovating</div>

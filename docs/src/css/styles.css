@@ -106,6 +106,9 @@ body.kb-open .tabbar{transform:translate(-50%,100%);visibility:hidden;transition
 /* Phone widths: the bar must hold brand + Sign in + Share + Get the App on one row
    with no overlap (measured at 375px); below 360px the app name yields to the mark. */
 @media (max-width:400px){.util-bar{gap:var(--sp-1)}.get-app-btn{padding:0 10px;gap:4px}}
+/* 360-389px (DF-UI-341 F-2): signed in, the buttons covered up to 24px of the DealFit name. The name stays; the install
+   button drops its decorative icon and both labels sit closer to their edges. Tap areas keep their 44px. */
+@media (max-width:389px){.util-bar .get-app-btn svg{display:none}.util-bar .get-app-btn{padding:0 10px}.util-bar .auth-chip{padding:0 8px!important}}
 @media (max-width:359px){.appbar-brand .app-subtitle{display:none}}
 
 /* HEADER */
@@ -1251,7 +1254,7 @@ body.uw-wide .uw-current{display:none}
 .fin-method{border:0;margin:0 0 10px;padding:0;display:grid;gap:8px}.fin-method legend{font-weight:700;font-size:14px;margin-bottom:6px;padding:0}
 .fin-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border,rgba(255,255,255,.14));border-radius:12px;cursor:pointer;min-height:44px}
 .fin-opt.is-on{border-color:var(--accent,#22c55e);background:rgba(34,197,94,.07)}
-.fin-opt input{margin-top:3px;accent-color:var(--accent,#22c55e)}.fin-opt span{display:flex;flex-direction:column;gap:2px}.fin-opt small{font-size:12px;opacity:.75;line-height:1.35}
+.fin-opt input{margin-top:3px;accent-color:var(--accent,#22c55e)}.fin-opt > span{display:flex;flex-direction:column;gap:2px}.fin-opt small{font-size:12px;opacity:.75;line-height:1.35}
 #f-fin-amount-row[hidden],#f-fin-pct-row[hidden]{display:none}   /* DF-UX review r1 F1: .field-row{display:grid} overrode [hidden], so the other methods' boxes never hid */
 .fin-explain{margin:0 0 10px}.pts-out,.lev-out{line-height:1.45}
 /* DF-UX UX-03 (2026-12-11): a wider negotiation plan on desktop; opening offer and walk-away side by side; stacked on phones */

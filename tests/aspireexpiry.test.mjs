@@ -71,7 +71,9 @@ const fnSrc = fnFiles.map(p => [p, rd(p)]);
 ok(fnSrc.length > 0 && fnSrc.every(([, s]) => !/comp_codes_v2|redemptions_v2|campaign_slots|redeem_comp_code|issue_comp_code|comp_code_hash|'comp'/.test(s)),
   'X8 no Edge Function reads or writes comp codes, comp redemptions or comp grants (' + fnSrc.length + ' files)');
 const co = rd('supabase/functions/checkout/index.ts');
-ok((co.match(/from\('entitlement_grants'\)/g) || []).length === 1 && /from\('entitlement_grants'\)\s*\.select\('id'\)\s*\.eq\('user_id', user\.id\)\.eq\('source', 'stripe'\)/.test(co),
+// RE-PINNED 2026-12-15 (DF-RENEWAL-GAP): one more read of the caller's own Stripe grants — was this subscription revoked?
+ok((co.match(/from\('entitlement_grants'\)/g) || []).length === 2 && /from\('entitlement_grants'\)\s*\.select\('id'\)\s*\.eq\('user_id', user\.id\)\.eq\('source', 'stripe'\)/.test(co)
+  && /from\('entitlement_grants'\)\.select\('id'\)\.eq\('source', 'stripe'\)\s*\.eq\('user_id', user\.id\)\.eq\('stripe_subscription_id', sub\.id\)\.eq\('status', 'revoked'\)\.limit\(1\);/.test(co),
   'X9 checkout reads grants only to refuse a second subscription, and only Stripe grants');
 const mainJs = rd('docs/src/js/main.js'), html = rd('docs/index.html');
 const calls = [...mainJs.matchAll(/\bstartCheckout\(/g)].length;

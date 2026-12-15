@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { NORMALIZATION } from '../supabase/functions/_shared/stripe_normalize.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,9 +99,10 @@ if (haveBase) {
   const show = (p) => { try { return execFileSync('git', ['-C', root, 'show', BASE + ':' + p], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { return null; } };
   const sameMigs = migs.filter(f => f < '0017').every(f => show('supabase/migrations/' + f) === rd('supabase/migrations/' + f));
   const fnFiles = ['_shared/stripe_normalize.mjs', '_shared/stripe_response.mjs', '_shared/stripe_config.mjs', 'stripe-webhook/index.ts', 'reconcile/index.ts', 'checkout/index.ts', 'portal/index.ts'];
-  const sameFns = fnFiles.every(f => show('supabase/functions/' + f) === rd('supabase/functions/' + f));
+  // RE-PINNED 2026-12-15: DF-CHECKOUT-REUSE and DF-RENEWAL-GAP edit two files on top; their exact edits undone, both are still 3.3.0's.
+  const sameFns = fnFiles.map(f => 'supabase/functions/' + f).every(f => show(f) === rd(f) || checkoutReuseOnly(f, () => rd(f), () => show(f)));
   ok(sameMigs && show(M17) === null, 'R8 migrations 0001–0016 are byte-identical to 3.3.0 (and 3.3.1) and 0017 is new');
-  ok(sameFns, 'R8b no Edge Function or shared module changed: the fix needs no function deploy');
+  ok(sameFns, 'R8b no Edge Function or shared module changed (DF-CHECKOUT-REUSE\'s and DF-RENEWAL-GAP\'s later edits undone): the fix needs no function deploy');
 } else console.log('R8 skipped: base commit not in this clone');
 
 // ── R9: the local SQL proof is present and covers the cases ───────────────────────────────────────────────────────

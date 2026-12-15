@@ -16,6 +16,7 @@
 //   §E .nojekyll: what changes on GitHub Pages (pinned so a new file cannot
 //      silently change it), and the files this wave must not touch.
 import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
+import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { register } from 'node:module';
@@ -548,7 +549,11 @@ if (haveBase) {
   const BILLING_SUPABASE = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
     'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql'];
   const newAtBase = (p) => { for (const ref of [DESIGN_BASE].concat(haveInt ? [INTEGRATION_BASE] : [])) { try { execFileSync('git', ['-C', root, 'cat-file', '-e', ref + ':' + p], { stdio: 'ignore' }); return false; } catch { /* absent */ } } return true; };
-  const forbiddenNow = forbidden.filter(p => !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE) && !uw1Only(p) && !(BILLING_SUPABASE.includes(p) && newAtBase(p)));   // only the base's own named changes are exempt (review R1-8)
+  // RE-PINNED 2026-12-15 (DF-CHECKOUT-REUSE and DF-RENEWAL-GAP, LOCAL; nothing deployed; reasoning in
+  // tests/_checkoutreuse_repin.mjs): the checkout Edge Function and _shared/stripe_normalize.mjs may differ by exactly that
+  // file's edits. Undone, each must be the base byte for byte.
+  const reuseOnly = (p) => checkoutReuseOnly(p, () => readFileSync(join(root, p), 'utf8'), () => execFileSync('git', ['-C', root, 'show', DESIGN_BASE + ':' + p], { encoding: 'utf8' }).replace(/\r\n/g, '\n'));
+  const forbiddenNow = forbidden.filter(p => !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE) && !uw1Only(p) && !(BILLING_SUPABASE.includes(p) && newAtBase(p)) && !reuseOnly(p));   // only the base's own named changes are exempt (review R1-8)
   ok(forbiddenNow.length === 0, 'E7 engines, sign-in, tier, storage, hand-off, Supabase, vendor and legal files are byte-identical to 49ec36a, or to the integration base ' + INTEGRATION_BASE + ' where it changed them (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)).replace(/\r/g, ''); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', DESIGN_BASE + ':docs/index.html'], { encoding: 'utf8' });

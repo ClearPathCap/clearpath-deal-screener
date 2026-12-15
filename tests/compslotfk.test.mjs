@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (p) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
@@ -74,7 +75,7 @@ if (haveBase) {
   const sameMigs = migs.filter(f => f < '0017').every(f => show('supabase/migrations/' + f) === rd('supabase/migrations/' + f));
   ok(sameMigs && show(M18) === null && show(PROOF) === null, 'K6 migrations 0001–0016 are byte-identical to 3.3.1, and 0018 and its proof are new');
   const listed = execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', BASE, '--', 'supabase/functions'], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  ok(listed.length > 0 && listed.every(f => show(f) === rd(f)), 'K6b no Edge Function or shared module changed: the fix needs no function deploy');
+  ok(listed.length > 0 && listed.every(f => show(f) === rd(f) || checkoutReuseOnly(f, () => rd(f), () => show(f))), 'K6b no Edge Function or shared module changed (DF-CHECKOUT-REUSE\'s and DF-RENEWAL-GAP\'s later edits undone): the fix needs no function deploy');
 } else console.log('K6 skipped: base commit not in this clone');
 
 console.log(`\ncompslotfk: ${pass} passed, ${fail} failed`);

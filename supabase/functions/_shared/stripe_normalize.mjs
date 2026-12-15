@@ -46,6 +46,29 @@ export function derivePeriodEnd(subscription) {
   return { ok: true, periodEndIso: new Date(end * 1000).toISOString() };
 }
 
+// ── renewal grace: 24 hours (DF-RENEWAL-GAP; Aaron, 2026-12-15) ──────────────
+// Stripe renews at the period end and tells us a little later. Until then the
+// stored end was already past: a paying subscriber fell to Free and could buy a
+// second plan.
+// THE STORED DATE MEANS "ACCESS THROUGH", NOT STRIPE'S PERIOD END: for a paid
+// grant, entitlement_grants.current_period_end is a day past the period when
+// Stripe will renew the subscription. Never show it, or bill by it. Its readers
+// (0008's plan check, checkout's paid guard, 0017's same-state test, 0021's
+// paying count) only ask whether it is ahead of an instant, or unchanged. It
+// depends on the subscription alone, so webhook and reconcile write the same.
+// Nothing extra once an end is scheduled, in either of
+// Stripe's two ways: cancel_at_period_end, or cancel_at (the portal's way under
+// flexible billing; a later date caps the day). Both must be plainly unset for
+// the full day. Only 'active' comes here: past_due has its own grace_until, and
+// an ended state denies the plan whatever the date.
+export const RENEWAL_GRACE_S = 24 * 3600;
+export function accessEndIso(subscription, periodEndIso) {
+  const end = Date.parse(periodEndIso) / 1000;
+  const { cancel_at_period_end: atPeriodEnd, cancel_at: at } = subscription;
+  const stop = atPeriodEnd !== false ? end : at === null ? Infinity : typeof at === 'number' ? at : end;
+  return new Date(Math.max(end, Math.min(end + RENEWAL_GRACE_S, stop)) * 1000).toISOString();
+}
+
 // ── price → tier (server-controlled; client-supplied values never trusted) ───
 export function tierForPrice(priceId, cfg) {
   if (priceId && priceId === cfg.priceInvestorMonthly) return 'investor';
@@ -77,7 +100,8 @@ export function mapSubscriptionToGrant(subscription, cfg) {
       p_tier: tier,
       p_provider_status: norm.providerStatus,
       p_normalized: norm.normalized,
-      p_period_end: period.ok ? period.periodEndIso : null,
+      p_period_end: !period.ok ? null
+        : norm.normalized === 'active' ? accessEndIso(subscription, period.periodEndIso) : period.periodEndIso,
       p_livemode: subscription.livemode === true,
       p_grace_days: cfg.graceMaxDays,
     },

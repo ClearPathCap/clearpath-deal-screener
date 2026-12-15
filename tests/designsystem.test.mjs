@@ -502,7 +502,15 @@ if (base) {
   // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
   // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
   const uw1Only = (f) => UW1_FILES.includes(f) && uw1Read(f) === execFileSync('git', ['-C', root, 'show', base + ':' + f], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
-  const forbiddenNow = forbidden.filter(f => !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f));
+  // RE-PINNED 2026-12-15 (DF-BILLING-INT: B-1 and B-2, LOCAL; nothing applied or deployed): supabase/ may GAIN exactly four
+  // new files — migration 0017 (apply_stripe_grant re-created as 0012's function byte for byte except the ended-ratchet
+  // condition, pinned by tests/striperatchet R4), migration 0018 (it only re-adds campaign_slots_grant_fk ON DELETE SET
+  // NULL, pinned by tests/compslotfk K2) and their two local-only SQL proofs. A file qualifies only if it is ABSENT at
+  // the base, so every deployed migration, function and existing SQL suite stays byte-identical.
+  const BILLING_SUPABASE = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
+    'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql'];
+  const newAtBase = (f) => { try { execFileSync('git', ['-C', root, 'cat-file', '-e', base + ':' + f], { stdio: 'ignore' }); return false; } catch { return true; } };
+  const forbiddenNow = forbidden.filter(f => !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f) && !(BILLING_SUPABASE.includes(f) && newAtBase(f)));
   ok(forbiddenNow.length === 0, 'E1 engines, sign-in, Supabase, vendor, tier/storage and legal files are byte-identical to production (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', base + ':docs/index.html'], { encoding: 'utf8' });

@@ -206,7 +206,14 @@ if (have) {
   // differ by exactly C1's edits (tests/_uw1_swaps.mjs, generated from the real diff against 384a510). Every guarded read
   // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
   const uw1Only = (f) => UW1_FILES.includes(f) && uw1Read(f) === show(f);
-  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f));
+  // RE-PINNED 2026-12-15 (DF-BILLING-INT: B-1 and B-2, LOCAL; nothing applied or deployed): supabase/ may GAIN exactly four
+  // new files — migration 0017 (apply_stripe_grant re-created as 0012's function byte for byte except the ended-ratchet
+  // condition, pinned by tests/striperatchet R4), migration 0018 (it only re-adds campaign_slots_grant_fk ON DELETE SET
+  // NULL, pinned by tests/compslotfk K2) and their two local-only SQL proofs. A file qualifies only if it is ABSENT at
+  // the base, none of them sign-in code, so every deployed migration, function and existing SQL suite stays byte-identical.
+  const BILLING_NEW = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
+    'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql'];
+  const allowed = (f) => ALLOWED.includes(f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f));
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

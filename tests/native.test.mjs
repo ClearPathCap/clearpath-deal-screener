@@ -540,7 +540,15 @@ if (haveBase) {
   // undoes those edits FIRST (each must occur exactly once); the result must then pass the earlier checks byte for byte.
   const uw1Only = (p) => { if (!UW1_FILES.includes(p)) return false; const n = (x) => x.replace(/\r\n/g, '\n'); const cur = uw1Read(p);
     for (const ref of [DESIGN_BASE].concat(haveInt ? [INTEGRATION_BASE] : [])) { try { if (cur === n(execFileSync('git', ['-C', root, 'show', ref + ':' + p], { encoding: 'utf8' }))) return true; } catch { /* absent */ } } return false; };
-  const forbiddenNow = forbidden.filter(p => !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE) && !uw1Only(p));   // only the base's own named changes are exempt (review R1-8)
+  // RE-PINNED 2026-12-15 (DF-BILLING-INT: B-1 and B-2, LOCAL; nothing applied or deployed): supabase/ may GAIN exactly four
+  // new files — migration 0017 (apply_stripe_grant re-created as 0012's function byte for byte except the ended-ratchet
+  // condition, pinned by tests/striperatchet R4), migration 0018 (it only re-adds campaign_slots_grant_fk ON DELETE SET
+  // NULL, pinned by tests/compslotfk K2) and their two local-only SQL proofs. A file qualifies only if it is ABSENT at
+  // every base, so every deployed migration, function and existing SQL suite stays byte-identical.
+  const BILLING_SUPABASE = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
+    'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql'];
+  const newAtBase = (p) => { for (const ref of [DESIGN_BASE].concat(haveInt ? [INTEGRATION_BASE] : [])) { try { execFileSync('git', ['-C', root, 'cat-file', '-e', ref + ':' + p], { stdio: 'ignore' }); return false; } catch { /* absent */ } } return true; };
+  const forbiddenNow = forbidden.filter(p => !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE) && !uw1Only(p) && !(BILLING_SUPABASE.includes(p) && newAtBase(p)));   // only the base's own named changes are exempt (review R1-8)
   ok(forbiddenNow.length === 0, 'E7 engines, sign-in, tier, storage, hand-off, Supabase, vendor and legal files are byte-identical to 49ec36a, or to the integration base ' + INTEGRATION_BASE + ' where it changed them (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)).replace(/\r/g, ''); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', DESIGN_BASE + ':docs/index.html'], { encoding: 'utf8' });

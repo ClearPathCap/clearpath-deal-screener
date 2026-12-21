@@ -1342,3 +1342,31 @@ body.beginner-mode .tier-desc{display:block}
 .county-sug .dm-use{margin-left:4px;padding:2px 0;min-height:28px}
 /* Wave r2 N5 (fix 2026-12-14): the suggestion sits under the County / ZIP row at full width, not in a narrow column beside ZIP */
 .field-row + .county-sug{margin:-4px 0 12px}
+
+/* ═══ 3.5.0 · owner phone audit 2026-12-21 ═══════════════════════════════════
+   Appended overrides only (earlier rules stay as pinned). IDs in comments are the audit's finding numbers. */
+/* FF-01: in the guided steps a section header is a title, not a control — no +/− sign there; every section header gets a
+   slightly lighter band so it reads as a header. */
+.more-section > summary{background:rgba(255,255,255,.045)}
+.more-section[open] > summary{border-radius:10px 10px 0 0;border-bottom:1px solid var(--border)}
+.uw-steps details.more-section.uw-on > summary::after{content:none}
+.uw-steps details.more-section.uw-on > summary{padding-right:14px}
+/* FF-02: the Back / Next bar sits ON the tab bar (same height variable), with a solid skirt under it — no see-through strip. */
+.uw-stepbar{bottom:calc(var(--tabbar-h) + var(--safe-bottom));box-shadow:0 12px 0 0 var(--bg,#0b0b0b)}
+/* FF-11: the step heading gets the normal gap under the market buttons. */
+.uw-nav{margin-top:14px}
+/* GEN-03: a tap-for-definition word inside a label keeps the label's own weight and colour; only "(optional)"-style notes are light. */
+.field label span.gterm,.rf-label span.gterm,.field label span.pro-only span,.field label span.beginner-only span{font-weight:inherit;color:inherit}
+/* STR-03: one spacing for every note under a field (a "pro-only" note is a block, not inline text). */
+div.field-hint.pro-only{display:block}
+body.beginner-mode div.field-hint.pro-only{display:none}
+.field-hint{line-height:1.45}
+/* FF-05 / GEN-07: a tile's short second line, and the "(est.)" mark on computed figures. */
+.msub{font-size:11px;font-weight:600;margin-top:3px;color:var(--muted)}
+.msub.good{color:var(--accent)}.msub.bad{color:var(--danger)}.msub.warn{color:var(--warn)}
+.mest{font-weight:500;letter-spacing:0;text-transform:none;opacity:.8}
+.metric.metric-wide{grid-column:1/-1}
+/* FF-12 (owner ruling 2026-12-21): the ground-up card shows once, on Step 1, not under every step. */
+#page-flip.uw-steps:not([data-uw-active="1"]) #guc-entry{display:none}
+/* FF-13: a note hidden by its control stays hidden in Guide mode too. */
+.field-hint[hidden]{display:none!important}

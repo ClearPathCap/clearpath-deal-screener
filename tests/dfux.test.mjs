@@ -182,9 +182,14 @@ const uw = src('docs/src/js/uwSteps.js');
   const at = (s) => res.indexOf(s);
   const seq = ['id="flip-verdict"', 'id="flip-metrics"', 'id="flip-nego"', 'id="flip-checks"', 'id="flip-firstlook"', 'id="flip-funding-btn"', 'id="flip-breakdown"', 'id="flip-glossary"', 'id="flip-save-btn"'];
   ok(seq.every((s, i) => at(s) > -1 && (i === 0 || at(s) > at(seq[i - 1]))), 'U07a verdict · key numbers · negotiation strategy · financing limits / checks · details and assumptions · save');
-  ok(/\{ label: 'Projected profit', val: fmt\(profit\),[^\n]*\n[^\n]*\n\s*\{ label: 'Stress-tested profit', val: fmt\(stressedProfit\)[^\n]*\n\s*\{ label: 'Your target', val: fmt\(target\) \+ \(profit >= target \? ' · met' : ' · ' \+ fmt\(target - profit\) \+ ' short'\)/.test(flip),
+  // RE-PINNED 2026-12-21 (owner phone audit, FF-05): the target tile shows the figure alone and "Met" / "$X short" as a short second
+  // line (`sub`), because "$38,000 · $12,667 short" wrapped onto three lines on a phone. Same three tiles, same order, same figures.
+  ok(/\{ label: 'Projected profit', val: fmt\(profit\),[^\n]*\n[^\n]*\n\s*\{ label: 'Stress-tested profit', val: fmt\(stressedProfit\)[^\n]*\n[^\n]*\n\s*\{ label: 'Your target', val: fmt\(target\), cls: 'neutral', sub: profit >= target \? 'Met' : fmt\(target - profit\) \+ ' short', subCls: profit >= target \? 'good' : 'bad' \}/.test(flip),
      'U07b the first three tiles: projected profit, stress-tested profit, your target (met / short)');
-  ok(/'Open at ' \+ fmt\(nego\.counter\) \+ ' and walk away above ' \+ fmt\(nego\.walkAway\) \+ '\.'/.test(flip) && /<div class="nego-sum" id="flip-nego"[^>]*>[\s\S]*?id="fv-whatif"[\s\S]*?showMaxOfferScenario\('analyzer'\)/.test(res),
+  // RE-PINNED 2026-12-21 (owner ruling FF-03 / FF-09: keep the 70% rule; add the price the target still works up to): the sentence is
+  // built by finance.js flipNegoSentence (pure; tests/audit350 pins its wording and that no figure changes). Still one sentence
+  // in the same card, with the full plan one tap away.
+  ok(/: flipNegoSentence\(nego, target, self\);/.test(flip) && /export function flipNegoSentence\(nego, target, self\)/.test(src('docs/src/js/finance.js')) && /<div class="nego-sum" id="flip-nego"[^>]*>[\s\S]*?id="fv-whatif"[\s\S]*?showMaxOfferScenario\('analyzer'\)/.test(res),
      'U07c a one-sentence negotiation strategy, with the full plan one tap away');
   ok(/id="flip-stale"[^>]*>Inputs changed — re-analyze to update this result <button type="button" class="stale-update" id="flip-stale-update" onclick="analyzeFlip\(\)">Update results<\/button>/.test(html)
      && /pg\.classList\.toggle\('uw-has-result', staleSignature\.flip != null && !!res && res\.style\.display !== 'none'\)/.test(main) && /#page-flip\.uw-has-result \.btn-analyze\{display:none\}/.test(css),

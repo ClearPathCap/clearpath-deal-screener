@@ -80,7 +80,7 @@ export function foldExplainers(root) {
     while (el.firstChild) inner.appendChild(el.firstChild);
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'gexp-btn'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', inner.id);
-    b.textContent = el.classList.contains('tier-desc-long') ? 'What’s included' : 'Explain';
+    b.textContent = el.classList.contains('tier-desc-long') ? 'Details' : 'Explain';   // FF-14: "What’s included" wrapped onto two lines in each narrow repair tile
     b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const open = !el.classList.contains('gexp-open'); el.classList.toggle('gexp-open', open); b.setAttribute('aria-expanded', String(open)); });
     el.classList.remove('gexp-open'); el.classList.add('gexp'); el.appendChild(b); el.appendChild(inner); n++;
   }

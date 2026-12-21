@@ -383,6 +383,19 @@ export function flipNegotiationGuidance(d) {
 
 // Compact card money: "$175K" for clean thousands, exact otherwise. The
 // expanded detail always keeps exact dollars — this is card-level only.
+// FF-03 / FF-09 (owner ruling 2026-12-21: "keep the 70% rule" + "yes, add it"): the walk-away price is unchanged (the lower
+// of the rule price and the price that still meets the investor's target). When the rule is the binding limit, the sentence
+// names it and adds the price the investor's own target still works up to, so a workable deal is not walked away from blind.
+// Wording only: every figure comes from flipNegotiationGuidance.
+export function flipNegoSentence(nego, target, self) {
+  const rule = (self ? '75' : '70') + '% rule';
+  const open = nego.counter !== null ? 'Open at ' + money(nego.counter) + ' and walk away above ' : 'Walk away above ';
+  if (!nego.ruleBound) return open + money(nego.walkAway) + ', the highest price that still meets your ' + money(target) + ' target.';
+  const more = nego.userCeiling != null && nego.userCeiling > nego.walkAway
+    ? ' Your ' + money(target) + ' target still works up to ' + money(nego.userCeiling) + '.' : '';
+  return open + money(nego.walkAway) + ' (' + rule + ').' + more;
+}
+
 export function moneyCompact(n) {
   const v = Math.round(Math.abs(n));
   return v % 1000 === 0 ? (n < 0 && v ? '\u2212' : '') + '$' + (v / 1000) + 'K' : money(n);

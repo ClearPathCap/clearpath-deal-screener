@@ -130,7 +130,8 @@ export function escapeHtml(s) {
 
 export function buildMetrics(items) {
   return items.map(m =>
-    `<div class="metric"><div class="mlabel">${m.label}</div><div class="mval ${m.cls}">${m.val}</div></div>`
+    // 3.5.0 audit: `est` marks a computed loan / return figure "(est.)" (GEN-07); `sub` is a short second line under the value (FF-05).
+    `<div class="metric${m.wide ? ' metric-wide' : ''}"><div class="mlabel">${m.label}${m.est ? ' <span class="mest">(est.)</span>' : ''}</div><div class="mval ${m.cls}">${m.val}</div>${m.sub ? `<div class="msub ${m.subCls || ''}">${m.sub}</div>` : ''}</div>`
   ).join('');
 }
 

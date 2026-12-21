@@ -8,7 +8,7 @@ import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';
 import { updateRepairRangesForMarket, repairEstimateSnapshot, clearRepairNote } from './repair.js';
 import { maybeShowFundingButton } from './clearpath.js';
 import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,
-         flipNegotiationGuidance, flipDecisionFigures } from './finance.js';
+         flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';
 
 // ─── Regional fallback defaults (Task 3) ──────────────────────────────────────
 const FLIP_REGIONAL_DEFAULTS = {
@@ -116,6 +116,8 @@ function holdItemsSaved(carry) {
   const t = _holdEst.tax;
   return { carryItems: { ...items, taxSource: t ? t.method : 'none', ...(t && t.place ? { taxPlace: t.place } : {}) } };
 }
+// FF-10 (owner audit 2026-12-21): with no city or state entered, the note asks for them rather than saying DealFit has no data.
+function noPlaceEntered() { const g = id => String((document.getElementById(id) || {}).value || '').trim(); return !g('f-city') && !g('f-state'); }
 function carryEl0Saved() { const el = document.getElementById('f-carry'); return !!(el && el.dataset && el.dataset.reviewPrefill); }
 function renderHoldingBreakdown(est, items, total, owned) {
   const box = document.getElementById('f-carry-est');
@@ -133,12 +135,12 @@ function renderHoldingBreakdown(est, items, total, owned) {
     : owned ? 'Your total is used; DealFit’s estimate is below for reference.'
     : typedItem ? 'Your itemized figures (estimates where you have not entered one).' : 'Planning estimate for this property — tap “Edit individual monthly expenses” to change any line.';
   const rows = Object.keys(HOLD_ITEM_IDS).map(k => '<div class="hold-row"><span>' + escapeText(HOLD_ITEM_LABELS[k]) + '</span><b>' + fmt(items[k]) + '/mo</b></div>').join('')
-    + '<div class="hold-row hold-total"><span>' + (saved && !savedItems ? 'Today’s estimate (not used)' : 'Total (excludes loan interest and points)') + '</span><b>' + fmt(total) + '/mo</b></div>'
+    + '<div class="hold-row hold-total"><span>' + (saved && !savedItems ? 'Today’s estimate (not used)' : owned ? 'DealFit’s estimate (not used — your total is)' : 'Total (excludes loan interest and points)') + '</span><b>' + fmt(total) + '/mo</b></div>'   // FF-06: with the investor's own total in force, this line is named as DealFit's estimate
     + (savedItems && est.items ? '<div class="hold-row hold-today"><span>Today’s estimate for this property (not used)</span><b>' + fmt(Object.values(est.items).reduce((a, x) => a + (x || 0), 0)) + '/mo</b></div>' : '')
     + (t && t.brief ? '<div class="hold-taxline">' + escapeText((saved ? 'Today’s property tax basis: ' : 'Property tax: ') + t.brief) + '</div>' : '');   // DF-UX UX-06: jurisdiction, rate, source and year in one line
   const basis = t && est.basis > 0 ? 'Taxes are on the ' + fmt(est.basis) + ' purchase price — a purchase is reassessed, so the seller’s bill does not carry over. ' : '';   // C2 §4A L1
   const detail = (t ? basis + t.text + ' ' : '') + 'Insurance, utilities and upkeep are DealFit planning placeholders, not verified property expenses — replace them with your quotes.';
-  const flag = t && t.flag ? '<div class="hold-flag hold-flag-line">' + escapeText(t.method === 'market' && t.flag === 'likely-understated' ? 'The tax line may be low for an investment property here.' : t.method === 'state-planning' ? 'The tax line uses the ' + t.planning.label + ' — a planning figure, not this property’s own bill.' : 'The tax line is a placeholder — DealFit has no tax data for this place.') + '</div>' : '';
+  const flag = t && t.flag ? '<div class="hold-flag hold-flag-line">' + escapeText(t.method === 'market' && t.flag === 'likely-understated' ? 'The tax line may be low for an investment property here.' : t.method === 'state-planning' ? 'The tax line uses the ' + t.planning.label + ' — a planning figure, not this property’s own bill.' : noPlaceEntered() ? 'Add the property’s city and state for a local tax estimate.' : 'DealFit has no local tax data for this place yet — the tax line is a placeholder.') + '</div>' : '';
   box.innerHTML = '<div class="hold-head">' + escapeText(status) + '</div><div class="hold-rows">' + rows + '</div>' + flag
     + '<button type="button" class="hold-src-toggle" aria-expanded="false" onclick="const s=this.nextElementSibling;s.hidden=!s.hidden;this.setAttribute(\'aria-expanded\',String(!s.hidden));this.textContent=s.hidden?\'How DealFit estimated these\':\'Hide\'">How DealFit estimated these</button>'
     + '<div class="hold-src" hidden>' + escapeText(detail) + '</div>';
@@ -337,7 +339,7 @@ export function analyzeFlip() {
     if (box && txt) {
       const s = !nego || nego.noWorkablePrice ? 'No purchase price meets your ' + fmt(target) + ' target under these assumptions — walk away unless the numbers truly change.'
         : ask <= nego.walkAway ? 'The asking price is already at or below your walk-away price (' + fmt(nego.walkAway) + ') — negotiate from the ask.'
-        : nego.counter !== null ? 'Open at ' + fmt(nego.counter) + ' and walk away above ' + fmt(nego.walkAway) + '.' : 'Walk away above ' + fmt(nego.walkAway) + '.';
+        : flipNegoSentence(nego, target, self);
       txt.textContent = s + (fixedLoanAt.length ? ' Your fixed loan would exceed purchase plus repairs at those prices, so they are hypothetical under this financing.' : '');
       box.style.display = maxOffer > 0 || (nego && nego.noWorkablePrice) ? '' : 'none';
     } }
@@ -345,17 +347,18 @@ export function analyzeFlip() {
   document.getElementById('flip-metrics').innerHTML = buildMetrics([
     // Track C: profit signal scales with the user's own Min Profit Target —
     // display law only, verdict math untouched.
-    { label: 'Projected profit', val: fmt(profit),   cls: flipProfitClass(profit, target) },
+    { label: 'Projected profit', val: fmt(profit),   cls: flipProfitClass(profit, target), est: true },
     // DF-UX UX-07: projected profit, stressed profit and the investor's own target lead the results.
-    { label: 'Stress-tested profit', val: fmt(stressedProfit), cls: stressedProfit < 0 ? 'bad' : stressedProfit < target ? 'warn' : 'good' },
-    { label: 'Your target', val: fmt(target) + (profit >= target ? ' · met' : ' · ' + fmt(target - profit) + ' short'), cls: profit >= target ? 'good' : 'bad' },
-    { label: '<span class="pro-only">ROI</span><span class="beginner-only">Cash-on-Cash ROI</span>', val: pct(roi), cls: cClass(roi, 15, 10) },
+    { label: 'Stress-tested profit', val: fmt(stressedProfit), cls: stressedProfit < 0 ? 'bad' : stressedProfit < target ? 'warn' : 'good', est: true },
+    // FF-05: the target on one line, "met" / "$X short" as a small line under it (it used to wrap onto three lines).
+    { label: 'Your target', val: fmt(target), cls: 'neutral', sub: profit >= target ? 'Met' : fmt(target - profit) + ' short', subCls: profit >= target ? 'good' : 'bad' },
+    { label: '<span class="pro-only">ROI</span><span class="beginner-only">Cash-on-Cash ROI</span>', val: pct(roi), cls: cClass(roi, 15, 10), est: true },
     { label: 'Margin of Safety', val: mos.label, cls: mos.cls },
     // Underwriting audit 2026-12-10: the rule-of-thumb figure is named as one, and the price that actually clears the
     // user's own target sits beside it — never a heuristic presented as the viable ceiling.
-    { label: 'Max price for your target', val: nego && !nego.noWorkablePrice && nego.userCeiling != null ? fmt(nego.userCeiling) : 'None', cls: nego && !nego.noWorkablePrice && nego.userCeiling >= ask ? 'good' : 'bad' },
-    { label: (self ? '75' : '70') + '% rule price', val: fmt(Math.max(0, maxOffer)),  cls: 'neutral' },
-    { label: ltvLabel,     val: pct(ltvVal),    cls: financed ? cClass(75 - ltvVal, 15, 5) : 'neutral' },
+    { label: 'Max price for your target', val: nego && !nego.noWorkablePrice && nego.userCeiling != null ? fmt(nego.userCeiling) : 'None', cls: nego && !nego.noWorkablePrice && nego.userCeiling >= ask ? 'good' : 'bad', est: true },
+    { label: (self ? '75' : '70') + '% rule price', val: fmt(Math.max(0, maxOffer)),  cls: 'neutral', est: true },
+    { label: ltvLabel,     val: pct(ltvVal),    cls: financed ? cClass(75 - ltvVal, 15, 5) : 'neutral', est: true },
   ]);
 
   const decision = flipDecisionFigures({ totalIn, profit, cc2 });
@@ -384,7 +387,7 @@ export function analyzeFlip() {
     { l: 'Net profit', v: fmt(profit), tot: true, color: 'var(--' + ({ good: 'accent', warn: 'warn', bad: 'danger' })[flipProfitClass(profit, target)] + ')' },
     { l: 'Stress-test profit (ARV −5%, rehab +10%, +1mo)', v: fmt(stressedProfit), color: stressedProfit < 0 ? 'var(--danger)' : stressedProfit < target ? 'var(--warn)' : 'var(--accent)' },
     // Audit 2026-12-10: a positive stressed profit can still miss the investor's own target — say so in words.
-    ...(stressedProfit >= 0 && stressedProfit < target ? [{ l: 'Stress test vs your target', v: fmt(target - stressedProfit) + ' short', color: 'var(--warn)' }] : []),
+    ...(stressedProfit >= 0 && stressedProfit < target ? [{ l: 'Under stress: still a profit, but under your target by', v: fmt(target - stressedProfit), color: 'var(--warn)' }] : []),   // FF-07: "survives a stress test" and "$X short" read as a contradiction; one plain line
   ]);
 
   // Pipeline-edit corrective (defect 1): serialize the repair PROVENANCE the
@@ -583,6 +586,7 @@ export function flipSectionSummaries(v) {
   const loan = loanBad || String(v.loan ?? '').trim() === '' ? 0 : (parseComma(v.loan) || 0);
   const street = String(v.addr || '').split(',')[0].trim();
   const st = String(v.state || '').trim().toUpperCase();
+  const cityNm = String(v.city || '').trim();
   const part = (key, d, txt, badTxt) => bad[key] ? badTxt : txt(num(v[key], d, key));
   return {
     repair: (v.self ? 'Self-renovating labor' : 'Hired labor')
@@ -599,7 +603,7 @@ export function flipSectionSummaries(v) {
       + (carryBad ? 'monthly cost needs a valid amount' : fmt(num(v.carry, 900, 'carry')) + '/mo')
       + ' · ' + part('cc1', 2, n => 'buy ' + n + '%', 'buy % needs a number')
       + ' · ' + part('cc2', 5, n => 'sell ' + n + '%', 'sell % needs a number'),
-    prop: street ? street + (st ? ', ' + st : '') : 'Address not entered',
+    prop: street ? street + (cityNm ? ', ' + cityNm : '') + (st ? ', ' + st : '') : 'Address not entered',   // FF-04: street, city and state
   };
 }
 
@@ -613,7 +617,7 @@ export function refreshFlipSummaries() {
     loan: val('f-loan'), rate: val('f-rate'), points: val('f-points'), levP: val('f-lev-p'), levR: val('f-lev-r'),
     hold: val('f-hold'), carry: val('f-carry'), cc1: val('f-cc1'), cc2: val('f-cc2'),
     legacyZero: Object.fromEntries(FLIP_ZERO_OK.map(id => [FLIP_ZERO_KEY[id], !document.getElementById(id)?.dataset?.zeroEntered])),   // RF-P1 legacy-zero correction / 7j
-    addr: val('f-addr'), state: val('f-state'),
+    addr: val('f-addr'), city: val('f-city'), state: val('f-state'),
     tier: (document.querySelector && document.querySelector('#page-flip .repair-tiers .tier.active .tier-name')?.textContent) || '',
   });
   for (const [k, text] of Object.entries(s)) {

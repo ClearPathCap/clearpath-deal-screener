@@ -25,7 +25,7 @@ export const GUIDE_TERMS = Object.freeze({
     term: 'MAO', title: 'MAO — the 70% rule price',
     def: 'Maximum allowable offer: a quick screening ceiling for a flip.',
     calc: 'ARV × 70% − repairs (75% when you do the work yourself).',
-    why: 'A first filter, not your ceiling. DealFit’s walk-away price is the lower of this and the price that still meets your profit target.',
+    why: 'A conservative limit many investors use. DealFit’s walk-away price is the lower of this and the price that still meets your profit target.',
     ex: (c) => { const r = res(c, 'flip'); if (!r || !has(r.arv, r.rep)) return null; const f = r.self ? 0.75 : 0.70;
       return money(r.arv) + ' × ' + Math.round(f * 100) + '% − ' + money(r.rep) + ' repairs = ' + money(r.arv * f - r.rep) + '.'; },
   },

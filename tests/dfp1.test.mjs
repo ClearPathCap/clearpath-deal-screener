@@ -102,7 +102,10 @@ const pos = (needle) => page.indexOf(needle);
   const res = page.slice(pos('id="flip-results"'));
   const iM = res.indexOf('id="flip-metrics"'), iQ = res.indexOf('id="flip-firstlook"'), iF = res.indexOf('id="flip-funding-btn"'), iB = res.indexOf('id="flip-breakdown"');
   ok(iM > -1 && iQ > iM && iF > iQ && iB > iF, 'A12 the quick-read panel follows the metric tiles and precedes the funding CTA and breakdown (A8 order kept)');
-  ok(/onclick="openFlipDetails\(\)"/.test(res) && /window|Object\.assign/.test(src('docs/src/js/main.js')) && /openFlipDetails,\s+\/\/ DF-P1/.test(src('docs/src/js/main.js')),
+  // RE-PINNED 2026-12-21 (owner phone audit, FF-08): the handler is still exposed to the inline onclick, but as a wrapper. In the
+  // guided steps the input sections are hidden on the results step, so the old handler did nothing there; the wrapper opens Step 4
+  // (the first step whose figures DealFit assumed) and otherwise calls flip.js openFlipDetails unchanged.
+  ok(/onclick="openFlipDetails\(\)"/.test(res) && /window|Object\.assign/.test(src('docs/src/js/main.js')) && /openFlipDetails: \(\) => \{ const pg = document\.getElementById\('page-flip'\); if \(pg && pg\.classList\.contains\('uw-steps'\)\) \{ uwShow\(4\);[^\n]*\} else openFlipDetails\(\); \},/.test(src('docs/src/js/main.js')),
      'A13 the quick read offers the route to the full analysis, exposed to the inline handler');
   ok(!/first look/i.test(html + src('docs/src/js/flip.js') + src('docs/src/css/styles.css')), 'A14 no "first look" wording (prohibited funding-priority phrase, tier law)');
   { const mainSrc = src('docs/src/js/main.js');

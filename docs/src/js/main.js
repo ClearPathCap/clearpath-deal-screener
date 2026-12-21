@@ -1711,7 +1711,7 @@ function renderFlipPlanHTML(data) {
   if (sc.counter !== null && !sc.askBelowWalkAway) ladder.push(price('Opening offer', fmt(sc.counter), 'Where to start. It leaves ' + fmt(sc.cushionDollars) + ' of room to move up before your walk-away price.', false));
   ladder.push(price('Walk-away price', fmt(sc.walkAway), 'The most to pay: the lower of the two prices below' + (sc.ruleBound ? ' — here the ' + ruleName + '.' : ' — here your target ceiling.'), !(sc.atWalkAway && sc.atWalkAway.loanExceedsCost)));   // wave 2026-12-13 (I5): no accent border on a hypothetical walk-away
   ladder.push(price('Max price for your ' + fmt(sc.target) + ' target', sc.userCeiling != null ? fmt(sc.userCeiling) : 'None', 'The highest price that still leaves your Min Profit Target, with every cost in this analysis' + (sc.loanMode === 'pct' ? ' and the loan re-figured at that price.' : sc.loanMode === 'fixed' ? ' and your loan held at ' + fmt(Math.round(sc.loanAtAsk)) + '.' : '.'), false));
-  ladder.push(price(ruleName.charAt(0).toUpperCase() + ruleName.slice(1), fmt(Math.max(0, sc.ruleCeiling)), (data.self ? '75' : '70') + '% of ARV minus repairs. A quick screening rule of thumb, not your deal’s economics.', false));
+  ladder.push(price(ruleName.charAt(0).toUpperCase() + ruleName.slice(1), fmt(Math.max(0, sc.ruleCeiling)), (data.self ? '75' : '70') + '% of ARV minus repairs. A conservative rule of thumb many investors use; DealFit walks away at the lower of this and your target price.', false));
   parts.push('<div class="plan-ladder">' + ladder.join('') + '</div>');
   if (sc.loanMode === 'fixed') parts.push('<div class="plan-flag">Your loan is a fixed ' + fmt(Math.round(sc.loanAtAsk)) + ' at every price in this plan. At a lower price the same loan covers more of the cost; enter your financing as percentages to re-figure it at each price.</div>');
   if (sc.askBelowWalkAway) {
@@ -2751,7 +2751,9 @@ Object.assign(window, {
   pickerCancel,
   // flip
   analyzeFlip: analyzeFlipValidated,
-  openFlipDetails,          // DF-P1: Quick read → the full analysis
+  // DF-P1: Quick read → the full analysis. FF-08 (owner audit 2026-12-21): in the guided steps the input sections are hidden on the
+  // results step, so the button did nothing there; it now opens Step 4, the first step whose figures DealFit assumed.
+  openFlipDetails: () => { const pg = document.getElementById('page-flip'); if (pg && pg.classList.contains('uw-steps')) { uwShow(4); try { window.scrollTo(0, 0); } catch { /* no window */ } } else openFlipDetails(); },
   setFlipPreset,
   resetFlip,
   // rental
@@ -3473,6 +3475,9 @@ function finMethodSync(mode, loanAmt) {
   for (const r of document.querySelectorAll('input[name="f-fin-method"]')) { r.checked = r.value === mode; const l = r.closest ? r.closest('.fin-opt') : null; if (l && l.classList) l.classList.toggle('is-on', r.checked); }
   const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
   show('f-fin-amount-row', mode !== 'cash'); show('f-fin-pct-row', mode === 'pct');
+  // FF-13 (owner audit 2026-12-21): the two loan explainers belong to the loan fields; in the all-cash view they were two
+  // "Explain" links stacked with nothing between them.
+  show('f-fin-explain', mode === 'pct'); show('f-fin-modes-note', mode !== 'cash');
   const pts = document.getElementById('f-pts-out'), pe = document.getElementById('f-points'), re = document.getElementById('f-rate');
   if (pts) {
     const pp = pe && String(pe.value).trim() !== '' ? +pe.value : NaN;

@@ -167,6 +167,9 @@ function formControls(type) {
   const root = $(FORM[type]);
   return root ? [...root.querySelectorAll('input, select, textarea')].filter((el) => el.id) : [];
 }
+// RF-01 (owner phone audit 2026-12-21): the tag beside an untouched assumption read "defaulted" — in lending, a loan gone bad.
+// It now reads "assumed". The model's own tag value is unchanged.
+function tagText(tag) { return tag === 'defaulted' ? 'assumed' : tag; }
 function hideNote(type) { const n = $('rf-carried-' + type); if (n) { n.hidden = true; n.textContent = ''; } }
 
 // Clear & New Deal and a saved-deal review (main.js) end Rapid Fire's hold on that analyzer: its line
@@ -263,7 +266,7 @@ function renderOcc(settle) {
   const active = typeof document !== 'undefined' ? document.activeElement : null;
   if (a.tag === 'defaulted' && !a.bad && (el !== active || settle)) el.value = numShown(a);
   if (a.bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
-  const tag = $('rf-occ-tag'); if (tag) tag.textContent = a.bad ? 'not applied' : a.tag;
+  const tag = $('rf-occ-tag'); if (tag) tag.textContent = a.bad ? 'not applied' : tagText(a.tag);
   const note = $('rf-occ-note'); if (note && note.textContent !== (a.note || '')) note.textContent = a.note || '';
   const err = $('rf-occ-err');
   if (err) { err.hidden = !a.bad; err.textContent = a.bad ? 'Enter a number from ' + a.bounds[0] + ' to ' + a.bounds[1] + '. Using the default until then.' : ''; }
@@ -302,7 +305,7 @@ function renderResults() {
   }
   const full = $('rf-full'); if (full) full.disabled = !m.ready;
   const fullNote = $('rf-full-note');
-  if (fullNote) { const c = rfCarryOver(_state); fullNote.textContent = c.note + ' ' + RF_FULL_NOTE_END[c.type]; }   // RF-P1 F2
+  if (fullNote) { const c = rfCarryOver(_state); fullNote.textContent = c.note; void RF_FULL_NOTE_END; }   // RF-02 (owner phone audit 2026-12-21): one line saying what carries over; it ran to six lines of fine print
   // Review L1: one short, settled summary for screen readers instead of re-announcing every card per keystroke.
   const status = $('rf-status');
   if (status) {
@@ -334,7 +337,7 @@ function renderAssumptions(rebuild, settle = false) {
           + '<div class="rf-ainput">' + (a.unit === '$' ? '<span class="rf-unit">$</span>' : '')
           + '<input type="text" inputmode="decimal" id="' + id + '" data-rf-key="' + a.key + '" data-rf-unit="' + escapeHtml(a.unit) + '" value="' + escapeHtml(numShown(a)) + '" aria-describedby="' + desc + '">'
           + (a.unit !== '$' ? '<span class="rf-unit">' + escapeHtml(a.unit) + '</span>' : '') + '</div>'
-          + '<span class="rf-tag" id="rf-t-' + a.key + '" data-rf-tag="' + a.key + '">' + a.tag + '</span>'
+          + '<span class="rf-tag" id="rf-t-' + a.key + '" data-rf-tag="' + a.key + '">' + tagText(a.tag) + '</span>'
           + (a.note ? '<div class="rf-anote" id="rf-n-' + a.key + '">' + escapeHtml(a.note) + '</div>' : '')
           + '<div class="rf-aerr" id="rf-e-' + a.key + '" data-rf-err="' + a.key + '" hidden></div>'
           + '</div>';
@@ -344,7 +347,7 @@ function renderAssumptions(rebuild, settle = false) {
   const active = typeof document !== 'undefined' ? document.activeElement : null;
   for (const a of m.assumptions) {
     if (path === 'str' && a.key === 'occ') continue;   // DF-RF-STR: renderOcc
-    const tag = list.querySelector('[data-rf-tag="' + a.key + '"]'); if (tag) tag.textContent = a.bad ? 'not applied' : a.tag;
+    const tag = list.querySelector('[data-rf-tag="' + a.key + '"]'); if (tag) tag.textContent = a.bad ? 'not applied' : tagText(a.tag);
     const nt = $('rf-n-' + a.key); if (nt && a.note && nt.textContent !== a.note) nt.textContent = a.note;   // RF-P1 H8: the note follows entered / defaulted
     const err = list.querySelector('[data-rf-err="' + a.key + '"]');
     if (err) { err.hidden = !a.bad; err.textContent = a.bad ? 'Enter a number from ' + a.bounds[0] + ' to ' + a.bounds[1].toLocaleString('en-US') + '. Using the default until then.' : ''; }

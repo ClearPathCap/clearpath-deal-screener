@@ -4,7 +4,7 @@
 // → incomeBlock). Reads both FLIP_MARKETS (ARV/carry) and LTR_MARKETS (rent) for
 // prefills. Mirrors ltr.js/rental.js conventions: b-* IDs, lastBrrrResult.
 
-import { fmt, pct, cClass, buildMetrics, buildRows, parseNumOpt, renderInputIssues, inputIsIncomplete } from './format.js';
+import { fmt, pct, cClass, buildMetrics, buildRows, parseNumOpt, renderInputIssues, inputIsIncomplete, setVerdictLabel } from './format.js';
 import { computeBrrr, brrrVerdict, mosLabel, validateInputs, plausibilityWarnings, propertyBand, BAND_RULES } from './finance.js';
 import { FLIP_MARKETS, LTR_MARKETS, BRRR_ASSUMPTIONS, ALL_MARKETS } from './markets.js';
 import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
@@ -39,7 +39,12 @@ export function setBrrrPreset(slug, el, { regionalOnly = false } = {}) {
   const rentEl = elv('b-rent');
   const carryEl = elv('b-carry');
   const taxEl  = elv('b-tax');
-  if (arvEl && m.flip?.medianArv && !arvEl.dataset.userEdited) arvEl.value = Math.round(m.flip.medianArv).toLocaleString();
+  // BRR-01 (owner phone audit 2026-12-21): the market's MEDIAN value is no longer written into the ARV box. It looked like a
+  // figure for this property, and left in it put the whole result on a market average. It is shown as a hint instead.
+  const arvHint = elv('b-arv-hint');
+  if (arvHint) { const nm = (ALL_MARKETS.find(x => x.id === slug) || {}).name || 'This market';
+    arvHint.textContent = m.flip?.medianArv ? nm + ' median value: $' + Math.round(m.flip.medianArv).toLocaleString() + '. Enter this property’s own ARV.' : ''; }
+  void arvEl;
   if (rentEl && m.ltr?.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.ltr.rent2br).toLocaleString();
   // 2026-12-10 owner direction: the rehab-period holding cost is no longer a share of the market's median value and the
   // tax is no longer the market's average rate. main.js refreshes both from this property (investment-property tax for
@@ -134,49 +139,56 @@ export function analyzeBrrr() {
 
   elv('brrr-verdict').className = 'verdict ' + (insP ? 'warm' : cls);
   elv('bvtag').textContent   = insP ? insP.tag : cls === 'hot' ? 'STRONG SIGNAL' : cls === 'warm' ? 'NEEDS REVIEW' : 'NOT A DEAL';
-  elv('bvlabel').textContent = insP ? insP.label : verdict;
+  setVerdictLabel(elv('bvlabel'), insP ? insP.label : verdict);
   elv('bvsub').textContent   = insP
     ? insP.sub
     : vsub + (cls === 'hot' && m.marginOfSafety === 'tight' ? ' Strong signal, thin cushion.' : '') + (seasonWarn ? '  ⚠ Seasoning is under 6 months — confirm what your refinance lender requires.' : '');
 
   const capInvested = m.cashInvested || 1;
   const mos = mosLabel(m.marginOfSafety);
+  // BRR-02: ONE colour rule for the cash still in the deal, on the tile and in the breakdown (it was green on one, red on the
+  // other, and praised in the verdict). Less left in is better: a quarter or less = good, half or less = caution, more = poor.
+  const leftCls = m.capitalLeft <= 0.25 * capInvested ? 'good' : m.capitalLeft <= 0.5 * capInvested ? 'warn' : 'bad';
+  const leftColor = { good: 'var(--accent)', warn: 'var(--warn)', bad: 'var(--danger)' }[leftCls];
   elv('brrr-metrics').innerHTML = buildMetrics([
-    { label: 'DSCR (post-refi)',    val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad' },
-    { label: 'Capital Left In Deal',val: fmt(m.capitalLeft),      cls: m.capitalLeft <= 0.25 * capInvested ? 'good' : m.capitalLeft <= 0.5 * capInvested ? 'warn' : 'bad' },
-    { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40) },
-    { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0) },
-    { label: 'Margin of Safety',    val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls },
+    { label: 'DSCR (after refinance)', val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad', est: true },
+    { label: 'Cash Left In Deal',   val: fmt(m.capitalLeft),      cls: leftCls, est: true },
+    { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40), est: true },
+    { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0), est: true },
+    { label: 'Stress test',         val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls, wide: true, sub: insP ? '' : 'ARV −5%, rent −5%' },
   ]);
 
+  // BRR-04 / GEN-08: costs are plain amounts that add up to the total; a minus sign (one kind, from fmt) only where money
+  // comes off a positive figure.
+  const neg = (n) => fmt(-Math.abs(n));
   const rows = [
-    { l: '— Acquisition —', v: '', tot: true },
+    { l: '— Buy and renovate —', v: '', tot: true },
     { l: 'Purchase price',                          v: fmt(m.price) },
-    { l: 'Rehab + contingency (' + cont + '%)',     v: '–' + fmt(m.rehabTotal) },
-    { l: 'Purchase costs (' + (input.cc == null ? 2 : input.cc) + '%)', v: '–' + fmt(m.purchCosts) },
-    { l: 'Holding costs (' + (input.hold == null ? 6 : input.hold) + ' mo)', v: '–' + fmt(m.carryTotal) },
-    ...(m.acqLoan > 0 ? [{ l: 'Bridge interest + points', v: '–' + fmt(m.acqInterest + m.acqFees) }] : []),
-    { l: 'All-in cost basis', v: fmt(m.allInCost), tot: true },
-    { l: 'Cash invested (all-in − bridge loan)',    v: fmt(m.cashInvested) },
+    { l: 'Rehab + contingency (' + cont + '%)',     v: fmt(m.rehabTotal) },
+    { l: 'Purchase costs (' + (input.cc == null ? 2 : input.cc) + '%)', v: fmt(m.purchCosts) },
+    { l: 'Holding costs (' + (input.hold == null ? 6 : input.hold) + ' mo)', v: fmt(m.carryTotal) },
+    ...(m.acqLoan > 0 ? [{ l: 'Purchase loan interest + points', v: fmt(m.acqInterest + m.acqFees) }] : []),
+    { l: 'All-in cost', v: fmt(m.allInCost), tot: true },
+    { l: m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: fmt(m.cashInvested) },
     { l: '— Refinance —', v: '', tot: true },
     { l: 'ARV',                                     v: fmt(m.arv) },
-    { l: 'New loan @ ' + refiLtvPct + '% LTV',      v: fmt(m.refiLoan) },
-    { l: 'Refi costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: '–' + fmt(m.refiCosts) },
-    ...(m.acqPayoff > 0 ? [{ l: 'Bridge payoff', v: '–' + fmt(m.acqPayoff) }] : []),
-    { l: 'Cash out at refi',                        v: fmt(m.cashOut) },
-    { l: 'Capital left in deal', v: fmt(m.capitalLeft), tot: true, color: m.capitalLeft <= 0 ? 'var(--accent)' : 'var(--danger)' },
+    { l: 'New loan at ' + refiLtvPct + '% of ARV',  v: fmt(m.refiLoan) },
+    { l: 'Refinance costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: neg(m.refiCosts) },
+    ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off', v: neg(m.acqPayoff) }] : []),
+    { l: 'Cash back at refinance',                  v: fmt(m.cashOut) },
+    { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },
     { l: 'Cash recovered',                          v: pct(m.cashRecoveredPct) },
-    { l: 'Equity created (ARV − all-in)',           v: fmt(m.equityCreated) },
-    { l: '— Hold (post-refi) —', v: '', tot: true },
-    ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: '–' + fmt(input.util) }] : []),
+    { l: 'Equity created (ARV − all-in cost)',      v: fmt(m.equityCreated) },
+    { l: '— Rental, after the refinance —', v: '', tot: true },
+    ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: neg(input.util) }] : []),
     { l: 'Net operating income',                    v: insP ? insP.pendingText : fmt(m.NOI) },
-    { l: 'Annual debt service (refi, ' + refiRate + ')', v: '–' + fmt(m.refiDebtYr) },
-    { l: 'CapEx reserve (' + capexPct + '%, below NOI)', v: '–' + fmt(m.capexRes) },
+    { l: 'Annual debt service (refinance, ' + refiRate + ')', v: neg(m.refiDebtYr) },
+    { l: 'CapEx reserve (' + capexPct + '%, after NOI)', v: neg(m.capexRes) },
     { l: 'Net cash flow (annual)', v: insP ? insP.pendingText : fmt(m.cashFlowYr), tot: true, color: insP ? '' : (m.cashFlowYr >= 0 ? 'var(--accent)' : 'var(--danger)') },
-    { l: 'DSCR (NOI ÷ refi debt)',                  v: insP ? insP.pendingText : dscrText },
-    { l: 'Cap rate (NOI ÷ all-in)',                 v: insP ? insP.pendingText : pct(m.capRate) },
-    { l: 'Post-refi cash-on-cash',                  v: insP ? insP.pendingText : cocText },
-    { l: 'Margin of safety (stress: ARV −5%, rent −5%)', v: insP ? insP.pendingText : mos.label },
+    { l: 'DSCR (NOI ÷ refinance debt)',             v: insP ? insP.pendingText : dscrText },
+    { l: 'Cap rate (NOI ÷ all-in cost)',            v: insP ? insP.pendingText : pct(m.capRate) },
+    { l: 'Cash-on-cash after refinance',            v: insP ? insP.pendingText : cocText },
+    { l: 'Stress test (ARV −5%, rent −5%)',         v: insP ? insP.pendingText : mos.label },
   ];
   elv('brrr-breakdown').innerHTML = buildRows(rows);
 

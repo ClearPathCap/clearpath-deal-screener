@@ -182,8 +182,11 @@ console.log('— §J independent review round 1 regressions —');
   ok(cb.results[0].value.low < 0 && /returns more cash than you put in/.test(cb.results[0].note), 'J12 negative capital left is explained as cash back');
   // L5 / M1: carry-over notes and order
   // Re-pinned 2026-11-29: the note still never promises repairs (review L5) and now says they are NOT carried (never silently lost).
-  ok(/^Carries your price and rent\. The rental analyzer has no repair field, so its cash to close leaves out your repairs \(\$30,000–\$50,000\)\./.test(R.rfCarryOver(h).note)
-     && !/carries[^.]*repair/i.test(R.rfCarryOver(h).note), 'J13 the Hold carry note does not promise repairs and says they are left out (review L5)');
+  // Re-pinned 2026-12-21 (owner phone audit, RF-10): the Long-Term analyzer has a repairs box now, so the HIGH repair estimate is
+  // carried into it (as Fix & Flip and BRRRR always carried it) and the note says so. Review L5's point — never promise a carry
+  // that does not happen — still holds: the carry happens (K19, L1b, P12c pin it).
+  ok(R.rfCarryOver(h).note === 'Carries your price, rent and high repair estimate. Taxes and insurance carry only if you entered them here.'
+     && R.rfCarryOver(h).fields['l-rehab'] === 50000, 'J13 the Hold carry note says repairs carry, and they do (the high estimate, into the analyzer\'s repairs box)');
   ok(R.rfCarryOver(deal()).fields['f-loan'] === 150000 && R.rfCarryOver(R.rfSetFinanced(deal(), 'flip', false)).fields['f-loan'] === '', 'J14 Flip carries the illustrative loan (blank = all-cash), so the analyzer matches (review M1)');
   const fn = viewSrc.slice(viewSrc.indexOf('export function rfOpenFullAnalyzer'));
   // Re-pinned 2026-11-29 (final simplification): the page switch moved into navigate(); the order law is unchanged.
@@ -240,8 +243,8 @@ console.log('— §K corrective pass: market tax, carry-over isolation, provenan
   ok(R.rfCarryOver(deal()).assumed['f-loan'] === true && R.rfCarryOver(R.rfSetOverride(deal(), 'flip', 'loanPct', 70)).assumed['f-loan'] === false && R.rfCarryOver(R.rfSetFinanced(deal(), 'flip', false)).assumed['f-loan'] === false,
      'K18 Flip: a loan from the default 75% is marked assumed; an entered loan percent is the investor\'s');
   const ch = R.rfCarryOver(h), c0 = R.rfCarryOver(R.rfSetField(R.rfSetField(h, 'repLow', 0), 'repHigh', 0)), c1 = R.rfCarryOver(R.rfSetField(h, 'repLow', null));
-  ok(/^From Rapid Fire: your repairs \(\$30,000–\$50,000\) are not in this analyzer’s cash to close\./.test(ch.pageNote) && c0.pageNote === '' && !/repair/.test(c0.note) && /\(\$50,000\)/.test(c1.pageNote),
-     'K19 Hold → LTR: repairs are never silently lost — the rental page says they are left out (no line when repairs are $0)');
+  ok(ch.pageNote === 'From Rapid Fire: your high repair estimate ($50,000) is in Repairs / make-ready below.' && c0.pageNote === '' && !/repair/.test(c0.note) && c0.fields['l-rehab'] === '' && /\(\$50,000\)/.test(c1.pageNote),
+     'K19 Hold → LTR: repairs are never silently lost — they are carried, and the rental page says where (no line when repairs are $0)');
   const FL = await import('../docs/src/js/flip.js');
   const base = { used: { hold: 5, cc1: 2, cc2: 5, carry: 900, target: 40000, rate: 10, points: 3, loan: 150000, rep: 50000, self: false, financed: true }, raw: {}, defaults: {}, repSource: 'manual', cls: 'warm' };
   const li = (o) => FL.flipFirstLookModel({ ...base, ...o }).items.find((i) => i.key === 'loan');
@@ -317,8 +320,8 @@ console.log('— §L the transfer rule, driven through the real view code on a s
   let r = V.rfOpenFullAnalyzer();
   ok(r.status === 'opened' && log.clear === 1 && els['l-price'].value === '200,000' && els['l-rent'].value === '2,000' && els['l-tax'].value === '' && log.modal.length === 0,
      'L1 the first transfer into a blank analyzer starts a new draft with no question; tax and insurance stay blank (Pending)');
-  ok(/^From Rapid Fire: your repairs \(\$30,000–\$50,000\) are not in this analyzer’s cash to close\. It has no repair field, so add them to your own cash plan\.$/.test(els['rf-carried-ltr'].textContent) && !els['rf-carried-ltr'].hidden,
-     'L1b the rental page says the repairs were not carried');
+  ok(els['rf-carried-ltr'].textContent === 'From Rapid Fire: your high repair estimate ($50,000) is in Repairs / make-ready below.' && !els['rf-carried-ltr'].hidden,
+     'L1b the rental page says where the repair figure went (re-pinned 2026-12-21, RF-10)');
   r = V.rfOpenFullAnalyzer();
   ok(r.status === 'opened' && log.clear === 2 && els['l-price'].value === '200,000' && log.modal.length === 0 && !/status: 'unchanged'/.test(viewSrc),
      'L2 an identical repeat ALSO starts a fresh analysis (no "same deal" shortcut); the analyzer as Rapid Fire left it holds nothing of the investor\'s, so no question');
@@ -1021,7 +1024,7 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
      && JSON.stringify(R.rfAssumptionCarry(R.rfSetOverride(R.rfSetOverride(aaron(), 'flip', 'holdMonths', 6), 'flip', 'rate', 9))) === '{}',
      'P12b an entered Flip holding cost → f-carry; an entered Hold vacancy → l-vac (exact); nothing else (hold time, rate, BRRRR holding cost / vacancy) carries');
   const fieldsKeys = (st) => Object.keys(R.rfCarryOver(st).fields).join(',');
-  ok(fieldsKeys(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200)) === 'f-ask,f-arv,f-rep,f-loan' && fieldsKeys(R.rfSetOverride(hold(aaron()), 'hold', 'vac', 5.5)) === 'l-price,l-rent'
+  ok(fieldsKeys(R.rfSetOverride(at(aaron(), MB), 'flip', 'carry', 1200)) === 'f-ask,f-arv,f-rep,f-loan' && fieldsKeys(R.rfSetOverride(hold(aaron()), 'hold', 'vac', 5.5)) === 'l-price,l-rent,l-rehab'   // re-pinned 2026-12-21 (RF-10): + the repairs box
      && JSON.stringify(R.rfExpenseCarry(R.rfSetOverride(R.rfSetOverride(hold(aaron()), 'hold', 'vac', 5.5), 'hold', 'tax', 4100))) === '{"l-tax":4100}',
      'P12c the transfer fields and the tax / insurance carry are unchanged (only an entered tax or insurance amount)');
   // 13. Through the real view: values written, marks, presets afterwards, untouched defaults left alone.
@@ -1100,11 +1103,14 @@ console.log('— §P RF-P2 assumption continuity: the analyzers\' market startin
   ok(markedZero && unmarkedNoEntry && r.status === 'opened' && els['f-carry'].value === '0' && els['f-carry'].dataset.zeroEntered === '1',
      'P13l (RF-P1 7j) Rapid Fire\'s entered $0 holding cost reaches f-carry with positive entry provenance (zeroEntered), so the analyzer honors it (dfp1 Z7 / Y11: $59,938); with no entered holding cost the field carries no mark');
   const fullNote = () => auto('rf-full-note').textContent;
-  ok(fullNote() === 'Carries your price, ARV, high repair estimate and the illustrative loan. Each transfer starts a new analysis there; saved deals are never changed. ' + R.RF_FULL_NOTE_END.flip,
-     'P13j (RF-P1 F2) the Flip transfer note ends: "' + R.RF_FULL_NOTE_END.flip + '"');
+  // Re-pinned 2026-12-21 (owner phone audit, RF-02): the note under "Open the full analyzer" is ONE line saying what carries. It
+  // ran to six lines of fine print on a phone (the "each transfer starts a new analysis" and "its other assumptions are its own"
+  // sentences). The behaviour those sentences described is unchanged and still pinned (P12b, P13l, the L and M sections).
+  ok(fullNote() === 'Carries your price, ARV, high repair estimate and the illustrative loan.',
+     'P13j the Flip transfer note is one line saying what carries');
   V.rfUiSetStrategy('hold'); const holdNote = fullNote(); V.rfUiSetBrrrr(true); const brrrNote = fullNote(); V.rfUiSetBrrrr(false);
-  ok(holdNote.endsWith(' Each transfer starts a new analysis there; saved deals are never changed. ' + R.RF_FULL_NOTE_END.ltr) && brrrNote.endsWith('saved deals are never changed. The full analyzer uses its own assumptions.'),
-     'P13k (RF-P1 F2) the Hold note ends with the vacancy sentence; the BRRRR note is unchanged');
+  ok(/^Carries your price, rent[^.]*\. Taxes and insurance carry only if you entered them here\.$/.test(holdNote) && /^Carries your price, ARV, rent, high repair estimate and the illustrative purchase loan\.[^.]*( The BRRRR analyzer needs a rehab amount above \$0 to run\.)? Taxes and insurance carry only if you entered them here\.$/.test(brrrNote),
+     'P13k the Hold and BRRRR notes are one line each: what carries, and that tax and insurance carry only if entered');
   clearAll(); V.rfUiSetStrategy('flip'); V.rfUiSetBrrrr(false);
   for (const t of ['flip', 'ltr', 'brrr']) V.rfForgetCarry(t);
   if (hadDoc) globalThis.document = oldDoc; else delete globalThis.document;

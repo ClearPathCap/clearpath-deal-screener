@@ -57,7 +57,7 @@ function oob(v, [lo, hi]) { return v !== undefined && v !== null && Number.isFin
 const NAN_FIELD_IDS = {
   ltr:  { units:'l-units', down:'l-down', vac:'l-vac', pm:'l-pm', maint:'l-maint', capex:'l-capex', rate:'l-rate', amort:'l-amort', points:'l-points', cc:'l-cc', target:'l-target' },
   brrr: { units:'b-units', contingency:'b-contingency', cc:'b-cc', hold:'b-hold', acqRate:'b-acqrate', acqPoints:'b-acqpoints', refiLtv:'b-refiltv', refiRate:'b-refirate', refiAmort:'b-refiamort', reficost:'b-reficost', season:'b-season', vac:'b-vac', maint:'b-maint', pm:'b-pm', capex:'b-capex', targetDscr:'b-targetdscr' },
-  str:  { down:'v-down', occ:'v-occ', mgmt:'v-mgmt', pm:'v-pm', rate:'v-interest-rate', tgtCoc:'v-target', units:'v-units' },
+  str:  { down:'v-down', occ:'v-occ', mgmt:'v-mgmt', pm:'v-pm', rate:'v-interest-rate', tgtCoc:'v-target', units:'v-units', points:'v-points', cc:'v-cc' },
   flip: { hold:'f-hold', cc1:'f-cc1', cc2:'f-cc2', rate:'f-rate', points:'f-points', sqft:'sqft', units:'f-units', levPurchase:'f-lev-p', levRehab:'f-lev-r' },
 };
 const NAN_FIELD_LABELS = { units:'Units', down:'Down payment', vac:'Vacancy', pm:'Property mgmt', maint:'Maintenance', capex:'CapEx reserve', rate:'Interest rate', amort:'Amortization', points:'Points', cc:'Closing costs', target:'Target CoC', contingency:'Contingency', hold:'Hold period', acqRate:'Bridge rate', acqPoints:'Bridge points', refiLtv:'Refi LTV', refiRate:'Refi rate', refiAmort:'Refi amortization', reficost:'Refi costs', season:'Seasoning', targetDscr:'Target DSCR', occ:'Occupancy', mgmt:'Platform fee', tgtCoc:'Target CoC', cc1:'Buying costs', cc2:'Selling costs', sqft:'Square footage', levPurchase:'Purchase financed', levRehab:'Rehab financed' };
@@ -110,6 +110,10 @@ export function validateInputs(type, raw) {
     if (raw.maint   !== undefined && Number.isFinite(+raw.maint)   && +raw.maint   < 0) err('v-maint','Maintenance','can\'t be negative.');
     if (raw.furnish !== undefined && Number.isFinite(+raw.furnish) && +raw.furnish < 0) err('v-furnish','Furnishing','can\'t be negative.');
     if (raw.hoa     !== undefined && Number.isFinite(+raw.hoa)     && +raw.hoa     < 0) err('v-hoa','HOA','can\'t be negative.');   // Wave A · A2
+    // 3.5.0 (owner phone audit 2026-12-21): the three cash-invested inputs added to Short-Term
+    if (raw.rehab   !== undefined && Number.isFinite(+raw.rehab)   && +raw.rehab   < 0) err('v-rehab','Repairs','can\'t be negative.');
+    if (oob(raw.points, RANGE.points)) err('v-points','Points','must be between 0 and 15.');
+    if (oob(raw.cc,     RANGE.pct))    err('v-cc','Closing costs','must be between 0% and 100%.');
     if (raw.units   !== undefined && Number.isFinite(+raw.units)   && (+raw.units < 1 || !Number.isInteger(+raw.units))) err('v-units','Units','must be a whole number, 1 or more.');   // Wave A · A4 (optional; only when supplied)
   } else { // flip
     if (raw.units !== undefined && Number.isFinite(+raw.units) && (+raw.units < 1 || !Number.isInteger(+raw.units))) err('f-units','Units','must be a whole number, 1 or more.');   // Wave A · A4 (optional; only when supplied)
@@ -659,7 +663,10 @@ export function computeLtr(inp) {
   const downAmt = price * downF;
   const points$ = loan * pointsF;
   const closing$ = price * ccF;
-  const cashToClose = downAmt + points$ + closing$;
+  // RF-10 (owner phone audit 2026-12-21): optional one-time repairs / make-ready ($) count as cash invested. The analyzer had no
+  // repair field, so a rental needing work showed cash-on-cash as if it needed none. Default 0 = every earlier result unchanged.
+  const rehab = +inp.rehab || 0;
+  const cashToClose = downAmt + points$ + closing$ + rehab;
   const coc = cashToClose > 0 ? (ib.cashFlowYr / cashToClose) * 100 : 0;
   const onePctRule = price > 0 ? (rentMo / price) * 100 : 0;
   const grm = rentYr > 0 ? price / rentYr : 0;
@@ -718,6 +725,7 @@ export function computeLtr(inp) {
     downAmt,
     points$,
     closing$,
+    rehab,
     cashToClose,
     coc,
     onePctRule,

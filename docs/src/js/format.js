@@ -135,6 +135,17 @@ export function buildMetrics(items) {
   ).join('');
 }
 
+// LTR-02 / BRR-03 (owner phone audit 2026-12-21): a two-part verdict ("Strong Rental — Clears Every DealFit Bar") filled three
+// or four large lines on a phone. Its first part is the headline and the rest a smaller line. textContent keeps the whole
+// verdict, unchanged, for every non-browser reader; "Bar" (in-house wording) reads "Check" in the smaller line.
+export function setVerdictLabel(el, verdict) {
+  if (!el) return;
+  el.textContent = verdict;
+  const v = String(verdict == null ? '' : verdict), i = v.indexOf(' \u2014 ');
+  if (i < 0 || typeof el.innerHTML !== 'string') return;
+  el.innerHTML = '<span class="vhead">' + escapeHtml(v.slice(0, i)) + '</span><span class="vtail">' + escapeHtml(v.slice(i + 3).replace(/\bBar\b/, 'Check')) + '</span>';
+}
+
 export function buildRows(rows) {
   return rows.map(r =>
     `<div class="brow ${r.tot ? 'tot' : ''}"><span class="bl">${r.l}</span><span class="bv" style="${r.color ? 'color:' + r.color : ''}">${r.v}</span></div>`

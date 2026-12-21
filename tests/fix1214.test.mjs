@@ -56,7 +56,11 @@ const { fmt } = await import('../docs/src/js/format.js');
 // ── DF-PM-TOGGLE · Long-Term and BRRRR use Short-Term's management control ─────────────────────────────────────────────
 {
   for (const p of ['l', 'b']) {
-    ok(new RegExp('<span class="self-manage-label" id="' + p + '-self-manage-label">Hired property manager — fee below \\(% of rent\\)</span>').test(html)
+    // Re-pinned 2026-12-21 (owner phone audit, STR-06): the switch's label names what ON means and never changes ("I manage it
+    // myself"). It read "Hired property manager" beside a switch that sat OFF, so it looked like "no manager" while the fee was
+    // charged. The fee box has its own caption. Handler, ids and the hide / blank behaviour are unchanged.
+    ok(new RegExp('<span class="self-manage-label" id="' + p + '-self-manage-label">I manage it myself</span>').test(html)
+       && new RegExp('<div class="field-hint" id="' + p + '-pm-note">Hired manager\'s fee, % of collected rent\\.</div>').test(html)
        && new RegExp('id="' + p + '-self-manage-toggle" onchange="updateSelfManageFor\\(\'' + p + '\'\\)"').test(html)
        && new RegExp('<div class="input-wrap" id="' + p + '-pm-field"><input type="number" step="any" id="' + p + '-pm"').test(html), 'P01 ' + p + ': label, toggle handler and the fee field wrapper');
   }
@@ -64,9 +68,9 @@ const { fmt } = await import('../docs/src/js/format.js');
   const mk = () => { const els = { 'l-self-manage-toggle': { checked: false }, 'l-pm-field': { style: {} }, 'l-self-manage-label': { textContent: '' }, 'l-pm': { value: '0' } };
     return { els, doc: { getElementById: (id) => els[id] || null } }; };
   const a = mk(); a.els['l-self-manage-toggle'].checked = true; fn(a.doc)('l');
-  ok(a.els['l-pm-field'].style.display === 'none' && a.els['l-self-manage-label'].textContent === 'Self-managing — no PM fee' && a.els['l-pm'].value === '0', 'P02 self-managing: the fee field hides, the label says so, the saved 0 is kept');
+  ok(a.els['l-pm-field'].style.display === 'none' && a.els['l-self-manage-label'].textContent === 'I manage it myself' && a.els['l-pm'].value === '0', 'P02 self-managing: the fee field hides, the label names the switch, the saved 0 is kept');
   const b = mk(); fn(b.doc)('l');
-  ok(b.els['l-pm-field'].style.display === '' && /^Hired property manager/.test(b.els['l-self-manage-label'].textContent) && b.els['l-pm'].value === '', 'P03 hired after a saved 0%: the field shows, blank, so DealFit\'s starting fee applies');
+  ok(b.els['l-pm-field'].style.display === '' && b.els['l-self-manage-label'].textContent === 'I manage it myself' && b.els['l-pm'].value === '', 'P03 hired after a saved 0%: the field shows, blank, so DealFit\'s starting fee applies');
   const c = mk(); c.els['l-pm'].value = '10'; fn(c.doc)('l');
   ok(c.els['l-pm'].value === '10', 'P04 a typed fee is never changed');
   ok(/if \(\(type === 'ltr' \|\| type === 'brrr'\) && typeof updateSelfManageFor === 'function'\) updateSelfManageFor\(type === 'ltr' \? 'l' : 'b'\);/.test(main)

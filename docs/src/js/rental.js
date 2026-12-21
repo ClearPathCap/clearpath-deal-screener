@@ -1,10 +1,10 @@
 // ─── STR / Rental analyzer ────────────────────────────────────────────────────
 
-import { fmt, pct, cClass, buildMetrics, buildRows, parseComma, parseNumOpt, renderInputIssues, inputIsIncomplete } from './format.js';
+import { fmt, pct, cClass, buildMetrics, buildRows, parseComma, parseNumOpt, renderInputIssues, inputIsIncomplete, setVerdictLabel } from './format.js';
 import { STR_MARKETS, ALL_MARKETS } from './markets.js';
 import { maybeShowFundingButton } from './clearpath.js';
-import { validateInputs, plausibilityWarnings } from './finance.js';
-import { computeStr } from './strFinance.js';
+import { validateInputs, plausibilityWarnings, mosLabel } from './finance.js';
+import { computeStr, computeStrStress, strPriceForTarget, strVerdictWithStress, STR_STRESS_TEXT } from './strFinance.js';
 import { taxStatus, strExpensePresentation } from './insuranceReadiness.js';
 
 // ─── Regional STR fallback defaults (Task 3) ──────────────────────────────────
@@ -40,6 +40,11 @@ export function strMarketStart(slug) {
            adrLow: m.adrLow ?? null, adrHigh: m.adrHigh ?? null, city: hasCityStrData(slug) };
 }
 
+// STR-07: the top of the market's own occupancy range for the deal's market (whole percent), or null when unknown — used
+// only to call out an entered occupancy above it. main.js sets the slug whenever a market preset is applied.
+let _strMarketSlug = null;
+function strOccHighPct() { if (!_strMarketSlug) return null; const m = getStrMarket(_strMarketSlug); return m && m.occHigh ? Math.round(m.occHigh * 100) : null; }
+
 let lastRentalResult = null;
 
 export function getLastRentalResult() { return lastRentalResult; }
@@ -49,6 +54,7 @@ export function clearLastRentalResult() { lastRentalResult = null; }
 
 export function setRentalPreset(slug, el) {
   if (el) el.classList.add('slot-active');
+  _strMarketSlug = slug || null;
   // Set occupancy from market data (midpoint of low/high range) — DF-RF-STR: one helper, shared with Rapid Fire
   const occ = strMarketStart(slug).occPct;
   const occEl = document.getElementById('v-occ');
@@ -68,7 +74,7 @@ export function analyzeRental() {
   const occ     = (+document.getElementById('v-occ').value || 65) / 100;
   const mgmt    = (+document.getElementById('v-mgmt').value || 3) / 100;
   const selfManage = document.getElementById('self-manage-toggle')?.checked;
-  const pm      = selfManage ? 0 : (+document.getElementById('v-pm').value || 8) / 100;
+  const pm      = selfManage ? 0 : (+document.getElementById('v-pm').value || 20) / 100;   // STR-11: DealFit's short-term starting fee is 20%
   const taxRaw  = parseNumOpt(document.getElementById('v-tax').value); // F-6: blank ≠ 0
   const tax     = taxRaw ?? 0;
   const maint   = parseComma(document.getElementById('v-maint').value);
@@ -76,6 +82,12 @@ export function analyzeRental() {
   const util    = parseComma(document.getElementById('v-util')?.value || '0') || 0;   // owner-paid utilities (annual $)
   const hoa     = parseComma(document.getElementById('v-hoa')?.value || '0') || 0;    // HOA (monthly $) — Wave A · A2; $0 default = confirmed no HOA
   const tgtCoc  = +document.getElementById('v-target').value || 6;
+  // 3.5.0 (owner phone audit 2026-12-21): repairs, loan points and closing costs count in the cash invested (RF-10, STR-15).
+  // A blank repairs box is none. Points / closing: a blank box uses DealFit's starting figures (1 / 2, as Long-Term); a saved
+  // deal from before these fields existed reviews with 0 / 0, so it reproduces.
+  const pctOr = (id, d) => { const e = document.getElementById(id); const s = e ? String(e.value).trim() : ''; return s === '' ? d : +s; };
+  const rehab   = parseComma(document.getElementById('v-rehab')?.value || '0') || 0;
+  const pointsPct = pctOr('v-points', 1), ccPct = pctOr('v-cc', 2);
   // Item 14: editable interest rate field — default 6.75%
   // A BLANK field still uses the 6.75% default; an explicitly entered 0% is the
   // user's rate and is used as 0% (it used to be silently replaced by 6.75%).
@@ -103,7 +115,7 @@ export function analyzeRental() {
     pm:    selfManage ? 0 : numRaw('v-pm'),
     rate:  numRaw('v-interest-rate'),
     tgtCoc: numRaw('v-target'),
-    tax: taxRaw, maint, furnish, hoa,
+    tax: taxRaw, maint, furnish, hoa, rehab, points: numRaw('v-points'), cc: numRaw('v-cc'),
     ...(units == null && !inputIsIncomplete(unitsEl) ? {} : { units: inputIsIncomplete(unitsEl) ? NaN : units }),   // A4: validated only when supplied
   };
   const { errors: strErrors } = validateInputs('str', strRaw);
@@ -121,8 +133,15 @@ export function analyzeRental() {
   const tStat = taxStatus(taxRaw);
   const strP = strExpensePresentation(tStat); // non-null → Pending overlay
 
-  const { effRent, platformFee, pmFee, noi, capRate, downAmt, loan, debt, cashflow, dscr, coc, grm, verdict, vsub, cls } =
-    computeStr({ price, rent, down, occ, mgmt, pm, tax, maint, furnish, tgtCoc, interestRate, util, hoa });
+  const strIn = { price, rent, down, occ, mgmt, pm, tax, maint, furnish, tgtCoc, interestRate, util, hoa, rehab, points: pointsPct / 100, cc: ccPct / 100 };
+  const base = computeStr(strIn);
+  const { effRent, platformFee, pmFee, noi, capRate, downAmt, loan, debt, cashflow, dscr, coc, grm, pointsAmt, closingAmt } = base;
+  // STR-07 (owner ruling 2026-12-21): every short-term result carries the stress test; STR-14: a miss names the price that works.
+  const stress = computeStrStress(strIn);
+  const priceForTarget = strPriceForTarget(strIn);
+  const occHighPct = strOccHighPct();
+  const { verdict, vsub, cls } = strVerdictWithStress(base, stress, { tgtCoc, occPct: Math.round(occ * 100), occHighPct, priceForTarget, price, money: fmt });
+  const mos = mosLabel(stress.marginOfSafety);
   const rateDisplay = (interestRate * 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 
   // Wave A · D3 (owner/GPT ruling 2026-09-06): a pending analysis (blank taxes +
@@ -133,32 +152,43 @@ export function analyzeRental() {
   verdictEl.className = 'verdict ' + (strP ? 'pending' : cls);
   if (verdictEl.setAttribute) verdictEl.setAttribute('data-pending', strP ? '1' : '0');
   document.getElementById('rvtag').textContent   = strP ? strP.tag : cls === 'hot' ? 'STRONG SIGNAL' : cls === 'warm' ? 'NEEDS REVIEW' : 'NOT A DEAL';
-  document.getElementById('rvlabel').textContent = strP ? strP.label : verdict;
+  setVerdictLabel(document.getElementById('rvlabel'), strP ? strP.label : verdict);
   document.getElementById('rvsub').textContent   = strP ? strP.sub : vsub;
 
   document.getElementById('rental-metrics').innerHTML = buildMetrics([
-    { label: 'Cash-on-Cash',     val: strP ? strP.pendingText : pct(coc),       cls: strP ? 'warn' : cClass(coc, tgtCoc, tgtCoc * 0.75) },
-    { label: 'Cap Rate',         val: strP ? strP.pendingText : pct(capRate),   cls: strP ? 'warn' : cClass(capRate, 6, 4.5) },
-    { label: 'Annual Cash Flow', val: strP ? strP.pendingText : fmt(cashflow),  cls: strP ? 'warn' : cClass(cashflow, 6000, 0) },
-    { label: 'DSCR',             val: strP ? strP.pendingText : (debt > 0 ? dscr.toFixed(2) : 'n/a'), cls: strP ? 'warn' : dscr >= 1.25 ? 'good' : dscr >= 1.0 ? 'warn' : 'bad' },
+    { label: 'Cash-on-Cash',     val: strP ? strP.pendingText : pct(coc),       cls: strP ? 'warn' : cClass(coc, tgtCoc, tgtCoc * 0.75), est: true },
+    { label: 'Cap Rate',         val: strP ? strP.pendingText : pct(capRate),   cls: strP ? 'warn' : cClass(capRate, 6, 4.5), est: true },
+    { label: 'Annual Cash Flow', val: strP ? strP.pendingText : fmt(cashflow),  cls: strP ? 'warn' : cClass(cashflow, 6000, 0), est: true },
+    { label: 'DSCR',             val: strP ? strP.pendingText : (debt > 0 ? dscr.toFixed(2) : 'n/a'), cls: strP ? 'warn' : dscr >= 1.25 ? 'good' : dscr >= 1.0 ? 'warn' : 'bad', est: true },
+    // STR-07: the stress test and its grade, full width so no tile sits alone
+    { label: 'Stress test', val: strP ? strP.pendingText : mos.label, cls: strP ? 'warn' : mos.cls, wide: true,
+      sub: strP ? '' : 'Cash flow ' + fmt(stress.stressedCashflow) + ' a year (est.) with ' + STR_STRESS_TEXT },
   ]);
 
+  // GEN-08: one minus sign everywhere (format.js fmt), instead of an en dash typed in front of a positive figure.
+  const neg = (n) => fmt(-Math.abs(n));
   const breakdownRows = [
     { l: 'Potential revenue (100% occ.)',                                   v: fmt(rent) },
-    { l: 'Effective revenue (' + Math.round(occ * 100) + '% occ.)',        v: fmt(effRent) },
-    { l: 'Platform fees (Airbnb/VRBO)',                                     v: '–' + fmt(platformFee) },
-    { l: 'Property manager' + (pm > 0 ? ' (' + Math.round(pm * 100) + '%)' : ' (self)'), v: pm > 0 ? '–' + fmt(pmFee) : '$0' },
-    { l: 'Taxes + insurance' + (strP ? ' (not entered)' : ''),             v: strP ? '— pending' : '–' + fmt(tax) },
-    { l: 'Maintenance',                                                    v: '–' + fmt(maint) },
-    ...(util > 0 ? [{ l: 'Owner-paid utilities', v: '–' + fmt(util) }] : []),
-    ...(hoa > 0 ? [{ l: 'HOA (' + fmt(hoa) + '/mo)', v: '–' + fmt(hoa * 12) }] : []),   // Wave A · A2: annualized once, shown when positive (LTR law)
+    { l: 'Booked revenue (' + Math.round(occ * 100) + '% occ.)',           v: fmt(effRent) },
+    { l: 'Platform fees (Airbnb/VRBO)',                                     v: neg(platformFee) },
+    { l: 'Property manager' + (pm > 0 ? ' (' + Math.round(pm * 100) + '%)' : ' (you manage it)'), v: pm > 0 ? neg(pmFee) : '$0' },
+    { l: 'Taxes + insurance' + (strP ? ' (not entered)' : ''),             v: strP ? '— pending' : neg(tax) },
+    { l: 'Maintenance',                                                    v: neg(maint) },
+    ...(util > 0 ? [{ l: 'Owner-paid utilities', v: neg(util) }] : []),
+    ...(hoa > 0 ? [{ l: 'HOA (' + fmt(hoa) + '/mo)', v: neg(hoa * 12) }] : []),   // Wave A · A2: annualized once, shown when positive (LTR law)
     { l: 'Net operating income',                                           v: strP ? strP.pendingText : fmt(noi) },
-    { l: 'Annual debt service (' + rateDisplay + ')',                      v: '–' + fmt(debt) },
+    { l: 'Annual debt service (' + rateDisplay + ')',                      v: neg(debt) },
     { l: 'Net cash flow (annual)', v: strP ? strP.pendingText : fmt(cashflow), tot: true, color: strP ? '' : (cashflow >= 0 ? 'var(--accent)' : 'var(--danger)') },
     { l: 'Net cash flow (monthly)',                                        v: strP ? strP.pendingText : fmt(cashflow / 12) },
     { l: 'DSCR (NOI ÷ debt service)',                                      v: strP ? strP.pendingText : (debt > 0 ? dscr.toFixed(2) : 'n/a') },
-    { l: 'Gross rent multiplier (price ÷ rent)',                           v: grm + 'x' },
-    ...(furnish > 0 ? [{ l: 'Furnishing / setup (one-time cash — not in NOI)', v: '–' + fmt(furnish) }] : []),
+    // STR-13: the gross rent multiplier row is gone — it divided the price by revenue at 100% occupancy, so it never moved with occupancy.
+    // STR-10 / STR-15 / RF-10: what the cash-on-cash figure is measured on, line by line.
+    { l: 'Down payment (' + Math.round(down * 100) + '%)',                  v: fmt(price * down) },
+    ...(furnish > 0 ? [{ l: 'Furnishing / setup, one-time', v: fmt(furnish) }] : []),
+    ...(rehab > 0 ? [{ l: 'Repairs / make-ready, one-time', v: fmt(rehab) }] : []),
+    ...(pointsAmt + closingAmt > 0 ? [{ l: 'Points + closing costs (' + pointsPct + '% + ' + ccPct + '%)', v: fmt(pointsAmt + closingAmt) }] : []),
+    { l: 'Cash invested',                                                   v: fmt(downAmt), tot: true },
+    ...(!strP && priceForTarget != null && cls !== 'hot' ? [{ l: 'Price that meets your ' + tgtCoc + '% target', v: fmt(priceForTarget) }] : []),
   ];
   document.getElementById('rental-breakdown').innerHTML = buildRows(breakdownRows);
 
@@ -173,7 +203,9 @@ export function analyzeRental() {
     mgmt:         +document.getElementById('v-mgmt').value,
     pm:           selfManage ? 0 : +document.getElementById('v-pm').value,
     tax, taxStatus: tStat, maint, furnish, util, hoa, tgtCoc, interestRate,
+    rehab, points: pointsPct, cc: ccPct,   // 3.5.0: whole percents, like Long-Term's record
     cashflow, coc, capRate, noi, debt, downAmt, grm, dscr,
+    marginOfSafety: stress.marginOfSafety, stressedCashflow: stress.stressedCashflow, priceForTarget,
     verdict, cls,
     hot: cls === 'hot',
   };

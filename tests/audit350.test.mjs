@@ -48,5 +48,95 @@ const fmtMod = await import(JS + 'format.js');
   ok(/\.field label span\.gterm,/.test(css), 'GEN-03 a tap-for-definition word keeps its label\'s weight');
 }
 
+// ── §STR · Short-term rental math (owner rulings in the audit) ───────────────
+const strf = await import(JS + 'strFinance.js');
+{ // Aaron's audit deal: 200 Test Shore Dr, Myrtle Beach — 420,000 · 80,000 at 100% · 20% down · 3% platform · 8% manager · 10,616
+  // taxes + insurance · 3,000 maintenance · 15,000 furnishing · 6.75%. Hand-checked in the audit: NOI 57,584, cash flow 31,433, DSCR 2.20.
+  const i = { price: 420000, rent: 80000, down: 0.2, occ: 1, mgmt: 0.03, pm: 0.08, tax: 10616, maint: 3000, furnish: 15000, tgtCoc: 6, interestRate: 0.0675, util: 0, hoa: 0 };
+  const b = strf.computeStr(i);
+  ok(Math.round(b.noi) === 57584 && Math.round(b.cashflow) === 31433 && b.dscr.toFixed(2) === '2.20' && Math.round(b.downAmt) === 99000 && Math.round(b.coc * 10) / 10 === 31.8,
+     'STR-a a caller that passes no repairs / points / closing gets exactly the 3.4.2 figures (audit deal: NOI 57,584 · cash flow 31,433 · DSCR 2.20 · cash 99,000 · 31.8%)');
+  const z = strf.computeStr({ ...i, rehab: 0, points: 0, cc: 0 });
+  ok(z.cashflow === b.cashflow && z.downAmt === b.downAmt && z.coc === b.coc && z.verdict === b.verdict, 'STR-b zeros for the three new inputs are identical to leaving them out');
+  const c = strf.computeStr({ ...i, rehab: 25000, points: 0.01, cc: 0.02 });
+  ok(c.cashflow === b.cashflow && c.noi === b.noi && c.dscr === b.dscr && Math.round(c.downAmt) === 99000 + 25000 + 3360 + 8400 && c.coc < b.coc,
+     'STR-15 / RF-10 repairs, points (1% of the 336,000 loan) and closing (2% of the price) change ONLY the cash invested and cash-on-cash: 99,000 → 135,760');
+  // STR-07: the stress test
+  ok(JSON.stringify(strf.STR_STRESS) === JSON.stringify({ occPts: 0.05, revenue: 0.95, costs: 1.10, ratePts: 0.005, strongDscr: 1.15 }), 'STR-07a the haircuts: occupancy −5 points, nightly rate −5%, costs +10%, rate +0.5 point; strong at stressed DSCR 1.15');
+  const s = strf.computeStrStress(i);
+  const hand = strf.computeStr({ ...i, occ: 0.95, rent: 76000, tax: 10616 * 1.1, maint: 3300, interestRate: 0.0725 });
+  ok(Math.abs(s.stressedCashflow - hand.cashflow) < 1e-6 && s.marginOfSafety === 'strong' && s.stressedDscr > 1.15, 'STR-07b the stressed run is computeStr on the haircut inputs (audit deal at 100% occupancy still strong under stress)');
+  const j = { ...i, occ: 0.51, pm: 0, points: 0.01, cc: 0.02 };   // Aaron's second run: 51% occupancy, self-managed
+  const bj = strf.computeStr(j), sj = strf.computeStrStress(j);
+  ok(Math.round(bj.cashflow) === -191 && bj.dscr.toFixed(2) === '0.99' && sj.marginOfSafety === 'fails' && sj.stressedCashflow < bj.cashflow, 'STR-07c the 51% run: cash flow −191, DSCR 0.99 (as audited), and it fails the stress test');
+  const tight = strf.computeStrStress({ ...i, occ: 0.70 });
+  ok(tight.marginOfSafety === 'tight' && tight.stressedCashflow >= 0 && tight.stressedDscr < 1.15, 'STR-07d positive under stress but with stressed DSCR under 1.15 is "tight"');
+  ok(strf.computeStrStress({ ...i, down: 1, occ: 0.4 }).stressedDscr === null && strf.computeStrStress({ ...i, down: 1, occ: 0.4 }).marginOfSafety === 'strong', 'STR-07e all cash and still positive under stress: strong, no DSCR');
+  // STR-14: the price that meets the target
+  const p = strf.strPriceForTarget(j);
+  ok(p % 1000 === 0 && strf.computeStr({ ...j, price: p }).coc >= 6 && strf.computeStr({ ...j, price: p + 1000 }).coc < 6 && p < 420000, 'STR-14a the target price is the highest $1,000 step that still meets the 6% target (' + p + ')');
+  ok(strf.strPriceForTarget({ ...j, rent: 1000 }) === null, 'STR-14b no price meets the target when revenue cannot carry the fixed costs: null');
+  const money = (n) => (n < 0 ? '\u2212' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('en-US');
+  const ctx = { tgtCoc: 6, occPct: 51, occHighPct: 63, priceForTarget: p, price: 420000, money };
+  const v = strf.strVerdictWithStress(bj, sj, ctx);
+  ok(v.cls === 'pass' && v.verdict === 'Thin Margins — Misses Your Target' && v.vsub === 'Cash-on-cash of \u22120.2% misses your 6% target. It meets your target at about ' + money(p) + ' (est.), with every other figure as entered.'
+     && !/significantly/.test(v.vsub), 'STR-14c a near miss reads "Misses Your Target", names the price that works and no longer says "negotiate price down significantly": ' + v.vsub);
+  ok(strf.strVerdictWithStress({ ...bj, dscr: 0.5 }, sj, ctx).verdict === 'Thin Margins — Walk Away', 'STR-14d a deal far from covering its debt still reads "Walk Away"');
+  // A deal that is Strong at the investor's numbers but loses money under stress is not shown as Strong.
+  const k = { price: 250000, rent: 57000, down: 0.2, occ: 0.65, mgmt: 0.03, pm: 0.20, tax: 5500, maint: 3000, furnish: 15000, tgtCoc: 6, interestRate: 0.0675, util: 0, hoa: 0, rehab: 0, points: 0.01, cc: 0.02 };
+  const bk = strf.computeStr(k), sk = strf.computeStrStress(k), vk = strf.strVerdictWithStress(bk, sk, { ...ctx, occPct: 65, occHighPct: null, priceForTarget: strf.strPriceForTarget(k), price: 250000 });
+  ok(bk.cls === 'hot' && sk.marginOfSafety === 'fails' && vk.cls === 'warm' && vk.verdict === 'Dig Deeper & Negotiate' && /but it loses money under a modest stress test \(occupancy \u22125 points, nightly rate \u22125%, costs \+10%, rate \+0\.5% → \u2212\$[\d,]+ a year\)/.test(vk.vsub),
+     'STR-07f computeStr\'s own class is unchanged (hot); read with the stress test it is shown as "Dig Deeper": ' + vk.vsub.slice(0, 90));
+  const strong = strf.strVerdictWithStress(b, s, { ...ctx, occPct: 100, priceForTarget: null });
+  ok(strong.cls === 'hot' && strong.verdict === 'Strong STR Play' && / Survives a stress test \(occupancy \u22125 points, nightly rate \u22125%, costs \+10%, rate \+0\.5%\)\./.test(strong.vsub)
+     && / Your occupancy \(100%\) is above this market’s usual range \(up to 63%\) — check it against booking data\.$/.test(strong.vsub), 'STR-07g a strong deal says it survives the stress test, and an occupancy above the market\'s own range is called out');
+  ok(!/usual range/.test(strf.strVerdictWithStress(b, s, { ...ctx, occPct: 60, priceForTarget: null }).vsub) && !/usual range/.test(strf.strVerdictWithStress(b, s, { ...ctx, occPct: 100, occHighPct: null, priceForTarget: null }).vsub), 'STR-07h no call-out inside the range, or when the market range is unknown');
+}
+{ const rental = src('docs/src/js/rental.js'), main = src('docs/src/js/main.js');
+  ok(/const stress = computeStrStress\(strIn\);/.test(rental) && /strVerdictWithStress\(base, stress, \{ tgtCoc, occPct: Math\.round\(occ \* 100\), occHighPct, priceForTarget, price, money: fmt \}\)/.test(rental)
+     && /\{ label: 'Stress test', val: strP \? strP\.pendingText : mos\.label, cls: strP \? 'warn' : mos\.cls, wide: true,/.test(rental), 'STR-07i the Short-Term screen runs the stress test on every analysis and shows its grade in a full-width tile');
+  ok(!/Gross rent multiplier/.test(rental) && /\{ l: 'Cash invested',\s+v: fmt\(downAmt\), tot: true \}/.test(rental) && /'Furnishing \/ setup, one-time'/.test(rental), 'STR-13 / STR-10 the gross rent multiplier row is gone; the cash invested is listed line by line');
+  ok(/pmInput\.value = 20;/.test(main) && /\(\+document\.getElementById\('v-pm'\)\.value \|\| 20\) \/ 100/.test(rental), 'STR-11 the Short-Term starting manager fee is 20% (form and analyzer fallback agree)');
+  ok(/<span class="self-manage-label" id="self-manage-label">I manage it myself<\/span>/.test(html) && (main.match(/'I manage it myself'/g) || []).length === 3 && !/Hired property manager — /.test(html + main),
+     'STR-06 the manager switch has one fixed label naming what ON means, on all three rental screens');
+  ok(/id="v-rehab"[^>]*placeholder="e\.g\. 5,000" data-currency/.test(html) && /id="v-points"[^>]*value="1"/.test(html) && /id="v-cc"[^>]*value="2"/.test(html) && /id="l-rehab"[^>]*data-currency/.test(html)
+     && /\['v-rehab','rehab','\$0'\], \['v-points','points','n'\], \['v-cc','cc','n'\]/.test(main) && /\['l-rehab','rehab','\$0'\]/.test(main), 'RF-10 / STR-15 the new inputs are on the forms and saved with the deal');
+  ok(/if \(type === 'rental' && data\.points == null && data\.cc == null\) for \(const fid of \['v-points', 'v-cc'\]\) \{ if \(reviewSetField\(fid, 0, 'n'\)\) filled\.push\(fid\); \}/.test(main), 'STR-15b a Short-Term deal saved before points / closing existed reviews at 0 / 0, so its saved result reproduces');
+  ok(/'DealFit’s market estimate of booked revenue: '/.test(main) && /This box takes the 100%-occupancy figure: about /.test(main) && !/'Estimated range: \$'/.test(main), 'STR-04 the revenue hint says the market range is booked revenue and gives the 100%-occupancy equivalent');
+  ok(/function foldNote\(note, full, short, detail\)/.test(main) && (main.match(/foldNote\(note, full/g) || []).length >= 3 && /class="hold-src-toggle tn-toggle"/.test(main), 'REN-01 / STR-01 tax and holding notes are one short line with the reasoning one tap away');
+  ok(!/~\d/.test(html.replace(/<!--[\s\S]*?-->/g, '')) && !/~\d/.test(main.replace(/^\s*\/\/.*$/gm, '').replace(/\/\/ .*$/gm, '')), 'STR-02 no "~" before a number in visible text (the app\'s font draws it as a dot)');
+  ok(!/🌙|🏠|🔄/.test(html), 'GEN-04 no emoji on the rental tabs');
+}
+{ // RF-10: Long-Term counts optional repairs in the cash invested, and nothing else moves.
+  const i = { price: 200000, rentMo: 2300, units: 1, down: 20, vac: 8, tax: 2200, ins: 1050, hoa: 0, util: 0, maint: 5, pm: 8, capex: 5, rate: 7.25, amort: 30, points: 1, cc: 2, target: 8 };
+  const a = fin.computeLtr(i), b = fin.computeLtr({ ...i, rehab: 30000 });
+  ok(Math.round(a.NOI) === 18731 && Math.round(a.cashFlowYr) === 4253 && a.dscr.toFixed(2) === '1.43' && Math.round(a.cashToClose) === 45600 && Math.round(a.coc * 10) / 10 === 9.3,
+     'LTR-a Aaron\'s Memphis deal is unchanged with no repairs (NOI 18,731 · cash flow 4,253 · DSCR 1.43 · cash 45,600 · 9.3%)');
+  ok(b.NOI === a.NOI && b.cashFlowYr === a.cashFlowYr && b.dscr === a.dscr && b.marginOfSafety === a.marginOfSafety && Math.round(b.cashToClose) === 75600 && b.coc < a.coc && b.rehab === 30000,
+     'RF-10 30,000 of repairs raises the cash invested to 75,600 and lowers cash-on-cash; income, DSCR and the stress grade do not move');
+}
+{ const brrr = src('docs/src/js/brrr.js'), ltr = src('docs/src/js/ltr.js');
+  ok(!/arvEl\.value = Math\.round\(m\.flip\.medianArv\)/.test(brrr) && /' median value: \$' \+ Math\.round\(m\.flip\.medianArv\)\.toLocaleString\(\) \+ '\. Enter this property’s own ARV\.'/.test(brrr) && /id="b-arv-hint"/.test(html),
+     'BRR-01 picking a market no longer writes its median value into the ARV box; it is shown as a hint');
+  ok(/const leftCls = m\.capitalLeft <= 0\.25 \* capInvested \? 'good' : m\.capitalLeft <= 0\.5 \* capInvested \? 'warn' : 'bad';/.test(brrr) && /\{ l: 'Cash left in deal', v: fmt\(m\.capitalLeft\), tot: true, color: leftColor \}/.test(brrr)
+     && /\{ label: 'Cash Left In Deal',   val: fmt\(m\.capitalLeft\),      cls: leftCls, est: true \}/.test(brrr), 'BRR-02 one colour rule for the cash left in the deal, on the tile and in the breakdown');
+  ok(/\{ l: 'Rehab \+ contingency \(' \+ cont \+ '%\)',     v: fmt\(m\.rehabTotal\) \}/.test(brrr) && !/'–' \+ fmt\(/.test(brrr + ltr + src('docs/src/js/rental.js')), 'BRR-04 / GEN-08 costs that add up to a total are plain amounts; no en dash typed in front of a figure anywhere in the rental screens');
+  const el = { textContent: '', innerHTML: '' };
+  fmtMod.setVerdictLabel(el, 'Strong Rental — Clears Every DealFit Bar');
+  ok(el.textContent === 'Strong Rental — Clears Every DealFit Bar' && el.innerHTML === '<span class="vhead">Strong Rental</span><span class="vtail">Clears Every DealFit Check</span>', 'LTR-02 / BRR-03 a two-part verdict shows a headline and a smaller line; its text is unchanged');
+  const one = { textContent: '', innerHTML: '' }; fmtMod.setVerdictLabel(one, 'Strong STR Play');
+  ok(one.textContent === 'Strong STR Play' && one.innerHTML === '', 'LTR-02b a one-part verdict is left as text');
+  ok(/'See why this deal is strong →'/.test(ltr) && /\{ l: 'Stress test',\s+v: insP \? insP\.pendingText : mos\.label \}/.test(ltr) && /wide: true,\n\s+sub: insP \? '' : \(band === '5-8'/.test(ltr), 'LTR-01 / LTR-03 / LTR-04 plain wording, a short stress row, and a full-width fifth tile');
+}
+{ const rf = await import(JS + 'rapidFire.js'), view = src('docs/src/js/rapidFireView.js');
+  ok(/function tagText\(tag\) \{ return tag === 'defaulted' \? 'assumed' : tag; \}/.test(view) && !/>defaulted</.test(html), 'RF-01 an untouched assumption is tagged "assumed", not "defaulted"');
+  const D = Object.fromEntries(rf.RF_ASSUMPTIONS.str.map((a) => [a.key, a.def]));
+  ok(D.pm === 20 && D.points === 1 && D.closing === 2, 'RF: Rapid Fire\'s Short-Term starting figures follow the analyzer (manager 20%, points 1%, closing 2%)');
+  let s = rf.rfSetStrategy(rf.rfInitialState(), 'hold'); for (const [k, v] of Object.entries({ price: 200000, repLow: 30000, repHigh: 50000, rent: 2000 })) s = rf.rfSetField(s, k, v);
+  const c = rf.rfCarryOver(s);
+  ok(c.fields['l-rehab'] === 50000 && c.pageNote === 'From Rapid Fire: your high repair estimate ($50,000) is in Repairs / make-ready below.' && !/no repair field/.test(src('docs/src/js/rapidFire.js')),
+     'RF-10 Rapid Fire carries the high repair estimate into the rental analyzers; nothing says "no repair field" any more');
+}
+
 console.log(`audit350: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

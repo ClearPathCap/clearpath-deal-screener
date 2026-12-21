@@ -4,7 +4,7 @@
 // rental.js (STR) conventions: l-* field IDs, getLtrMarket regional fallback,
 // lastLtrResult, maybeShowFundingButton reuse.
 
-import { fmt, pct, cClass, buildMetrics, buildRows, parseNumOpt, renderInputIssues, inputIsIncomplete } from './format.js';
+import { fmt, pct, cClass, buildMetrics, buildRows, parseNumOpt, renderInputIssues, inputIsIncomplete, setVerdictLabel } from './format.js';
 import { computeLtr, ltrVerdict, mosLabel, validateInputs, plausibilityWarnings, propertyBand, BAND_RULES } from './finance.js';
 import { LTR_MARKETS, ALL_MARKETS } from './markets.js';
 import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
@@ -108,6 +108,7 @@ export function analyzeLtr() {
     amort:  numOpt('l-amort'),
     points: numOpt('l-points'),
     cc:     numOpt('l-cc'),
+    rehab:  moneyOpt('l-rehab'),   // 3.5.0 RF-10: optional one-time repairs, counted in the cash invested
     target: numOpt('l-target'),
     // Handoff sends "Multifamily" for 5+ units so it lands on CPC's "Multifamily"
     // option (CPC has no "5–8 Unit"). Display stays the "5–8 Unit" label for the user.
@@ -144,7 +145,7 @@ export function analyzeLtr() {
 
   elv('ltr-verdict').className = 'verdict ' + (insP ? 'warm' : cls);
   elv('lvtag').textContent   = insP ? insP.tag : cls === 'hot' ? 'STRONG SIGNAL' : cls === 'warm' ? 'NEEDS REVIEW' : 'NOT A DEAL';
-  elv('lvlabel').textContent = insP ? insP.label : verdict;
+  setVerdictLabel(elv('lvlabel'), insP ? insP.label : verdict);
   elv('lvsub').textContent   = insP
     ? insP.sub
     : vsub + (cls === 'hot' && m.marginOfSafety === 'tight' ? ' Strong signal, thin cushion.' : '');
@@ -156,39 +157,42 @@ export function analyzeLtr() {
   const whatif = elv('lv-whatif');
   if (whatif) {
     whatif.style.display = insP ? 'none' : '';
-    whatif.textContent = cls === 'hot' ? 'See the bars this deal clears →' : 'See what to dig into →';
+    whatif.textContent = cls === 'hot' ? 'See why this deal is strong →' : 'See what to dig into →';   // LTR-01: "bars" was in-house wording
   }
 
   const mos = mosLabel(m.marginOfSafety);
   elv('ltr-metrics').innerHTML = buildMetrics([
-    { label: 'DSCR',             val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad' },
-    { label: 'Cash-on-Cash',     val: insP ? insP.pendingText : pct(m.coc),         cls: insP ? 'warn' : cClass(m.coc, m.target, m.target * 0.6) },
-    { label: 'Cap Rate',         val: insP ? insP.pendingText : pct(m.capRate),     cls: insP ? 'warn' : cClass(m.capRate, 6, 4.5) },
-    { label: 'Monthly Cash Flow',val: insP ? insP.pendingText : fmt(m.cashFlowMo),  cls: insP ? 'warn' : cClass(m.cashFlowMo, 200, 0) },
-    { label: 'Margin of Safety', val: insP ? insP.pendingText : mos.label,          cls: insP ? 'warn' : mos.cls },
+    { label: 'DSCR',             val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad', est: true },
+    { label: 'Cash-on-Cash',     val: insP ? insP.pendingText : pct(m.coc),         cls: insP ? 'warn' : cClass(m.coc, m.target, m.target * 0.6), est: true },
+    { label: 'Cap Rate',         val: insP ? insP.pendingText : pct(m.capRate),     cls: insP ? 'warn' : cClass(m.capRate, 6, 4.5), est: true },
+    { label: 'Monthly Cash Flow',val: insP ? insP.pendingText : fmt(m.cashFlowMo),  cls: insP ? 'warn' : cClass(m.cashFlowMo, 200, 0), est: true },
+    // LTR-04: the fifth tile spans the row (it sat alone beside an empty slot) and says what the test was
+    { label: 'Stress test', val: insP ? insP.pendingText : mos.label, cls: insP ? 'warn' : mos.cls, wide: true,
+      sub: insP ? '' : (band === '5-8' ? 'rent −5%, one vacant unit, rate +0.5%' : 'rent −5%, vacancy +3 points, rate +0.5%') },
   ]);
+  const neg = (n) => fmt(-Math.abs(n));   // GEN-08: one minus sign everywhere
 
   const onePctPass = m.onePctRule >= 1.0;
   const rows = [
     { l: 'Gross scheduled rent (annual)',                                        v: fmt(m.rentYr) },
     { l: 'Effective gross income (' + vacPct + '% vacancy)',                     v: fmt(m.EGI) },
-    { l: 'Property management' + (pm > 0 ? ' (' + pm + '%)' : ' (self)'),        v: pm > 0 ? '–' + fmt(m.EGI * (pm / 100)) : '$0' },
-    { l: 'Maintenance reserve (' + maintPct + '%)', v: '–' + fmt(m.rentYr * (maintPct / 100)) },
-    { l: 'Property taxes' + (tStat === INS_MISSING ? ' (not entered)' : ''),     v: tStat === INS_MISSING ? '— pending' : '–' + fmt(input.tax || 0) },
-    { l: 'Insurance' + (insStatus === INS_MISSING ? ' (not entered)' : insStatus === INS_EXPLICIT_ZERO ? ' (entered $0 — confirm)' : ''), v: insStatus === INS_MISSING ? '— pending' : '–' + fmt(input.ins || 0) },
-    ...((input.hoa || 0) > 0 ? [{ l: 'HOA', v: '–' + fmt((input.hoa || 0) * 12) }] : []),
-    ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: '–' + fmt(input.util) }] : []),
+    { l: 'Property management' + (pm > 0 ? ' (' + pm + '% of collected rent)' : ' (you manage it)'), v: pm > 0 ? neg(m.EGI * (pm / 100)) : '$0' },   // LTR-05: the basis is named
+    { l: 'Maintenance reserve (' + maintPct + '% of scheduled rent)', v: neg(m.rentYr * (maintPct / 100)) },
+    { l: 'Property taxes' + (tStat === INS_MISSING ? ' (not entered)' : ''),     v: tStat === INS_MISSING ? '— pending' : neg(input.tax || 0) },
+    { l: 'Insurance' + (insStatus === INS_MISSING ? ' (not entered)' : insStatus === INS_EXPLICIT_ZERO ? ' (entered $0 — confirm)' : ''), v: insStatus === INS_MISSING ? '— pending' : neg(input.ins || 0) },
+    ...((input.hoa || 0) > 0 ? [{ l: 'HOA', v: neg((input.hoa || 0) * 12) }] : []),
+    ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: neg(input.util) }] : []),
     { l: 'Net operating income',                                                 v: insP ? insP.pendingText : fmt(m.NOI) },
-    { l: 'Annual debt service (' + rateDisp + ')',                               v: '–' + fmt(m.debtYr) },
-    { l: 'CapEx reserve (' + capexPct + '%, below NOI)', v: '–' + fmt(m.capexRes) },
+    { l: 'Annual debt service (' + rateDisp + ')',                               v: neg(m.debtYr) },
+    { l: 'CapEx reserve (' + capexPct + '% of scheduled rent, after NOI)', v: neg(m.capexRes) },
     { l: 'Net cash flow (annual)', v: insP ? insP.pendingText : fmt(m.cashFlowYr), tot: true, color: insP ? '' : (m.cashFlowYr >= 0 ? 'var(--accent)' : 'var(--danger)') },
     { l: 'Net cash flow (monthly)',                                             v: insP ? insP.pendingText : fmt(m.cashFlowMo) },
     { l: 'DSCR (NOI ÷ debt service)',                                           v: insP ? insP.pendingText : dscrText },
     { l: 'Cap rate (NOI ÷ price)',                                              v: insP ? insP.pendingText : pct(m.capRate) },
     { l: '1% rule (rent ÷ price)',                                              v: m.onePctRule.toFixed(2) + '% ' + (onePctPass ? '· pass' : '· watch') },
     { l: 'Gross rent multiplier',                                              v: (Math.round(m.grm * 10) / 10) + 'x' },
-    { l: 'Cash to close (down + points + closing)',                            v: fmt(m.cashToClose) },
-    { l: 'Margin of safety (stress: rent −5%, vacancy +3pts, rate +0.5%)',     v: insP ? insP.pendingText : mos.label },
+    { l: 'Cash invested (down + points + closing' + (m.rehab > 0 ? ' + repairs' : '') + ')', v: fmt(m.cashToClose) },
+    { l: 'Stress test',                                                        v: insP ? insP.pendingText : mos.label },   // LTR-03: the long label pushed its value onto a new line
   ];
   elv('ltr-breakdown').innerHTML = buildRows(rows);
 
@@ -202,6 +206,7 @@ export function analyzeLtr() {
     maint: maintPct, pm, capex: capexPct,
     rate: input.rate == null ? 7.25 : input.rate, amort: input.amort == null ? 30 : input.amort,
     points: input.points == null ? 1 : input.points, cc: input.cc == null ? 2 : input.cc,
+    rehab: m.rehab || 0,   // 3.5.0 RF-10
     ptype: input.ptype, target: m.target,
     rentYr: m.rentYr, EGI: m.EGI, NOI: m.NOI, capRate: m.capRate, loan: m.loan,
     debtYr: m.debtYr, capexRes: m.capexRes, cashFlowYr: m.cashFlowYr, cashFlowMo: m.cashFlowMo,

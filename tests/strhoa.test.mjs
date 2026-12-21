@@ -90,7 +90,7 @@ function run(hoa) {
   ok(r150 && r150.hoa === 150, `B4 a $150 HOA lands on the result as the MONTHLY figure (got ${r150 && r150.hoa})`);
   near(expect0.noi - r150.noi, 1800, 1e-9, 'B5 the analyzer charged $1,800 (150 × 12) exactly once');
   const bd = el('rental-breakdown').innerHTML;
-  ok(/HOA \(\$150\/mo\)/.test(bd) && /–\$1,800/.test(bd), `B6 the breakdown shows "HOA ($150/mo) –$1,800" (got: ${bd.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)})`);
+  ok(/HOA \(\$150\/mo\)/.test(bd) && /\u2212\$1,800/.test(bd), `B6 the breakdown shows "HOA ($150/mo) \u2212$1,800" — re-pinned 2026-12-21 (GEN-08): the app's one minus sign, from fmt (got: ${bd.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)})`);
   ok(el('rental-results').style.display === 'block', 'B7 results rendered');
   const r1250 = run('1,250');
   ok(r1250 && r1250.hoa === 1250, 'B8 the currency mask format (1,250) reads as 1250');
@@ -122,7 +122,7 @@ console.log('— §D source pins: every surface the ruling names ─');
   ok(/r\.hoa > 0 \? 'HOA \(monthly\): \$'/.test(cpSrc), 'D7 clipboard summary carries a positive HOA');
   ok(/monthlyHoa: monthlyHoaHandoff\(r\.hoa\),\s*\n\s*hoaStatus: hoaBasisHandoff\(monthlyHoaHandoff\(r\.hoa\)\)/.test(cpSrc), 'D8 the STR handoff branch emits monthlyHoa + hoaStatus from the one shared monthly figure (same helpers as LTR / BRRRR)');
   ok(/const hoa\s+= parseComma\(document\.getElementById\('v-hoa'\)\?\.value \|\| '0'\) \|\| 0;/.test(rSrc), 'D9 rental.js reads v-hoa with the same explicit-zero read as v-util');
-  ok(/computeStr\(\{ price, rent, down, occ, mgmt, pm, tax, maint, furnish, tgtCoc, interestRate, util, hoa \}\)/.test(rSrc), 'D10 the analyzer passes hoa to the engine');
+  ok(/const strIn = \{ price, rent, down, occ, mgmt, pm, tax, maint, furnish, tgtCoc, interestRate, util, hoa, rehab, points: pointsPct \/ 100, cc: ccPct \/ 100 \};\n  const base = computeStr\(strIn\);/.test(rSrc), 'D10 the analyzer passes hoa to the engine (re-pinned 2026-12-21: with the three cash-invested inputs)');
   ok(/tax, taxStatus: tStat, maint, furnish, util, hoa, tgtCoc, interestRate,/.test(rSrc), 'D11 the saved STR record carries hoa (monthly)');
   const spec = src('CPC_INTEGRATION_SPEC.md');
   ok(/Amendment 2026-09-06 \(Wave A\)/.test(spec) && /now also STR/.test(spec), 'D12 the contract doc names STR as an HOA emitter');

@@ -352,13 +352,15 @@ function near(label, actual, expected, tol = 2) {
   // every expense-dependent tile/row, and stores taxStatus. The old inline math
   // is gone from the DOM file.
   const rSrc = srcOf("docs/src/js/rental.js");
-  truthy("F6: rental.js imports computeStr", rSrc.includes("import { computeStr } from './strFinance.js'"));
+  // Re-pinned 2026-12-21 (owner phone audit, STR-07 / STR-14): rental.js still takes its math from strFinance.js — computeStr plus
+  // the stress test, the target-price solver and the verdict read together with the stress test.
+  truthy("F6: rental.js imports computeStr", rSrc.includes("import { computeStr, computeStrStress, strPriceForTarget, strVerdictWithStress, STR_STRESS_TEXT } from './strFinance.js'"));
   truthy("F6: rental.js reads tax blank-aware", rSrc.includes("parseNumOpt(document.getElementById('v-tax').value)"));
   truthy("F6: rental.js validates the RAW tax (blank stays absent)", rSrc.includes("tax: taxRaw, maint, furnish"));
   truthy("F6: rental.js gates verdict tag", rSrc.includes("strP ? strP.tag"));
   truthy("F6: rental.js gates CoC tile", rSrc.includes("val: strP ? strP.pendingText : pct(coc)"));
   truthy("F6: rental.js gates DSCR tile", rSrc.includes("val: strP ? strP.pendingText : (debt > 0 ? dscr.toFixed(2) : 'n/a')"));
-  truthy("F6: rental.js pends taxes row", rSrc.includes("strP ? '— pending' : '–' + fmt(tax)"));
+  truthy("F6: rental.js pends taxes row", rSrc.includes("strP ? '— pending' : neg(tax)"));   // re-pinned 2026-12-21 (GEN-08): one minus sign, from fmt
   truthy("F6: rental.js pends NOI row", rSrc.includes("v: strP ? strP.pendingText : fmt(noi)"));
   truthy("F6: rental.js stores taxStatus", rSrc.includes("taxStatus: tStat"));
   truthy("F6: old inline NOI math gone from rental.js", !rSrc.includes("const noi         = effRent - totalExp"));

@@ -511,9 +511,9 @@
 
   <!-- Rentals sub-toggle: Short-Term | Long-Term | BRRR (SPEC_LTR D6 / SPEC_BRRR B1) -->
   <div class="sub-tabs">
-    <button class="sub-tab active" id="subtab-str"  onclick="switchRentalView('str',this)">🌙 Short-Term</button>
-    <button class="sub-tab"        id="subtab-ltr"  onclick="switchRentalView('ltr',this)">🏠 Long-Term</button>
-    <button class="sub-tab"        id="subtab-brrr" onclick="switchRentalView('brrr',this)">🔄 BRRRR</button>
+    <button class="sub-tab active" id="subtab-str"  onclick="switchRentalView('str',this)">Short-Term</button>
+    <button class="sub-tab"        id="subtab-ltr"  onclick="switchRentalView('ltr',this)">Long-Term</button>
+    <button class="sub-tab"        id="subtab-brrr" onclick="switchRentalView('brrr',this)">BRRRR</button>
   </div>
 
   <!-- ░░░░░ SHORT-TERM (STR) sub-view ░░░░░ -->
@@ -606,22 +606,23 @@
     <div class="field">
       <label for="v-mgmt">Platform fee <span>(Airbnb/VRBO)</span></label>
       <div class="input-wrap"><input type="number" step="any" id="v-mgmt" class="has-sfx" value="3" placeholder="3"><span class="sfx">%</span></div>
-      <div class="field-hint pro-only">Airbnb charges hosts ~3% per booking. Higher guest-side fees (14–20%) may affect your occupancy rate — factor this into your occupancy % above.</div>
-      <div class="field-hint beginner-only">Airbnb charges hosts ~3% per booking. Higher guest-side fees (14–20%) may affect your occupancy rate — factor this into your occupancy % above.<br><br><strong>How platform fees work:</strong> The host fee (~3%) is taken from your payout. The guest fee (~14–20%) is added on top for guests. Your 3% is the direct cost. If guest fees price out budget travelers, it shows up as lower occupancy.</div>
+      <div class="field-hint beginner-only">Airbnb charges hosts about 3% per booking. Higher guest-side fees (14–20%) may affect your occupancy rate — factor this into your occupancy % above.<br><br><strong>How platform fees work:</strong> The host fee (about 3%) is taken from your payout. The guest fee (about 14–20%) is added on top for guests. Your 3% is the direct cost. If guest fees price out budget travelers, it shows up as lower occupancy.</div>
     </div>
     <div class="field">
       <label>Property manager</label>
+      <!-- STR-06 (owner phone audit 2026-12-21): the switch's label now names what ON means and never changes. It used to read
+           "Hired property manager" beside a switch that sat OFF, so it looked like "no manager" while the fee was charged. -->
       <div class="self-manage-toggle-row">
-        <span class="self-manage-label" id="self-manage-label">Hired property manager — ~8% of revenue</span>
+        <span class="self-manage-label" id="self-manage-label">I manage it myself</span>
         <label class="toggle toggle-sm">
           <input type="checkbox" id="self-manage-toggle" onchange="updateSelfManage()" aria-label="Toggle on to self-manage and skip the property-manager fee">
           <div class="toggle-track"></div>
         </label>
       </div>
       <div id="self-manage-field" style="display:none">
-        <!-- item 13: default to 8% when hired -->
-        <div class="input-wrap"><input type="number" step="any" id="v-pm" aria-label="Property management fee, percent" class="has-sfx" value="0" placeholder="8"><span class="sfx">%</span></div>
-        <div class="field-hint">DealFit starts at 8% when you choose a hired manager; use your manager's quote.</div>
+        <!-- STR-11: a short-term manager costs far more than a long-term one; DealFit starts at 20% -->
+        <div class="input-wrap"><input type="number" step="any" id="v-pm" aria-label="Property management fee, percent" class="has-sfx" value="0" placeholder="20"><span class="sfx">%</span></div>
+        <div class="field-hint">Hired manager's fee, % of booked revenue. DealFit starts at 20%; use your manager's quote.</div>
       </div>
     </div>
   </div>
@@ -640,23 +641,25 @@
     <div class="field">
       <label for="v-util">Owner-paid utilities <span>(annual)</span></label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="v-util" class="has-pfx" value="0" placeholder="0" data-currency></div>
-      <div class="field-hint">Water/sewer, common-area utilities, trash, or other utilities paid by the owner.</div>
+      <div class="field-hint beginner-only">Water/sewer, common-area utilities, trash, or other utilities paid by the owner.</div>
     </div>
     <div class="field">
       <!-- Wave A · A2 (2026-09-06): STR HOA — the same monthly input and explicit $0 default as LTR / BRRRR (l-hoa / b-hoa), so the CPC handoff can state the HOA basis (hoaStatus none | applies). -->
       <label for="v-hoa">HOA <span>(monthly)</span></label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="v-hoa" class="has-pfx" value="0" placeholder="0" data-currency></div>
-      <div class="field-hint">Monthly HOA dues if the property has an association — $0 means no HOA.</div>
+      <div class="field-hint beginner-only">Monthly HOA dues if the property has an association — $0 means no HOA.</div>
     </div>
   </div>
   <div class="field-row">
     <div class="field">
-      <label for="v-furnish">Furnishing/setup <span>(one-time)</span></label>
+      <label for="v-furnish">Furnishing / setup <span>(one-time)</span></label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="v-furnish" class="has-pfx" value="15,000" placeholder="15,000" data-currency></div>
     </div>
     <div class="field">
-      <label for="v-target">Min cash-on-cash</label>
-      <div class="input-wrap"><input type="number" step="any" id="v-target" class="has-sfx" value="6" placeholder="6"><span class="sfx">%</span></div>
+      <!-- RF-10 (owner phone audit 2026-12-21): repairs count as cash invested; the analyzer had no place for them. Blank = none. -->
+      <label for="v-rehab">Repairs / make-ready <span>(one-time)</span></label>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="v-rehab" class="has-pfx" placeholder="e.g. 5,000" data-currency></div>
+      <div class="field-hint beginner-only">Work the property needs before the first guest. Counted in the cash you put in.</div>
     </div>
   </div>
 
@@ -665,10 +668,26 @@
     <div class="field">
       <label for="v-interest-rate">Interest rate</label>
       <div class="input-wrap"><input type="number" step="any" id="v-interest-rate" class="has-sfx" value="6.75" placeholder="6.75"><span class="sfx">%</span></div>
-      <div class="field-hint pro-only">Your rate significantly impacts cash flow. DealFit starts at 6.75%; use the rate your lender quotes.</div>
       <div class="field-hint beginner-only">Your rate significantly impacts cash flow. DealFit starts at 6.75%; use the rate your lender quotes.<br><a href="https://clearpathcapfunding.com/" target="_blank" rel="noopener" class="hint-link" style="display:inline-block;margin-top:5px">→ Check with Clear Path Capital</a></div>
     </div>
-    <div class="field"><!-- spacer --></div>
+    <div class="field">
+      <label for="v-target">Min cash-on-cash</label>
+      <div class="input-wrap"><input type="number" step="any" id="v-target" class="has-sfx" value="6" placeholder="6"><span class="sfx">%</span></div>
+    </div>
+  </div>
+  <!-- STR-15 (owner phone audit 2026-12-21): loan points and closing costs join the cash invested, as Long-Term counts them.
+       Same starting figures as Long-Term (1 point, 2% closing). -->
+  <div class="field-row">
+    <div class="field">
+      <label for="v-points">Points</label>
+      <div class="input-wrap"><input type="number" step="any" id="v-points" class="has-sfx" value="1" placeholder="1"><span class="sfx">%</span></div>
+      <div class="field-hint beginner-only">Lender and broker origination points, as a share of the loan. An estimate; set it per deal.</div>
+    </div>
+    <div class="field">
+      <label for="v-cc">Closing costs</label>
+      <div class="input-wrap"><input type="number" step="any" id="v-cc" class="has-sfx" value="2" placeholder="2"><span class="sfx">%</span></div>
+      <div class="field-hint beginner-only">Title, escrow and other closing costs, as a share of the price.</div>
+    </div>
   </div>
 
   <button class="btn-analyze" onclick="analyzeRental()">Analyze This Deal</button>
@@ -788,7 +807,7 @@
       </div>
     </div>
 
-    <div class="slabel">Operating Expenses <span style="font-weight:400;color:#9aa4b2">(NOI excludes the CapEx reserve)</span></div>
+    <div class="slabel">Operating Expenses</div>
     <div class="field-row">
       <div class="field">
         <label for="l-tax">Property taxes <span>(annual)</span></label>
@@ -803,7 +822,7 @@
     <div class="field full">
       <label for="l-util">Owner-paid utilities <span>(annual)</span></label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="l-util" class="has-pfx" value="0" placeholder="0" data-currency></div>
-      <div class="field-hint">Water/sewer, common-area utilities, trash, or other utilities paid by the owner.</div>
+      <div class="field-hint beginner-only">Water/sewer, common-area utilities, trash, or other utilities paid by the owner.</div>
     </div>
     <div class="field-row">
       <div class="field">
@@ -813,10 +832,11 @@
       <div class="field">
         <label>Property management</label>
         <div class="self-manage-toggle-row">
-          <span class="self-manage-label" id="l-self-manage-label">Hired property manager — fee below (% of rent)</span>
+          <span class="self-manage-label" id="l-self-manage-label">I manage it myself</span>
           <label class="toggle toggle-sm"><input type="checkbox" id="l-self-manage-toggle" onchange="updateSelfManageFor('l')" aria-label="Toggle on to self-manage and skip the property-manager fee"><div class="toggle-track"></div></label>
         </div>
         <div class="input-wrap" id="l-pm-field"><input type="number" step="any" id="l-pm" aria-label="Property management fee, percent" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
+        <div class="field-hint" id="l-pm-note">Hired manager's fee, % of collected rent.</div>
       </div>
     </div>
     <div class="field-row">
@@ -831,12 +851,12 @@
       </div>
     </div>
 
-    <div class="slabel">DSCR Financing</div>
+    <div class="slabel">Financing</div>
     <div class="field-row">
       <div class="field">
         <label for="l-rate">Loan rate</label>
         <div class="input-wrap"><input type="number" step="any" id="l-rate" class="has-sfx" value="7.25" placeholder="7.25"><span class="sfx">%</span></div>
-        <div class="field-hint beginner-only">DSCR rates run ~0.5–1pt above owner-occupied. Check with Clear Path Capital.</div>
+        <div class="field-hint beginner-only">DSCR rates run about 0.5–1 point above owner-occupied. Check with Clear Path Capital.</div>
       </div>
       <div class="field">
         <label for="l-amort">Amortization</label>
@@ -852,6 +872,15 @@
         <label for="l-cc">Closing costs</label>
         <div class="input-wrap"><input type="number" step="any" id="l-cc" class="has-sfx" value="2" placeholder="2"><span class="sfx">%</span></div>
       </div>
+    </div>
+    <!-- RF-10 (owner phone audit 2026-12-21): repairs count as cash invested; the analyzer had no place for them. Blank = none. -->
+    <div class="field-row">
+      <div class="field">
+        <label for="l-rehab">Repairs / make-ready <span>(one-time)</span></label>
+        <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="l-rehab" class="has-pfx" placeholder="e.g. 5,000" data-currency></div>
+        <div class="field-hint beginner-only">Work the property needs before a tenant moves in. Counted in the cash you put in.</div>
+      </div>
+      <div class="field"><!-- spacer --></div>
     </div>
 
     <button class="btn-analyze" onclick="analyzeLtr()">Analyze This Deal</button>
@@ -940,6 +969,7 @@
       <div class="field">
         <label for="b-arv">After-repair value (ARV)</label>
         <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="b-arv" class="has-pfx" placeholder="e.g. 250,000" data-currency></div>
+        <div class="field-hint" id="b-arv-hint" aria-live="polite"></div>
       </div>
       <div class="field">
         <label for="b-contingency">Rehab contingency</label>
@@ -977,12 +1007,12 @@
     </div>
     <div class="field-row">
       <div class="field">
-        <label for="b-acqloan">Acquisition loan <span>(bridge — blank = all-cash)</span></label>
-        <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="b-acqloan" class="has-pfx" placeholder="all-cash" data-currency></div>
-        <div class="field-hint beginner-only">Optional hard-money for the buy. Leave blank if paying cash up front.</div>
+        <label for="b-acqloan">Purchase loan <span>(optional)</span></label>
+        <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="b-acqloan" class="has-pfx" placeholder="blank = all cash" data-currency></div>
+        <div class="field-hint beginner-only">A short-term loan for the purchase and repairs. Leave blank if paying cash up front.</div>
       </div>
       <div class="field">
-        <label>Acq. rate / points</label>
+        <label>Purchase loan rate / points</label>
         <div class="field-row" style="gap:8px;margin:0">
           <div class="input-wrap"><input type="number" step="any" id="b-acqrate" aria-label="Acquisition loan rate, percent" class="has-sfx" value="10" placeholder="10"><span class="sfx">%</span></div>
           <div class="input-wrap"><input type="number" step="any" id="b-acqpoints" aria-label="Acquisition loan points" class="has-sfx" value="2" placeholder="2"><span class="sfx">pt</span></div>
@@ -990,7 +1020,7 @@
       </div>
     </div>
 
-    <div class="slabel">Refinance <span style="font-weight:400;color:#9aa4b2">(DSCR cash-out takeout)</span></div>
+    <div class="slabel">Refinance</div>
     <div class="field-row">
       <div class="field">
         <label for="b-refiltv">Refi LTV</label>
@@ -1021,7 +1051,7 @@
       <div class="field"></div>
     </div>
 
-    <div class="slabel">Rental <span style="font-weight:400;color:#9aa4b2">(post-refi hold)</span></div>
+    <div class="slabel">Rental, after the refinance</div>
     <div class="field-row">
       <div class="field">
         <label id="b-rent-label" for="b-rent">Monthly rent</label>
@@ -1046,7 +1076,7 @@
     <div class="field full">
       <label for="b-util">Owner-paid utilities <span>(annual)</span></label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="b-util" class="has-pfx" value="0" placeholder="0" data-currency></div>
-      <div class="field-hint">Water/sewer, common-area utilities, trash, or other utilities paid by the owner.</div>
+      <div class="field-hint beginner-only">Water/sewer, common-area utilities, trash, or other utilities paid by the owner.</div>
     </div>
     <div class="field-row">
       <div class="field">
@@ -1056,10 +1086,11 @@
       <div class="field">
         <label>Property management</label>
         <div class="self-manage-toggle-row">
-          <span class="self-manage-label" id="b-self-manage-label">Hired property manager — fee below (% of rent)</span>
+          <span class="self-manage-label" id="b-self-manage-label">I manage it myself</span>
           <label class="toggle toggle-sm"><input type="checkbox" id="b-self-manage-toggle" onchange="updateSelfManageFor('b')" aria-label="Toggle on to self-manage and skip the property-manager fee"><div class="toggle-track"></div></label>
         </div>
         <div class="input-wrap" id="b-pm-field"><input type="number" step="any" id="b-pm" aria-label="Property management fee, percent" class="has-sfx" value="8" placeholder="8"><span class="sfx">%</span></div>
+        <div class="field-hint" id="b-pm-note">Hired manager's fee, % of collected rent.</div>
       </div>
     </div>
     <div class="field-row">
@@ -1178,7 +1209,7 @@
         <div class="field-hint" id="rf-nightly-hint" hidden></div>
       </div>
       <div class="field">
-        <label for="rf-occ">Occupancy <span class="rf-tag" id="rf-occ-tag">defaulted</span></label>
+        <label for="rf-occ">Occupancy <span class="rf-tag" id="rf-occ-tag">assumed</span></label>
         <div class="input-wrap"><input type="text" inputmode="decimal" id="rf-occ" class="has-sfx" aria-describedby="rf-occ-note rf-occ-err"><span class="sfx">%</span></div>
         <div class="field-hint" id="rf-occ-note"></div>
         <div class="rf-aerr" id="rf-occ-err" hidden></div>
@@ -1328,7 +1359,7 @@
       <div class="guide-item">
         <div class="gi-label">CoC — Cash-on-Cash Return</div>
         <div class="gi-val">Annual Cash Flow ÷ Cash You Put In</div>
-        <div class="gi-note">What counts as the cash you put in: Short-Term — down payment + furnishing; Long-Term — down payment + points + closing costs; BRRRR — the capital still in the deal after the refinance. DealFit's Short-Term target starts at 6%; set your own.</div>
+        <div class="gi-note">What counts as the cash you put in: Short-Term — down payment + furnishing + repairs + points + closing costs; Long-Term — down payment + repairs + points + closing costs; BRRRR — the capital still in the deal after the refinance. DealFit's Short-Term target starts at 6%; set your own.</div>
       </div>
       <div class="guide-item">
         <div class="gi-label">Cap Rate</div>
@@ -1382,7 +1413,7 @@
       <h3>How DealFit Evaluates Risk</h3>
       <div class="guide-item">
         <div class="gi-label">Stress test + margin of safety</div>
-        <div class="gi-note">Fix &amp; Flip, Long-Term and BRRRR analyses are re-run under fixed downside haircuts and graded Strong, Tight or Fails. <a href="/risk-evaluation/" target="_blank" rel="noopener" class="hint-link">How the risk evaluation works &rarr;</a></div>
+        <div class="gi-note">Every analysis &mdash; Fix &amp; Flip, Short-Term, Long-Term and BRRRR &mdash; is re-run under fixed downside haircuts and graded Strong, Tight or Fails. <a href="/risk-evaluation/" target="_blank" rel="noopener" class="hint-link">How the risk evaluation works &rarr;</a></div>
       </div>
       <div class="guide-item">
         <div class="gi-label">Calculator guides</div>

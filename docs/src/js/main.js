@@ -183,14 +183,14 @@ function updateSelfManage() {
   if (toggle.checked) {
     field.style.display = 'none';
     pmInput.value = 0;
-    label.textContent = 'Self-managing — no PM fee';
+    label.textContent = 'I manage it myself';   // STR-06: the label names what ON means and never changes
   } else {
     field.style.display = 'block';
-    if (!pmInput.value || +pmInput.value === 0) pmInput.value = 8; // default to 8% (item 13)
-    label.textContent = 'Hired property manager — ~8% of revenue';
+    // STR-11 (owner phone audit 2026-12-21): a short-term manager's fee is far above a long-term manager's 8%; DealFit starts at 20%.
+    if (!pmInput.value || +pmInput.value === 0) pmInput.value = 20;
+    label.textContent = 'I manage it myself';
   }
 }
-
 // DF-PM-TOGGLE (owner review, 2026-12-14): Long-Term and BRRRR follow Short-Term's pattern. The label says whether a manager is
 // hired, and the fee field hides while self-managing (the engines already use 0% then). Switching back to a hired manager
 // after a saved 0% leaves the field blank, so DealFit's starting fee applies, as Short-Term restores its 8%.
@@ -200,7 +200,8 @@ function updateSelfManageFor(p) {
   if (!t || !f || !l) return;
   f.style.display = t.checked ? 'none' : '';
   if (!t.checked && pm && String(pm.value).trim() !== '' && +pm.value === 0) pm.value = '';
-  l.textContent = t.checked ? 'Self-managing — no PM fee' : 'Hired property manager — fee below (% of rent)';
+  l.textContent = 'I manage it myself';   // STR-06: static — it names what ON means
+  const note = document.getElementById(p + '-pm-note'); if (note && note.style) note.style.display = t.checked ? 'none' : '';
 }
 
 // ─── Save deal ────────────────────────────────────────────────────────────────
@@ -313,10 +314,12 @@ const REVIEW_FIELDS = {
   ltr:  [['l-addr','addr','t'], ['l-city','city','t'], ['l-state','state','t'], ['l-county','county','t'], ['l-zip','zip','t'], ['l-price','price','$'], ['l-rent','rent','$'], ['l-units','units','n'], ['l-down','down','n'],
          ['l-vac','vac','n'], ['l-tax','tax','$','taxStatus'], ['l-ins','ins','$','insStatus'], ['l-hoa','hoa','$'], ['l-util','util','$'], ['l-maint','maint','n'],
          ['l-pm','pm','pm'], ['l-capex','capex','n'], ['l-rate','rate','n'], ['l-amort','amort','n'], ['l-points','points','n'],
-         ['l-cc','cc','n'], ['l-target','target','n'], ['l-ptype','ptype','sel']],
+         ['l-cc','cc','n'], ['l-target','target','n'], ['l-ptype','ptype','sel'],
+         ['l-rehab','rehab','$0']],   // 3.5.0 RF-10: optional repairs (blank on older records)
   rental: [['v-addr','addr','t'], ['v-city','city','t'], ['v-state','state','t'], ['v-county','county','t'], ['v-zip','zip','t'], ['v-price','price','$'], ['v-rent','rent','$'], ['v-down','down','n'], ['v-occ','occ','n'],
            ['v-mgmt','mgmt','n'], ['v-pm','pm','pm'], ['v-tax','tax','$','taxStatus'], ['v-maint','maint','$'], ['v-util','util','$'], ['v-hoa','hoa','$'], ['v-furnish','furnish','$'],
            ['v-target','tgtCoc','n'], ['v-interest-rate','interestRate','x100'],
+           ['v-rehab','rehab','$0'], ['v-points','points','n'], ['v-cc','cc','n'],   // 3.5.0: cash-invested inputs (a record from before them reviews with 0 / 0 / 0 — see reviewLegacyStr)
            ['v-ptype','ptype','sel'], ['v-units','units','n0']],   // A4: optional facts — a record without them resets to blank
   brrr: [['b-addr','addr','t'], ['b-city','city','t'], ['b-state','state','t'], ['b-county','county','t'], ['b-zip','zip','t'], ['b-price','price','$'], ['b-rehab','rehab','$'], ['b-arv','arv','$'], ['b-rent','rent','$'],
          ['b-units','units','n'], ['b-contingency','contingency','n'], ['b-cc','cc','n'], ['b-hold','hold','n'], ['b-carry','carry','$'],
@@ -468,6 +471,9 @@ function reviewDeal(id) {
     if (reviewSetField(fid, data[key], kind, statusKey ? data[statusKey] : undefined)) filled.push(fid);
     else reviewResetField(fid, kind);
   }
+  // 3.5.0 (owner phone audit 2026-12-21, STR-15): a Short-Term deal saved before points and closing costs existed was analyzed
+  // without them. It reviews at 0 / 0 (protected, editable), so its saved result reproduces instead of silently changing.
+  if (type === 'rental' && data.points == null && data.cc == null) for (const fid of ['v-points', 'v-cc']) { if (reviewSetField(fid, 0, 'n')) filled.push(fid); }
   if (type === 'flip') markFlipLegacyZeros(data);   // RF-P1 legacy-zero correction: a stored zero without entry provenance keeps 6dc029e's fallback
   analyzerOwner[type] = isSignedIn() ? (getUserId() || '') : '';   // B: this form now holds this account's saved deal
   reviewPrefilledIds[type] = filled;
@@ -1330,7 +1336,12 @@ function updateRentRangeHint(slug) {
   if (!hint) return;
   const m = STR_MARKETS[slug] || STR_MARKETS[slug + '-str'];   // city data, incl. -str sibling
   if (m && m.revLow && m.revHigh) {
-    hint.textContent = 'Estimated range: $' + Math.round(m.revLow / 1000) + 'k – $' + Math.round(m.revHigh / 1000) + 'k/yr';
+    // STR-04 (owner phone audit 2026-12-21): the market's range is BOOKED revenue (after occupancy), but this box asks for the
+    // figure at 100% occupancy. Shown bare under the box, it led a user to type the booked figure and have occupancy cut it
+    // again (about half the market's own number). The hint now says which is which and gives the 100%-occupancy equivalent.
+    const occMid = ((m.occLow || 0.55) + (m.occHigh || 0.65)) / 2, k = (n) => '$' + Math.round(n / 1000) + 'k';
+    hint.textContent = 'DealFit’s market estimate of booked revenue: ' + k(m.revLow) + ' – ' + k(m.revHigh) + ' a year, after occupancy. This box takes the 100%-occupancy figure: about '
+      + k(m.revLow / occMid) + ' – ' + k(m.revHigh / occMid) + ' at this market’s ' + Math.round(occMid * 100) + '% occupancy.';
     hint.style.display = 'block';
   } else {
     // No city-level STR data — say so rather than silently showing a regional average as city data
@@ -3043,7 +3054,7 @@ document.getElementById('f-target')?.addEventListener('input', () => {
   document.getElementById('f-target').dataset.userEdited = '1';
 });
 updateOccHint();
-updateSelfManage();       // initialise PM field to 8% (default: hired PM)
+updateSelfManage();       // initialise PM field to DealFit's starting fee (default: hired manager)
 updateSelfManageFor('l'); updateSelfManageFor('b');   // DF-PM-TOGGLE
 
 // Track manual edits to f-rep so auto-fill stops overriding
@@ -3352,6 +3363,19 @@ try { injectRentalMarketSelects(); } catch (e) { console.warn('Rental market cho
 // insurance" field and gets the tax estimate as a note. Each figure is filled only while the investor has not entered
 // their own (a reviewed saved deal's figures are theirs) and always says where it came from. The jurisdiction is the
 // property's own city / state; the market only supplies a fallback rate in the same state.
+// REN-01 / STR-01 (owner phone audit 2026-12-21): a tax or holding note is ONE short line, with the reasoning one tap away
+// ("How DealFit estimated this"), as Fix & Flip's holding card already does. It used to be up to 20 lines in a half-width
+// column, in amber, on a blank form. `full` is the complete sentence exactly as before: textContent keeps it for non-browser
+// readers (the Node suites read it); in the browser the folded markup below replaces it. An opened note stays open.
+function foldNote(note, full, short, detail) {
+  if (!note) return;
+  const wasOpen = !!(note.querySelector && note.querySelector('.tn-detail:not([hidden])'));
+  note.textContent = full || '';
+  if (!full || !short) return;
+  note.innerHTML = '<span class="tn-short">' + escapeHtml(short) + '</span>' + (detail
+    ? ' <button type="button" class="hold-src-toggle tn-toggle" aria-expanded="' + wasOpen + '" onclick="const d=this.nextElementSibling;d.hidden=!d.hidden;this.setAttribute(\'aria-expanded\',String(!d.hidden));this.textContent=d.hidden?\'How DealFit estimated this\':\'Hide\'">' + (wasOpen ? 'Hide' : 'How DealFit estimated this') + '</button>'
+      + '<div class="hold-src tn-detail"' + (wasOpen ? '' : ' hidden') + '>' + escapeHtml(detail) + '</div>' : '');
+}
 function rentalTaxSpec() {   // a function (hoisted): presets run before this part of the module is reached
   return {
     ltr:  { p: 'l', tax: 'l-tax', basis: ['l-price'], basisLabel: 'purchase price (a purchase is reassessed; the seller\u2019s bill does not carry over)' },
@@ -3376,10 +3400,15 @@ function refreshRentalTax(type) {
     const note = document.getElementById(noteId);
     if (!note) return;
     if (!t) { note.textContent = ''; note.classList.remove('hold-flag'); return; }
-    note.textContent = owned
+    const full = owned
       ? (saved ? 'From your saved deal \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + (est != null ? 'DealFit\u2019s estimate for this property: $' + est.toLocaleString('en-US') + unit + '.' : '')
       : 'Estimated' + (est != null ? ' $' + est.toLocaleString('en-US') + unit : '') + ' on the ' + f.basisLabel + '. ' + t.text;
-    note.classList.toggle('hold-flag', !owned && !!t.flag);
+    const noPlace = !val(f.p + '-city') && !val(f.p + '-state');
+    foldNote(note, full, owned ? full
+      : est == null ? (noPlace ? 'Add the property\u2019s city and state, and a price, for a local tax estimate.' : 'Enter a price for a tax estimate.')
+      : 'Estimated $' + est.toLocaleString('en-US') + unit + '.' + (noPlace ? ' Add the property\u2019s city and state for a local figure.' : ''),
+      owned ? '' : full);
+    note.classList.toggle('hold-flag', !owned && !!t.flag && est != null && !noPlace);
   };
   if (f.tax) {
     const el = document.getElementById(f.tax);
@@ -3395,9 +3424,12 @@ function refreshRentalTax(type) {
     const insPct = 1.0, ins = value > 0 ? Math.round(value * insPct / 100) : 0;
     const owned = !!(el && el.dataset.userEdited);
     if (el && !owned && t && t.annual != null && value > 0) { el.value = (t.annual + ins).toLocaleString('en-US'); refreshMask(el); }
-    if (note) note.textContent = t && t.annual != null ? (owned ? (el.dataset.reviewPrefill ? 'From your saved deal \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + 'DealFit\u2019s estimate: ' : 'Estimated: ')
+    const lead = owned ? (el.dataset.reviewPrefill ? 'From your saved deal \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + 'DealFit\u2019s estimate: ' : 'Estimated: ';
+    const fullS = t && t.annual != null ? lead
       + 'property tax $' + t.annual.toLocaleString('en-US') + '/yr on the ' + f.basisLabel + ' + insurance $' + ins.toLocaleString('en-US') + '/yr (preliminary, ' + insPct + '% of the price \u2014 get a quote). ' + t.text : '';
-    if (note) note.classList.toggle('hold-flag', !owned && !!(t && t.flag));
+    const noPlaceS = !val(f.p + '-city') && !val(f.p + '-state');
+    foldNote(note, fullS, fullS ? lead + 'tax $' + t.annual.toLocaleString('en-US') + ' + insurance $' + ins.toLocaleString('en-US') + ' a year.' + (noPlaceS && !owned ? ' Add the property\u2019s city and state for a local figure.' : '') : '', fullS);
+    if (note) note.classList.toggle('hold-flag', !owned && !!(t && t.flag) && !noPlaceS);
   }
   if (f.carry) {
     const el = document.getElementById(f.carry);
@@ -3409,9 +3441,11 @@ function refreshRentalTax(type) {
       if (note) {
         const it = h.items;
         const parts = 'property tax $' + (it.tax || 0).toLocaleString('en-US') + ' + insurance $' + it.ins + ' + utilities $' + it.util + ' + lawn, security & misc. $' + it.misc + ' a month';
-        note.textContent = owned ? (el.dataset.reviewPrefill ? 'From your saved deal. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo (' + parts + ').'
+        const fullC = owned ? (el.dataset.reviewPrefill ? 'From your saved deal. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo (' + parts + ').'
           : (money('b-price') > 0 ? 'Estimated for this property, excluding the bridge loan: ' + parts + '. Insurance, utilities and upkeep are placeholders \u2014 use your quotes.' : '');
-        note.classList.toggle('hold-flag', !owned && !!(h.tax && h.tax.flag));
+        foldNote(note, fullC, owned ? (el.dataset.reviewPrefill ? 'From your saved deal. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo.'
+          : 'Estimated $' + h.total.toLocaleString('en-US') + '/mo for tax, insurance, utilities and upkeep (no loan costs).', fullC);
+        note.classList.remove('hold-flag');   // REN-01: an estimate is not a warning; the detail says what is a placeholder
       }
     }
   }

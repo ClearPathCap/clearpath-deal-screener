@@ -15,7 +15,7 @@
 // Compliance: illustrative modeling only — no lender pricing, no CPC referral
 // gates (90% LTC / 70% ARV) used as loan amounts, no "you qualify" language.
 import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings } from './finance.js';
-import { computeStr } from './strFinance.js';
+import { computeStr, computeStrStress, STR_STRESS_TEXT } from './strFinance.js';
 import { currencyMaskValue, pct } from './format.js';
 import { HOLD_PLANNING, monthlyTaxAt, estimateInvestmentTax } from './propertyTax.js';
 
@@ -111,12 +111,15 @@ export const RF_ASSUMPTIONS = {
     { key: 'rate',    label: 'Interest rate (30-year)',               unit: '%', def: 6.75,  note: RF_LABELS.rate, financed: true },
     { key: 'occ',     label: 'Occupancy',                             unit: '%', def: 65 },
     { key: 'mgmt',    label: 'Platform fee (Airbnb / VRBO)',          unit: '%', def: 3 },
-    { key: 'pm',      label: 'Property manager (0 = self-managed)',   unit: '%', def: 8 },
+    { key: 'pm',      label: 'Property manager (0 = self-managed)',   unit: '%', def: 20 },   // STR-11 (owner phone audit 2026-12-21): the Short-Term analyzer's starting fee
     { key: 'tax',     label: 'Taxes + insurance (per year)',          unit: '$', def: 5500,  basis: { strTaxIns: true }, note: RF_LABELS.taxIns },
     { key: 'maint',   label: 'Maintenance (per year)',                unit: '$', def: 3000 },
     { key: 'util',    label: 'Owner-paid utilities (per year)',       unit: '$', def: 0 },
     { key: 'hoa',     label: 'HOA (per month)',                       unit: '$', def: 0 },
     { key: 'furnish', label: 'Furnishing / setup (one-time)',         unit: '$', def: 15000 },
+    // STR-15 (owner phone audit 2026-12-21): points and closing costs, as the Short-Term analyzer now counts them (same 1 / 2)
+    { key: 'points',  label: 'Loan points',                           unit: '%', def: 1,     financed: true },
+    { key: 'closing', label: 'Closing costs (% of purchase)',         unit: '%', def: 2 },
   ],
   brrrr: [
     { key: 'acqPct',      label: 'Purchase loan (% of purchase)',        unit: '%',  def: 75,  note: RF_LABELS.ltv, financed: true },
@@ -360,13 +363,15 @@ export function rfStrRevenue(state) {
   if (state.strMode === 'monthly') return { annual: Math.round(state.strRev * RF_MONTHS_PER_YEAR), occPct: 100, occFrom: 'revenue' };
   return { annual: Math.round(state.nightly * RF_NIGHTS_PER_YEAR), occPct: a.occ, occFrom: 'occupancy' };
 }
-export function rfRunStr(state) {
+export function rfRunStr(state, rep = 0) {
   const a = valuesOf(rfAssumptions(state, 'str'));
   const financed = !!state.financed.str;
   const rev = rfStrRevenue(state);
   // The analyzer's own reading (rental.js analyzeRental): whole-number percents / 100; all cash = 100% down (no loan).
+  // 3.5.0: repairs, points and closing costs count in the cash invested, as the analyzer now counts them (RF-10, STR-15).
   const inp = { price: state.price, rent: rev.annual, down: financed ? a.down / 100 : 1, occ: rev.occPct / 100, mgmt: a.mgmt / 100, pm: a.pm / 100,
-                tax: a.tax, maint: a.maint, furnish: a.furnish, tgtCoc: RF_STR_TARGET, interestRate: a.rate / 100, util: a.util, hoa: a.hoa };
+                tax: a.tax, maint: a.maint, furnish: a.furnish, tgtCoc: RF_STR_TARGET, interestRate: a.rate / 100, util: a.util, hoa: a.hoa,
+                rehab: rep || 0, points: financed ? (a.points || 0) / 100 : 0, cc: (a.closing || 0) / 100 };
   return { m: computeStr(inp), inp, financed, rev };
 }
 
@@ -418,13 +423,18 @@ export function rapidFireModel(state) {
     if (R.m.marginOfSafety === 'fails') warnings.push('Fails the stress check (rent −5%, vacancy +3 pts, rate +0.5%).');
     for (const w of plausibilityWarnings(R.m)) warnings.push(w.label + ' ' + w.message);
   } else if (path === 'str') {
-    const R = rfRunStr(state);   // the Short-Term engine has no repair input: repairs only add to the cash required
+    // 3.5.0: repairs are an engine input now (they only change the cash invested, never the cash flow); R is the HIGH-repair
+    // run, so the cash-on-cash quoted is the conservative one the full analyzer shows after a transfer.
+    const RL = rfRunStr(state, repLow), R = rfRunStr(state, repHigh);
     const m = R.m;
     at('cashflowYr').value = single(m.cashflow);
     at('cashflowYr').note = 'After platform fees, management, taxes + insurance, maintenance, utilities, HOA and the modeled debt · '
-      + 'cash-on-cash ' + pct(m.coc) + ', cap rate ' + pct(m.capRate) + ' (before repairs, as the full analyzer computes them)';
-    at('cash').value = pair(m.downAmt + repLow, m.downAmt + repHigh);
-    at('cash').note = (R.financed ? 'Down payment' : 'Purchase price (all cash)') + ' + furnishing + repairs · no closing costs are modeled';
+      + 'cash-on-cash ' + pct(m.coc) + (repHigh > 0 ? ' at your high repair figure' : '') + ', cap rate ' + pct(m.capRate);
+    at('cash').value = pair(RL.m.downAmt, m.downAmt);
+    at('cash').note = (R.financed ? 'Down payment' : 'Purchase price (all cash)') + ' + furnishing + repairs' + (R.financed ? ' + points' : '') + ' + closing costs';
+    { const st = computeStrStress(R.inp);   // STR-07 (owner ruling 2026-12-21): the short-term stress test
+      if (st.marginOfSafety === 'fails') warnings.push('Fails the stress check (' + STR_STRESS_TEXT + ').');
+      else if (st.marginOfSafety === 'tight') warnings.push('Thin margin under stress (' + STR_STRESS_TEXT + ').'); }
     at('dscr').value = m.debt > 0 ? single(m.dscr) : null;
     at('dscr').note = m.debt > 0 ? 'Target ' + RF_DSCR_TARGET.toFixed(2) + ' — ' + RF_LABELS.dscrTarget : 'All-cash view: no debt to cover';
     flags.push(RF_LABELS.noCarry);
@@ -465,7 +475,7 @@ export function rfCarryOver(state) {
   const lo = state.repLow == null ? state.repHigh : state.repLow;
   const o = state.overrides[path] || {};
   const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
-  const NEW = ' Each transfer starts a new analysis there; saved deals are never changed.';
+  const NEW = '';   // RF-02 (owner phone audit 2026-12-21): the note is one line; "Each transfer starts a new analysis…" was fine print
   if (path === 'flip') {
     const r = rfRunFlip(state, rep || 0);
     return { type: 'flip', page: 'flip', view: null,
@@ -484,25 +494,28 @@ export function rfCarryOver(state) {
     const rev = rfStrRevenue(state), occEntered = has('occ') || rev.occFrom === 'revenue';
     const fields = { 'v-price': state.price, 'v-rent': rev.annual, 'v-occ': rev.occPct };
     if (!state.financed.str) fields['v-down'] = 100;
-    const assumptionFields = { 'v-down': 'down', 'v-interest-rate': 'rate', 'v-mgmt': 'mgmt', 'v-pm': 'pm', 'v-maint': 'maint', 'v-util': 'util', 'v-hoa': 'hoa', 'v-furnish': 'furnish' };
-    if (!state.financed.str) delete assumptionFields['v-down'];
+    const assumptionFields = { 'v-down': 'down', 'v-interest-rate': 'rate', 'v-mgmt': 'mgmt', 'v-pm': 'pm', 'v-maint': 'maint', 'v-util': 'util', 'v-hoa': 'hoa', 'v-furnish': 'furnish', 'v-points': 'points', 'v-cc': 'closing' };
+    if (!state.financed.str) { delete assumptionFields['v-down']; delete assumptionFields['v-points']; }
+    // RF-10 (owner phone audit 2026-12-21): the analyzer has a repairs box now, so the high repair estimate carries into it
+    // (as Fix & Flip and BRRRR always carried it) and the "add them to your own cash plan" warnings are gone.
+    void repTxt;
+    fields['v-rehab'] = rep > 0 ? rep : '';
     return { type: 'rental', page: 'rental', view: 'str',
-             note: 'Carries your price, revenue and occupancy.' + (repTxt ? ' The Short-Term analyzer has no repair field, so its cash figures leave out your repairs (' + repTxt + ').' : '')
+             note: 'Carries your price, revenue, occupancy' + (rep > 0 ? ' and high repair estimate' : '') + '.'
                + ' Taxes and insurance carry only if you entered them here.' + NEW,
              fields, assumed: { 'v-occ': !occEntered }, exactFields: { 'v-occ': true, 'v-down': true },
              expenses: { 'v-tax': 'tax' }, assumptionFields,
              toggles: has('pm') && o.pm === 0 ? { 'self-manage-toggle': true } : {},
              fresh: ['v-util'],
-             pageNote: repTxt ? 'From Rapid Fire: your repairs (' + repTxt + ') are not in this analyzer\u2019s cash figures. It has no repair field, so add them to your own cash plan.' : '' };
+             pageNote: rep > 0 ? 'From Rapid Fire: your high repair estimate (' + usd(rep) + ') is in Repairs / make-ready below.' : '' };
   }
   if (path === 'hold') {
-    const repTxt = rep > 0 ? (lo !== rep ? usd(lo) + '\u2013' + usd(rep) : usd(rep)) : '';
     return { type: 'ltr', page: 'rental', view: 'ltr',
-             note: 'Carries your price and rent.' + (repTxt ? ' The rental analyzer has no repair field, so its cash to close leaves out your repairs (' + repTxt + ').' : '')
+             note: 'Carries your price, rent' + (rep > 0 ? ' and high repair estimate' : '') + '.'
                + ' Taxes and insurance carry only if you entered them here.' + NEW,
-             fields: { 'l-price': state.price, 'l-rent': state.rent }, assumed: {},
+             fields: { 'l-price': state.price, 'l-rent': state.rent, 'l-rehab': rep > 0 ? rep : '' }, assumed: {},   // RF-10: repairs carry into the analyzer's new repairs box
              expenses: { 'l-tax': 'tax', 'l-ins': 'ins' }, assumptionFields: { 'l-vac': 'vac' },
-             pageNote: repTxt ? 'From Rapid Fire: your repairs (' + repTxt + ') are not in this analyzer\u2019s cash to close. It has no repair field, so add them to your own cash plan.' : '' };
+             pageNote: rep > 0 ? 'From Rapid Fire: your high repair estimate (' + usd(rep) + ') is in Repairs / make-ready below.' : '' };
   }
   const r = rfRunBrrrr(state, rep || 0);
   // Review L2 / R-3 (accepted): the BRRRR analyzer runs only with a rehab amount above $0 (brrr.js, protected) — say so.

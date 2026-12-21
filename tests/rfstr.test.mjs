@@ -33,11 +33,16 @@ const deal = (o = {}) => {
 const val = (m, key) => m.results.find((r) => r.key === key).value;
 // The analyzer's own engine call for the same deal, written out independently (no Rapid Fire helper).
 // Taxes + insurance on $300,000 with no market: the analyzer's fill, 1.25% flat placeholder tax ($3,750) + 1% insurance ($3,000).
-const engine = ({ price = 300000, rent, down = 0.2, occ = 0.65, mgmt = 0.03, pm = 0.08, tax = 6750, maint = 3000, furnish = 15000, interestRate = 0.0675, util = 0, hoa = 0 }) =>
-  S.computeStr({ price, rent, down, occ, mgmt, pm, tax, maint, furnish, tgtCoc: 6, interestRate, util, hoa });
+// RE-PINNED 2026-12-21 (owner phone audit of 3.4.2; reasons with each finding in tests/audit350): the Short-Term analyzer's
+// starting manager fee is 20% (STR-11: 8% is a long-term fee), and repairs, loan points (1%) and closing costs (2%) now count
+// in the cash invested (RF-10, STR-15), as Long-Term has always counted points and closing. Rapid Fire follows the analyzer,
+// so this independent oracle carries the same starting figures. Cash flow and DSCR are untouched by the three cash inputs.
+const engine = ({ price = 300000, rent, down = 0.2, occ = 0.65, mgmt = 0.03, pm = 0.20, tax = 6750, maint = 3000, furnish = 15000, interestRate = 0.0675, util = 0, hoa = 0, rehab = 0, points = 0.01, cc = 0.02 }) =>
+  S.computeStr({ price, rent, down, occ, mgmt, pm, tax, maint, furnish, tgtCoc: 6, interestRate, util, hoa, rehab, points, cc });
+const r1 = (n) => Math.round(n * 10) / 10;
 
 console.log('— §A the Short-Term engine only —');
-ok(/^import \{ computeStr \} from '\.\/strFinance\.js';$/m.test(src) && !/computeStr\s*=|function computeStr/.test(src), 'A1 the adapter imports computeStr from strFinance.js and defines no engine of its own');
+ok(/^import \{ computeStr, computeStrStress, STR_STRESS_TEXT \} from '\.\/strFinance\.js';$/m.test(src) && !/computeStr\s*=|function computeStr/.test(src), 'A1 the adapter imports computeStr (and the stress test, STR-07) from strFinance.js and defines no engine of its own');
 { const fn = code.slice(code.indexOf('export function rfStrRevenue'), code.indexOf('export function rfRunStr'));
   ok(/RF_NIGHTS_PER_YEAR = 365, RF_MONTHS_PER_YEAR = 12;/.test(code) && (code.match(/RF_NIGHTS_PER_YEAR|RF_MONTHS_PER_YEAR/g) || []).length === 4
      && /Math\.round\(state\.strRev \* RF_MONTHS_PER_YEAR\)/.test(fn) && /Math\.round\(state\.nightly \* RF_NIGHTS_PER_YEAR\)/.test(fn),
@@ -46,15 +51,17 @@ ok(/^import \{ computeStr \} from '\.\/strFinance\.js';$/m.test(src) && !/comput
   ok(/return \{ m: computeStr\(inp\), inp, financed, rev \};/.test(run) && !/computeLtr|computeBrrr|computeFlip/.test(run), 'A2c rfRunStr hands its inputs to computeStr and returns its output untouched'); }
 { const s = deal(), m = R.rapidFireModel(s), e = engine({ rent: 91250 });
   ok(m.ready && m.path === 'str' && near(val(m, 'cashflowYr').low, e.cashflow) && !val(m, 'cashflowYr').isRange, 'A3 annual cash flow is computeStr\'s cashflow (' + Math.round(e.cashflow) + ')');
-  ok(near(val(m, 'cash').low, e.downAmt + 10000) && near(val(m, 'cash').high, e.downAmt + 20000) && val(m, 'cash').isRange, 'A4 cash required = computeStr\'s down payment + furnishing (downAmt), plus repairs low..high');
+  ok(near(val(m, 'cash').low, engine({ rent: 91250, rehab: 10000 }).downAmt) && near(val(m, 'cash').high, engine({ rent: 91250, rehab: 20000 }).downAmt) && near(val(m, 'cash').low, 60000 + 15000 + 10000 + 2400 + 6000) && val(m, 'cash').isRange,
+     'A4 cash required = computeStr\'s cash invested (down payment + furnishing + repairs + points + closing costs), at the low and the high repair figure');
   ok(near(val(m, 'dscr').low, e.dscr), 'A5 DSCR is computeStr\'s dscr (' + e.dscr.toFixed(2) + ')');
-  ok(m.results.find((r) => r.key === 'cashflowYr').note.includes('cash-on-cash ' + Math.round(e.coc * 10) / 10 + '%, cap rate ' + Math.round(e.capRate * 10) / 10 + '% (before repairs'),
-     'A6 the cash-flow note quotes computeStr\'s cash-on-cash and cap rate'); }
+  const eh = engine({ rent: 91250, rehab: 20000 });
+  ok(m.results.find((r) => r.key === 'cashflowYr').note.includes('cash-on-cash ' + r1(eh.coc) + '% at your high repair figure, cap rate ' + r1(eh.capRate) + '%'),
+     'A6 the cash-flow note quotes computeStr\'s cash-on-cash (at the high repair figure — the conservative one) and cap rate'); }
 { let s = R.rfSetStrMode(deal({ strRev: 4500 }), 'monthly'); const m = R.rapidFireModel(s), e = engine({ rent: 54000, occ: 1 });
   ok(m.ready && near(val(m, 'cashflowYr').low, e.cashflow) && near(val(m, 'dscr').low, e.dscr), 'A7 gross monthly revenue $4,500: computeStr with $54,000 at 100% occupancy (the analyzer\'s own advice for booked revenue)'); }
-{ let s = R.rfSetFinanced(deal(), 'str', false); const m = R.rapidFireModel(s), e = engine({ rent: 91250, down: 1 });
+{ let s = R.rfSetFinanced(deal(), 'str', false); const m = R.rapidFireModel(s), e = engine({ rent: 91250, down: 1, points: 0 });
   ok(near(val(m, 'cashflowYr').low, e.cashflow) && val(m, 'dscr') === null && /All-cash view/.test(m.results.find((r) => r.key === 'dscr').note)
-     && near(val(m, 'cash').low, 300000 + 15000 + 10000), 'A8 all cash: 100% down, no debt, DSCR shown as "All-cash view", cash = price + furnishing + repairs'); }
+     && near(val(m, 'cash').low, 300000 + 15000 + 10000 + 6000), 'A8 all cash: 100% down, no debt (so no points), DSCR shown as "All-cash view", cash = price + furnishing + repairs + closing costs'); }
 { let s = deal();
   for (const [k, v] of Object.entries({ rate: 0, occ: 72.5, mgmt: 4, pm: 0, tax: 0, maint: 2500, util: 1800, hoa: 150, furnish: 0, down: 25 })) s = R.rfSetOverride(s, 'str', k, v);
   const m = R.rapidFireModel(s), e = engine({ rent: 91250, interestRate: 0, occ: 0.725, mgmt: 0.04, pm: 0, tax: 0, maint: 2500, util: 1800, hoa: 150, furnish: 0, down: 0.25 });
@@ -64,13 +71,15 @@ ok(/^import \{ computeStr \} from '\.\/strFinance\.js';$/m.test(src) && !/comput
   ok(m.warnings.some((w) => /below the 6% starting target/.test(w)) && m.warnings.some((w) => /DSCR/.test(w)), 'A10 a weak deal says so (cash-on-cash below the analyzer\'s 6% starting target; DSCR below the screening target)'); }
 { // Review L-1: a warning fires exactly when its own figure is below the threshold it names — the analyzer's own rule.
   const set = (s, o) => Object.entries(o).reduce((x, [k, v]) => R.rfSetOverride(x, 'str', k, v), s);
-  const W = (s) => { const m = R.rapidFireModel(s); return { w: m.warnings.filter((x) => /Cash-on-cash|Cap rate/.test(x)), m: R.rfRunStr(s).m, note: m.results.find((r) => r.key === 'cashflowYr').note }; };
-  const hi = W(set(deal({ nightly: 100 }), { rate: 0, occ: 70 }));   // cash-on-cash 6.7%, cap rate under 4.5%
-  ok(Math.round(hi.m.coc * 10) / 10 === 6.7 && hi.m.cls === 'pass' && !hi.w.some((x) => /Cash-on-cash/.test(x)) && hi.w.length === 1 && /^Cap rate of [\d.]+% is below 4\.5%, thin margins/.test(hi.w[0]),
-     'A11 cash-on-cash 6.7% never reads as below 6%: only the cap rate is warned about (' + hi.w.join(' | ') + ')');
-  const lo = W(deal({ nightly: 151 }));                              // every default: cash-on-cash 4.6%
-  ok(Math.round(lo.m.coc * 10) / 10 === 4.6 && lo.m.cls === 'warm' && lo.w.length === 1 && lo.w[0] === 'Cash-on-cash of 4.6% is below the 6% starting target the full analyzer uses.',
-     'A12 cash-on-cash 4.6% is warned about, although the engine calls the deal "Dig Deeper", not thin');
+  // Re-pinned 2026-12-21: the figure warned about is the one the screen quotes, at the HIGH repair estimate (20,000 here), and the
+  // example deals are re-chosen for the new cash basis (same two situations as before).
+  const W = (s) => { const m = R.rapidFireModel(s); return { w: m.warnings.filter((x) => /Cash-on-cash|Cap rate/.test(x)), m: R.rfRunStr(s, 20000).m, note: m.results.find((r) => r.key === 'cashflowYr').note }; };
+  const hi = W(set(deal({ nightly: 115 }), { rate: 0, occ: 70, furnish: 0, down: 10 }));   // cash-on-cash 6.6%, cap rate under 4.5%
+  ok(Math.round(hi.m.coc * 10) / 10 === 6.6 && hi.m.cls === 'pass' && !hi.w.some((x) => /Cash-on-cash/.test(x)) && hi.w.length === 1 && /^Cap rate of [\d.]+% is below 4\.5%, thin margins/.test(hi.w[0]),
+     'A11 cash-on-cash 6.6% never reads as below 6%: only the cap rate is warned about (' + hi.w.join(' | ') + ')');
+  const lo = W(deal({ nightly: 182 }));                              // every default: cash-on-cash 4.7%
+  ok(Math.round(lo.m.coc * 10) / 10 === 4.7 && lo.m.cls === 'warm' && lo.w.length === 1 && lo.w[0] === 'Cash-on-cash of 4.7% is below the 6% starting target the full analyzer uses.',
+     'A12 cash-on-cash 4.7% is warned about, although the engine calls the deal "Dig Deeper", not thin');
   ok(/label: 'Cash-on-Cash',\s+val: [^\n]*cClass\(coc, tgtCoc, tgtCoc \* 0\.75\)/.test(rentalSrc) && /label: 'Cap Rate',\s+val: [^\n]*cClass\(capRate, 6, 4\.5\)/.test(rentalSrc)
      && /capRate >= 4\.5\)/.test(rd('docs/src/js/strFinance.js')) && R.RF_STR_TARGET === 6 && R.RF_STR_CAP_MIN === 4.5,
      'A13 both thresholds are the analyzer\'s: its Cash-on-Cash figure is green only from the target up, its Cap Rate red below 4.5%');
@@ -81,13 +90,13 @@ ok(/^import \{ computeStr \} from '\.\/strFinance\.js';$/m.test(src) && !/comput
     seen[hasC ? 'coc' : 'noCoc']++; seen[hasK ? 'cap' : 'noCap']++; if (r.w.some((x) => /just under/.test(x))) seen.just++;
   }
   ok(bad.length === 0 && Object.values(seen).every((x) => x > 0), 'A14 over 1,563 deals each warning fires exactly below its threshold, and a value that rounds up to it reads "just under" (' + JSON.stringify(seen) + ')' + (bad.length ? ' — ' + bad.slice(0, 5).join(', ') : ''));
-  const edge = W(deal({ nightly: 155.8 }));                          // 5.957%: rounds up to the target, and is still below it
+  const edge = W(deal({ nightly: 189.3 }));                          // 5.950%: rounds up to the target, and is still below it
   ok(edge.m.coc >= 5.95 && edge.m.coc < 6 && edge.w.length === 1 && edge.w[0] === 'Cash-on-cash of just under 6% is below the 6% starting target the full analyzer uses.',
      'A14b 5.96% is warned about (compared unrounded, as the analyzer does) and reads "just under 6%", never "6% is below 6%"');
   // Review L-2: negative percentages carry the app's true minus (format.js pct), as the analyzer shows them.
   const { pct } = await import('../docs/src/js/format.js');
   const neg = W(set(deal(), { occ: 1 })), all = neg.note + ' ' + neg.w.join(' ');
-  ok(neg.m.coc < 0 && neg.m.capRate < 0 && neg.note.includes('cash-on-cash ' + pct(neg.m.coc) + ', cap rate ' + pct(neg.m.capRate)) && neg.w.length === 2
+  ok(neg.m.coc < 0 && neg.m.capRate < 0 && neg.note.includes('cash-on-cash ' + pct(neg.m.coc) + ' at your high repair figure, cap rate ' + pct(neg.m.capRate)) && neg.w.length === 2
      && neg.w[0].startsWith('Cash-on-cash of ' + pct(neg.m.coc)) && neg.w[1].startsWith('Cap rate of ' + pct(neg.m.capRate)) && (all.match(/\u2212[\d.]+%/g) || []).length === 4 && !/-\d/.test(all),
      'A15 negative percentages read "\u2212", through the shared pct (' + neg.w[0].slice(0, 28) + ')');
 }
@@ -97,11 +106,11 @@ console.log('— §B the defaults are the Short-Term analyzer\'s starting figure
   const set = (id) => { const m = clr.match(new RegExp("document\\.getElementById\\('" + id + "'\\)\\.value\\s*=\\s*'?([\\d.,]+)'?;")); return m ? +m[1].replace(/,/g, '') : null; };
   const htmlVal = (id) => { const m = html.match(new RegExp('id="' + id + '"[^>]*value="([\\d.,]+)"')); return m ? +m[1].replace(/,/g, '') : null; };
   const D = Object.fromEntries(R.RF_ASSUMPTIONS.str.map((a) => [a.key, a.def]));
-  const pmRule = /if \(!pmInput\.value \|\| \+pmInput\.value === 0\) pmInput\.value = 8;/.test(mainSrc) && set('v-pm') === 0;   // Clear & New: 0, then updateSelfManage → 8 (hired)
-  ok(D.down === set('v-down') && D.down === htmlVal('v-down') && D.occ === set('v-occ') && D.mgmt === set('v-mgmt') && pmRule && D.pm === 8
+  const pmRule = /if \(!pmInput\.value \|\| \+pmInput\.value === 0\) pmInput\.value = 20;/.test(mainSrc) && set('v-pm') === 0;   // Clear & New: 0, then updateSelfManage → 20 (hired; STR-11)
+  ok(D.down === set('v-down') && D.down === htmlVal('v-down') && D.occ === set('v-occ') && D.mgmt === set('v-mgmt') && pmRule && D.pm === 20 && D.points === htmlVal('v-points') && D.closing === htmlVal('v-cc') && D.points === 1 && D.closing === 2
      && D.tax === set('v-tax') && D.tax === htmlVal('v-tax') && R.rfAssumptions(R.rfSetField(deal(), 'price', null), 'str').find((a) => a.key === 'tax').value === 5500 && D.maint === set('v-maint') && D.furnish === set('v-furnish') && D.rate === set('v-interest-rate')
      && D.util === htmlVal('v-util') && D.hoa === htmlVal('v-hoa') && R.RF_STR_TARGET === set('v-target'),
-     'B1 down 20%, rate 6.75%, occupancy 65%, platform 3%, manager 8%, taxes + insurance $5,500 (before a price), maintenance $3,000, utilities $0, HOA $0, furnishing $15,000, target 6% — the analyzer\'s own (' + JSON.stringify(D) + ')');
+     'B1 down 20%, rate 6.75%, occupancy 65%, platform 3%, manager 20%, taxes + insurance $5,500 (before a price), maintenance $3,000, utilities $0, HOA $0, furnishing $15,000, points 1%, closing 2%, target 6% — the analyzer\'s own (' + JSON.stringify(D) + ')');
   // Taxes + insurance once there is a price: the analyzer's own fill (main.js refreshRentalTax, C2 §4A F2), by its own estimator.
   const PT = await import('../docs/src/js/propertyTax.js');
   ok(/rental: \{ p: 'v', tax: null, basis: \['v-price'\],[^\n]*noteOnly: 'v-tax' \}/.test(mainSrc) && /const insPct = 1\.0, ins = value > 0 \? Math\.round\(value \* insPct \/ 100\) : 0;/.test(mainSrc)
@@ -131,7 +140,7 @@ console.log('— §C market starting figures: the analyzer\'s own, through one h
   const ids = [...new Set([...Object.keys(MK.STR_MARKETS), ...MK.ALL_MARKETS.map((m) => m.id), 'no-such-market'])];
   const bad = ids.filter((id) => RN.strMarketStart(id).occPct !== oracle(id));
   ok(ids.length > 50 && bad.length === 0, 'C1 strMarketStart gives, for all ' + ids.length + ' market ids, exactly the occupancy setRentalPreset set before (no behaviour change)' + (bad.length ? ' — ' + bad.slice(0, 5).join(', ') : ''));
-  ok(/export function setRentalPreset\(slug, el\) \{\n  if \(el\) el\.classList\.add\('slot-active'\);\n  \/\/ [^\n]*\n  const occ = strMarketStart\(slug\)\.occPct;/.test(rentalSrc),
+  ok(/export function setRentalPreset\(slug, el\) \{\n  if \(el\) el\.classList\.add\('slot-active'\);\n  _strMarketSlug = slug \|\| null;\n  \/\/ [^\n]*\n  const occ = strMarketStart\(slug\)\.occPct;/.test(rentalSrc),   // re-pinned 2026-12-21: + the market remembered for the occupancy call-out (STR-07)
      'C2 setRentalPreset takes its occupancy from strMarketStart — one helper for the analyzer and Rapid Fire');
   // The analyzer's preset on a stubbed form, and Rapid Fire's default, for the same market.
   const city = Object.keys(MK.STR_MARKETS)[0], regional = MK.ALL_MARKETS.map((m) => m.id).find((id) => !RN.hasCityStrData(id));
@@ -180,8 +189,8 @@ console.log('— §E switching never clears a field —');
 console.log('— §F the carry-over —');
 { const c = R.rfCarryOver(deal());
   ok(c.type === 'rental' && c.page === 'rental' && c.view === 'str', 'F1 the Short-Term analyzer: saved-deal type "rental", page Rentals, sub-view Short-Term');
-  ok(JSON.stringify(c.fields) === JSON.stringify({ 'v-price': 300000, 'v-rent': 91250, 'v-occ': 65 }) && c.assumed['v-occ'] === true,
-     'F2 price, annual revenue at 100% occupancy ($250 × 365) and occupancy; a DEFAULT occupancy is written as a default, not the investor\'s');
+  ok(JSON.stringify(c.fields) === JSON.stringify({ 'v-price': 300000, 'v-rent': 91250, 'v-occ': 65, 'v-rehab': 20000 }) && c.assumed['v-occ'] === true,
+     'F2 price, annual revenue at 100% occupancy ($250 × 365), occupancy and the high repair estimate (RF-10: the analyzer has a repairs box now); a DEFAULT occupancy is written as a default, not the investor\'s');
   const e = R.rfCarryOver(R.rfSetOverride(deal(), 'str', 'occ', 72));
   ok(e.fields['v-occ'] === 72 && e.assumed['v-occ'] === false && e.exactFields['v-occ'], 'F3 an entered occupancy is the investor\'s own, written as entered');
   const mo = R.rfCarryOver(R.rfSetStrMode(deal({ strRev: 4500 }), 'monthly'));
@@ -199,9 +208,11 @@ console.log('— §F the carry-over —');
   ok(JSON.stringify(c.fresh) === '["v-util"]', 'F8 owner-paid utilities start at the form\'s own $0 in every new draft (Clear & New Deal restores that field too: main.js resetAnalyzerProtection)');
   ok(/rental: \[[\s\S]{0,900}?\['v-util','util','\$'\]/.test(mainSrc) && /function resetAnalyzerProtection\(type\) \{\n  const ids = \(REVIEW_FIELDS\[type\][\s\S]{0,1400}?el\.value = el\.defaultValue != null \? String\(el\.defaultValue\) : '';/.test(mainSrc),
      'F8b the analyzer\'s own Clear & New Deal restores owner-paid utilities to the form\'s $0 (review I-2: every reviewed field, by resetAnalyzerProtection)');
-  ok(/^Carries your price, revenue and occupancy\. The Short-Term analyzer has no repair field, so its cash figures leave out your repairs \(\$10,000–\$20,000\)\. Taxes and insurance carry only if you entered them here\. Each transfer starts a new analysis there; saved deals are never changed\.$/.test(c.note)
-     && /^From Rapid Fire: your repairs \(\$10,000–\$20,000\) are not in this analyzer’s cash figures\./.test(c.pageNote) && R.RF_FULL_NOTE_END.rental,
-     'F9 the transfer note and the analyzer\'s "from Rapid Fire" line say what carries and that repairs do not'); }
+  // Re-pinned 2026-12-21 (RF-10, RF-02): repairs DO carry now, so there is no "left out" line; the note is one line.
+  ok(c.note === 'Carries your price, revenue, occupancy and high repair estimate. Taxes and insurance carry only if you entered them here.'
+     && c.pageNote === 'From Rapid Fire: your high repair estimate ($20,000) is in Repairs / make-ready below.' && R.rfCarryOver(deal({ repLow: 0, repHigh: 0 })).pageNote === ''
+     && R.rfCarryOver(deal({ repLow: 0, repHigh: 0 })).note === 'Carries your price, revenue, occupancy. Taxes and insurance carry only if you entered them here.',
+     'F9 the transfer note says what carries, repairs included; the analyzer\'s "from Rapid Fire" line says where the repair figure went (no line when repairs are $0)'); }
 
 console.log('— §G the transfer through the real view code, on a simulated page —');
 { class FE {
@@ -211,8 +222,8 @@ console.log('— §G the transfer through the real view code, on a simulated pag
     setAttribute() {} removeAttribute() {}
   }
   const els = {};
-  const STR = ['v-addr', 'v-city', 'v-state', 'v-county', 'v-zip', 'v-ptype', 'v-units', 'v-price', 'v-down', 'v-rent', 'v-occ', 'v-mgmt', 'v-pm', 'v-tax', 'v-maint', 'v-util', 'v-hoa', 'v-furnish', 'v-target', 'v-interest-rate', 'rental-deal-name', 'rental-notes'];
-  const HTML_DEF = { 'v-down': '20', 'v-occ': '65', 'v-mgmt': '3', 'v-pm': '0', 'v-tax': '5,500', 'v-maint': '3,000', 'v-util': '0', 'v-hoa': '0', 'v-furnish': '15,000', 'v-target': '6', 'v-interest-rate': '6.75' };
+  const STR = ['v-addr', 'v-city', 'v-state', 'v-county', 'v-zip', 'v-ptype', 'v-units', 'v-price', 'v-down', 'v-rent', 'v-occ', 'v-mgmt', 'v-pm', 'v-tax', 'v-maint', 'v-util', 'v-hoa', 'v-furnish', 'v-target', 'v-interest-rate', 'v-rehab', 'v-points', 'v-cc', 'rental-deal-name', 'rental-notes'];
+  const HTML_DEF = { 'v-down': '20', 'v-occ': '65', 'v-mgmt': '3', 'v-pm': '0', 'v-tax': '5,500', 'v-maint': '3,000', 'v-util': '0', 'v-hoa': '0', 'v-furnish': '15,000', 'v-target': '6', 'v-interest-rate': '6.75', 'v-points': '1', 'v-cc': '2' };
   for (const id of STR) els[id] = new FE(id, { value: HTML_DEF[id] || '', defaultValue: HTML_DEF[id] || '' });
   els['v-ptype'] = new FE('v-ptype', { tagName: 'SELECT', value: '', options: [{ value: '', defaultSelected: true }, { value: 'SFR' }] });
   els['self-manage-toggle'] = new FE('self-manage-toggle', { type: 'checkbox' });
@@ -228,7 +239,7 @@ console.log('— §G the transfer through the real view code, on a simulated pag
   // on purpose, so G2 proves the transfer's own reset.
   const clear = () => { log.clear++; reviewing = null; V.rfForgetCarry('rental');
     for (const id of STR) { if (id === 'v-util') continue; els[id].value = HTML_DEF[id] || ''; els[id].dataset = {}; }
-    els['v-pm'].value = '8'; els['self-manage-toggle'].checked = false; };
+    els['v-pm'].value = '20'; els['self-manage-toggle'].checked = false; };
   els['self-manage-toggle'].addEventListener('change', () => { log.selfManage++; if (els['self-manage-toggle'].checked) els['v-pm'].value = '0'; });   // main.js updateSelfManage
   V.initRapidFire({ showPage: (p) => log.pages.push(p), switchRentalView: (v) => log.views.push(v), refreshMask: () => {}, clearDeal: (t) => { if (t === 'rental') clear(); },
     reviewing: (t) => (t === 'rental' ? reviewing : null), openModal: (id) => log.modal.push('open:' + id), closeModal: (id) => log.modal.push('close:' + id), getMarket: () => null });
@@ -239,11 +250,12 @@ console.log('— §G the transfer through the real view code, on a simulated pag
   let r = V.rfOpenFullAnalyzer();
   ok(r.status === 'opened' && r.page === 'rental' && r.view === 'str' && log.clear === 1 && log.pages.at(-1) === 'rental' && log.views.at(-1) === 'str' && log.modal.length === 0,
      'G1 a first transfer into a blank Short-Term analyzer starts a new draft and opens Rentals › Short-Term, no question');
-  ok(els['v-price'].value === '300,000' && els['v-rent'].value === '91,250' && els['v-occ'].value === '65' && els['v-down'].value === '20' && els['v-tax'].value === '5,500' && els['v-util'].value === '0',
-     'G2 price, revenue $91,250 and occupancy 65% written; every other figure is the analyzer\'s own starting one — utilities back to $0');
+  ok(els['v-price'].value === '300,000' && els['v-rent'].value === '91,250' && els['v-occ'].value === '65' && els['v-down'].value === '20' && els['v-tax'].value === '5,500' && els['v-util'].value === '0'
+     && els['v-rehab'].value === '20,000' && els['v-points'].value === '1' && els['v-cc'].value === '2',
+     'G2 price, revenue $91,250, occupancy 65% and the high repair estimate written; every other figure is the analyzer\'s own starting one — utilities back to $0');
   ok(els['v-price'].dataset.userEdited === '1' && els['v-rent'].dataset.rfCarried === '1' && !els['v-occ'].dataset.userEdited,
      'G3 price and revenue are the investor\'s (a market preset cannot replace them); the default occupancy is not (the preset may set the same market figure)');
-  ok(/^From Rapid Fire: your repairs \(\$10,000–\$20,000\)/.test(els['rf-carried-rental'].textContent) && !els['rf-carried-rental'].hidden, 'G4 the analyzer says the repairs were not carried');
+  ok(els['rf-carried-rental'].textContent === 'From Rapid Fire: your high repair estimate ($20,000) is in Repairs / make-ready below.' && !els['rf-carried-rental'].hidden, 'G4 the analyzer says where the repair figure went (re-pinned 2026-12-21, RF-10: repairs are carried, no longer left out)');
   els['v-addr'].value = '6001 S Kings Hwy'; els['v-addr'].dataset.rfInvestor = '1';
   r = V.rfOpenFullAnalyzer();
   ok(r.status === 'confirm' && els['v-addr'].value === '6001 S Kings Hwy' && log.clear === 1
@@ -278,7 +290,7 @@ console.log('— §H the analyzer itself computes what the screen showed —');
     return { getElementById: (id) => nodes[id] || (nodes[id] = node(id)), querySelector: () => null, querySelectorAll: () => [], createElement: () => node('x'), body: node('body') };
   };
   const analyzer = (vals) => {
-    const prev = globalThis.document; globalThis.document = make({ 'v-down': '20', 'v-occ': '65', 'v-mgmt': '3', 'v-pm': '8', 'v-tax': fill(vals['v-price']), 'v-maint': '3,000', 'v-util': '0', 'v-hoa': '0', 'v-furnish': '15,000', 'v-target': '6', 'v-interest-rate': '6.75', 'v-addr': '', ...vals });
+    const prev = globalThis.document; globalThis.document = make({ 'v-down': '20', 'v-occ': '65', 'v-mgmt': '3', 'v-pm': '20', 'v-points': '1', 'v-cc': '2', 'v-tax': fill(vals['v-price']), 'v-maint': '3,000', 'v-util': '0', 'v-hoa': '0', 'v-furnish': '15,000', 'v-target': '6', 'v-interest-rate': '6.75', 'v-addr': '', ...vals });
     try { RN.analyzeRental(); return RN.getLastRentalResult(); } finally { globalThis.document = prev; }
   };
   const fmt = (v, exact) => (exact ? String(v) : Math.round(v).toLocaleString('en-US'));
@@ -302,9 +314,10 @@ console.log('— §H the analyzer itself computes what the screen showed —');
     const m = R.rapidFireModel(s), res = analyzer(written(s));
     const sameDscr = val(m, 'dscr') == null ? !(res && res.debt > 0) : res && Math.abs(res.dscr - val(m, 'dscr').low) < 1e-9;
     if (!res || Math.abs(res.cashflow - val(m, 'cashflowYr').low) > 1e-6 || !sameDscr) bad.push(name);
-    if (res && Math.abs(res.downAmt + (m.repLow) - val(m, 'cash').low) > 1e-6) bad.push(name + ' (cash)');
+    if (res && Math.abs(res.downAmt - val(m, 'cash').high) > 1e-6) bad.push(name + ' (cash)');   // re-pinned 2026-12-21: the transfer carries the HIGH repair estimate into the analyzer's repairs box
+    if (res && Math.abs(res.coc - R.rfRunStr(s, m.repHigh).m.coc) > 1e-9) bad.push(name + ' (cash-on-cash)');
   }
-  ok(bad.length === 0, 'H1 for four deals (nightly, monthly, all cash, every assumption entered), the analyzer\'s own analyzeRental on what the transfer writes gives the screen\'s annual cash flow, DSCR and cash (less repairs) exactly' + (bad.length ? ' — ' + bad.join(', ') : '')); }
+  ok(bad.length === 0, 'H1 for four deals (nightly, monthly, all cash, every assumption entered), the analyzer\'s own analyzeRental on what the transfer writes gives the screen\'s annual cash flow, DSCR, cash invested (at the high repair figure) and cash-on-cash exactly' + (bad.length ? ' — ' + bad.join(', ') : '')); }
 
 console.log('— §I compliance —');
 { const strCopy = [code.slice(code.indexOf('str: ['), code.indexOf('brrrr: [')), code.slice(code.indexOf("} else if (path === 'str')"), code.indexOf('} else {', code.indexOf("} else if (path === 'str')"))),

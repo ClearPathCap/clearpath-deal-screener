@@ -79,7 +79,9 @@ console.log('— §B a complete analysis still wears its real class —');
   ok(rh && rh.cls === 'hot' && el('rental-verdict').className === 'verdict hot' && el('rental-verdict').attrs['data-pending'] === '0', 'B2 a strong deal renders as hot');
   // Verification corrective 2026-09-06: the first cut's "warm" fixture computed hot; this one is warm
   // (coc ≈ 4.8 % ≥ 0.75 × 6, cap ≈ 7.5 % ≥ 4.5, below the hot bar) and is asserted strictly.
-  const rw = run('5,500', '47,000', '250,000');
+  // Re-pinned 2026-12-21 (owner phone audit, STR-15): with points + closing costs in the cash invested, $47,000 is a walk-away
+  // on this form (8% manager); $48,000 is the genuinely warm deal now (coc ≈ 5.1%, cap ≈ 7.7%).
+  const rw = run('5,500', '48,000', '250,000');
   ok(rw && rw.cls === 'warm', `B3a fixture: a genuinely WARM deal (got ${rw && rw.cls})`);
   ok(el('rental-verdict').className === 'verdict warm' && el('rental-verdict').attrs['data-pending'] === '0', 'B3 a real warm deal still wears warm (warm is reserved for real verdicts)');
 }

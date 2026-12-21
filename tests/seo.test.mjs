@@ -142,9 +142,14 @@ pin(/stressedDscr >= rules\.mosStrong\) && sCapitalLeftPct <= 25/, "BRRRR Strong
 pin(/d >= hotDscr && rec >= 75 && cf > 0 && survives/, "BRRRR strongest verdict: DSCR 1.25, 75% recovered, CF > 0");
 pin(/const hardFail = !coversDebt \|\| m\.refiLoan <= m\.acqPayoff \|\| m\.equityCreated <= 0;/, "BRRRR breaks conditions");
 pin(/Risk floors \+ haircuts are FIXED nationwide constants \(not user-editable\)/, "haircuts are fixed, not user-editable");
-ok(!/stress/i.test(str), "D STR engine has no stress test (pages say so)");
+// RE-PINNED 2026-12-21 (owner ruling in the phone audit, STR-07: "I would like to add a stress test to short-term rentals.
+// It's arguably more important there than elsewhere"): the STR engine now HAS a stress test, and the pages say so. The pins
+// below are the haircuts and grades the pages quote. Also re-pinned (STR-15 / RF-10): cash-on-cash is on ALL the cash in —
+// down payment, furnishing, repairs, loan points and closing costs — as Long-Term has always counted points and closing.
+ok(/export const STR_STRESS = \{ occPts: 0\.05, revenue: 0\.95, costs: 1\.10, ratePts: 0\.005, strongDscr: 1\.15 \};/.test(str), "D STR stress test: occupancy −5 pts, nightly rate −5%, costs +10%, rate +0.5 pt; strong at stressed DSCR 1.15 (pages say so)");
+ok(/const survives = s\.cashflow >= 0;/.test(str) && /if \(cls === 'hot' && stressNote\) \{\n\s+cls = 'warm';/.test(str), "D STR: a deal that loses money under stress is not graded strong");
 ok(/coc >= tgtCoc && capRate >= 6/.test(str), "D STR strongest verdict: CoC ≥ target and cap rate ≥ 6%");
-ok(/downAmt\s+= price \* down \+ furnish;/.test(str), "D STR cash-on-cash basis = down payment + furnishing");
+ok(/const downAmt\s+= price \* down \+ furnish \+ \(\+rehab \|\| 0\) \+ pointsAmt \+ closingAmt;/.test(str), "D STR cash-on-cash basis = down payment + furnishing + repairs + points + closing costs");
 // No analyzer requires sign-in (pages say "No account needed to run an analysis").
 for (const f of ["flip.js", "ltr.js", "brrr.js", "rental.js"]) ok(!/isSignedIn|getSession|requireAuth/.test(src("docs/src/js/" + f)), `D ${f} runs without sign-in`);
 { // …and neither do main.js's Validated wrappers that the Analyze buttons call.
@@ -179,7 +184,7 @@ has("dscr-calculator", ["Rent −5%, vacancy +3 points, rate +0.5 points", "vaca
 has("brrrr-calculator", ["ARV −5%", "rent −5%", "vacancy also rises by 5 points or to one fully vacant unit, whichever is higher",
   "at least 1.15 (1.20 on 5–8 units)", "no more than 25% of your cash left in", "more than 50% of your cash left in the deal",
   "DSCR of at least 1.25, at least 75% of your cash recovered"]);
-has("short-term-rental-calculator", ["does not run DealFit's built-in stress test", "cap rate of at least 6%"]);
+has("short-term-rental-calculator", ["occupancy 5 points lower, the nightly rate 5% lower", "10% higher, and the interest rate half a point higher", "stressed DSCR is 1.15 or more", "cap rate of at least 6%"]);   // re-pinned 2026-12-21: see §D
 for (const p of PAGES) ok(!/floored at one fully vacant unit|\$25,000 when no target|rate \+0\.5%|\$20,000 at the default/.test(pageVis(p.slug) + src(`docs/${p.slug}/index.html`)), `F /${p.slug}/ carries none of the corrected R1 wordings`);
 
 console.log("— §E compliance wording —");
@@ -290,7 +295,9 @@ for (const p of ALL) {
   ok(/DealFit starts at 10%, modelled interest-only/.test(guide) && /const loanInt  = financed \? loan \* \(rate \/ 12\) \* hold : 0;/.test(src("docs/src/js/finance.js")),
      "X8a the flip rate hint (10%, interest-only) matches the default and the interest-only carry");
   ok(val("v-down") === "20" && /DealFit starts at 20%; use the down payment your lender quotes\. Clear Path/.test(guide)
-     && val("v-interest-rate") === "6.75" && (guide.match(/DealFit starts at 6\.75%; use the rate your lender quotes/g) || []).length === 2,
+     // Re-pinned 2026-12-21 (owner phone audit, STR-01 / STR-05): the note shows once, in Guide mode only. The Guide-off copy was
+     // removed: with Guide off a field carries no note or one short line, and Guide on adds the explanation.
+     && val("v-interest-rate") === "6.75" && (guide.match(/DealFit starts at 6\.75%; use the rate your lender quotes/g) || []).length === 1,
      "X8b the STR down-payment (20) and rate (6.75) hints quote the STR input defaults");
   ok(val("b-season") === "6" && /seasoningMonthsLow:\s+6,/.test(src("docs/src/js/markets.js"))
      && /DealFit flags seasoning under 6 months/.test(guide) && /Seasoning is under 6 months — confirm what your refinance lender requires/.test(src("docs/src/js/brrr.js")),
@@ -322,9 +329,11 @@ for (const p of ALL) {
      && /if \(occEl && !occEl\.dataset\.userEdited\) occEl\.value = occ;/.test(rentalY)
      && /DealFit starts at 65%; picking a market sets it to the middle of that market's range in DealFit's data, unless you've changed it\./.test(mainY),
      "Y1 the occupancy hint states DealFit's 65% default and the market-midpoint preset (rental.js), not an industry range");
-  ok(/if \(!pmInput\.value \|\| \+pmInput\.value === 0\) pmInput\.value = 8;/.test(mainY)
-     && /DealFit starts at 8% when you choose a hired manager; use your manager's quote\./.test(app),
-     "Y2 the property-manager hint states DealFit's 8% hired-manager default (main.js updateSelfManage)");
+  // Re-pinned 2026-12-21 (owner phone audit, STR-11): the Short-Term starting fee is 20%. 8% is a long-term manager's fee, and it
+  // overstated short-term returns. Still DealFit's own stated starting figure, not an industry claim.
+  ok(/if \(!pmInput\.value \|\| \+pmInput\.value === 0\) pmInput\.value = 20;/.test(mainY)
+     && /Hired manager's fee, % of booked revenue\. DealFit starts at 20%; use your manager's quote\./.test(app),
+     "Y2 the property-manager hint states DealFit's 20% hired-manager starting fee for a short-term rental (main.js updateSelfManage)");
   const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "").split(/\n/).filter((l) => !/^\s*\/\//.test(l)).join("\n");
   const INDUSTRY = /markets typically run|Typical range:/i;
   ok(!INDUSTRY.test(strip(app)) && !INDUSTRY.test(strip(mainY)), "Y3 no 'markets typically run' / 'Typical range:' industry norm in the shell or main.js");

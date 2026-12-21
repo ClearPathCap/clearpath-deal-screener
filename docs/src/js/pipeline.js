@@ -1,6 +1,8 @@
 // ─── Pipeline: saved deals, render, expand, filter, delete ───────────────────
 
 import { fmt, pct, escapeHtml, parseComma } from './format.js';
+import { buildDealStats as dealStats, freshDealStats, cashLeftStat } from './dealStats.js';
+import { isAddressHidden, neutralDealName, hideAddress, revealAddress, wholesaleFee, setContractPrice } from './wholesale.js';
 import { getDeals, saveDeals, hydratePipeline, pipelineLoadState, pipelineLoadFailure, PIPELINE_ALLOWANCE } from './storage.js';
 import { serverUnreachable } from './connectivity.js';
 import { stateHtml, skeletonHtml } from './states.js';   // design-system wave: one empty/loading/error component
@@ -126,6 +128,23 @@ export function currentResultFor(type) {
 // by main.js after this tab's sign-in. It may only ADD that exact analysis as a NEW deal under its
 // fixed id: it never updates a reviewed deal, never runs on a different analysis, and a second
 // attempt for an id already in the pipeline is a no-op (no duplicate).
+// PIPE-08: the saved deal this analyzer's form still holds, or null. It is the deal last saved (or updated) from this form
+// in this visit, while the form still shows the same property address and the same deal name. A different name, a
+// different address, a cleared form or a deleted deal all mean "a new deal". Never while a pipeline review is pending.
+let lastSaved = null;   // { type, id }
+const FORM_PREFIX = { flip: 'f', rental: 'v', ltr: 'l', brrr: 'b' };
+export function savedDealFor(type) {
+  if (!lastSaved || lastSaved.type !== type || reviewingDealId != null || typeof document === 'undefined') return null;
+  const prev = getDeals().find(d => d && d.id === lastSaved.id);
+  if (!prev || prev.type !== type) return null;
+  const val = (id) => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+  const name = val(type + '-deal-name'), addr = val(FORM_PREFIX[type] + '-addr');
+  if (addr !== String((prev.data && prev.data.addr) || '').trim()) return null;
+  if (name && name !== prev.name) return null;
+  if (!addr && !name) return null;   // nothing ties the form to that deal
+  return prev;
+}
+
 export async function saveDeal(type, opts = {}) {
   const resume = opts && opts.resume ? opts.resume : null;
   // Pipeline requires a free account (Option A) — anonymous users can analyze a
@@ -152,7 +171,9 @@ export async function saveDeal(type, opts = {}) {
   // provenance kept (date / savedAt / market stamp), name + notes from the form,
   // the reviewed raw inputs + fresh derived outputs, updated stamps. No
   // duplicate, and nothing else in the pipeline moves.
-  const reviewing = reviewingDealId != null ? deals.find(d => d.id === reviewingDealId) : null;
+  // PIPE-08 (owner phone audit 2026-12-21): the deal just saved from this form is updated in place as well, instead of a
+  // second Save making a duplicate (savedDealFor below: same property, same name; rename it to keep both).
+  const reviewing = reviewingDealId != null ? deals.find(d => d.id === reviewingDealId) : (!resume ? savedDealFor(type) : null);
   if (resume && reviewingDealId != null) return { status: 'refused-review' };
   // R3-N8: a deal already holding the fixed id is a repeat only if it is this analysis; otherwise the
   // resume saves under a fresh id that no deal holds (ids stay unique — delete/edit key on them).
@@ -182,6 +203,7 @@ export async function saveDeal(type, opts = {}) {
       // Only THIS review ends — a newer review started while the RPC was in
       // flight keeps its pending state.
       if (reviewingDealId === reviewing.id) reviewingDealId = null;
+      lastSaved = { type, id: reviewing.id };
       window.showToast && window.showToast('Saved deal updated');
       return { status: 'saved', mode: 'updated', id: reviewing.id };
     };
@@ -216,6 +238,7 @@ export async function saveDeal(type, opts = {}) {
     candidate = [deal, ...deals];
     onOk = () => {
       // Keep fields intact — only show brief confirmation (Section 5g)
+      if (!resume) lastSaved = { type, id: deal.id };   // a save finished after sign-in keeps its own repeat guard (C2 fixed id)
       window.showToast && window.showToast(resume ? RESUME_SAVED_MSG : 'Deal saved to pipeline');
       return { status: 'saved' };
     };
@@ -356,11 +379,17 @@ export function renderPipeline() {
     return;
   }
 
-  let deals = getDeals();
-  if (pipelineFilter === 'flip')   deals = deals.filter(d => d.type === 'flip');
-  else if (pipelineFilter === 'rental') deals = deals.filter(d => d.type === 'rental');
+  // PIPE-01 (owner phone audit 2026-12-21: "no filter for long-term rental/holds or BRRR"): one filter per deal type.
+  const all = getDeals();
+  let deals = all;
+  if (['flip', 'rental', 'ltr', 'brrr'].includes(pipelineFilter)) deals = deals.filter(d => d.type === pipelineFilter);
   else if (pipelineFilter === 'hot')    deals = deals.filter(d => d.cls === 'hot');
 
+  if (!deals.length && all.length) {
+    list.innerHTML = stateHtml({ kind: 'empty', icon: '📋', title: 'No saved deals match this filter',
+      body: 'Tap All to see every deal in your pipeline.' });
+    return;
+  }
   if (!deals.length) {
     list.innerHTML = stateHtml({ kind: 'empty', icon: '📋', title: 'No deals saved yet',
       body: 'Analyze a property and tap Save to build your pipeline.' });
@@ -377,32 +406,8 @@ function dealRegionLabel(type) {
 }
 
 // Card stat row (3 headline metrics) per analyzer type.
-function buildDealStats(type, r) {
-  if (type === 'flip') return [
-    // Track C: display-law class, scaled by the user's own Min Profit Target.
-    { l: 'Profit', v: fmt(r.profit), cls: flipProfitClass(r.profit, r.target) },
-    // P2-2: this figure is the cash-on-cash return, not a generic ROI. Adopts the
-    // label the results screen already uses in Guide mode (flip.js). The value and
-    // the formula behind it are untouched — only the word changes.
-    { l: 'Cash-on-Cash ROI', v: pct(r.roi) },
-    { l: r.ltvLabel || 'LTV', v: pct(r.ltv) },
-  ];
-  if (type === 'ltr') return [
-    { l: 'DSCR',      v: r.dscr != null ? r.dscr.toFixed(2) : 'n/a' },
-    { l: 'CoC',       v: pct(r.coc) },
-    { l: 'Cash Flow', v: fmt(r.cashFlowMo) },
-  ];
-  if (type === 'brrr') return [
-    { l: 'DSCR',      v: r.dscr != null ? r.dscr.toFixed(2) : 'n/a' },
-    { l: 'Cap Left',  v: fmt(r.capitalLeft) },
-    { l: 'Recovered', v: pct(r.cashRecoveredPct) },
-  ];
-  return [
-    { l: 'CoC',       v: pct(r.coc) },
-    { l: 'Cap',       v: pct(r.capRate) },
-    { l: 'Cash Flow', v: fmt(r.cashflow) },
-  ];
-}
+// 3.5.0: the builder lives in dealStats.js, shared with the read-only shared page (one name per figure on both screens).
+function buildDealStats(type, r) { return dealStats(type, r); }
 
 // Phase A: render-time Pending overlay for saved LTR/BRRR deals with unresolved
 // insurance ('missing' or 'explicit_zero'). Cards bake verdict/cls/stats at SAVE
@@ -419,14 +424,16 @@ function unresolvedInsPresentation(type, data) {
 // (Cap Left / Recovered) and pends only DSCR.
 function pendingDealStats(d) {
   if (d.type === 'ltr') return [
-    { l: 'DSCR', v: 'Pending' }, { l: 'CoC', v: 'Pending' }, { l: 'Cash Flow', v: 'Pending' },
+    { l: 'DSCR', v: 'Pending' }, { l: 'Cash-on-cash', v: 'Pending' }, { l: 'Cash flow/mo', v: 'Pending' },
   ];
-  if (d.type === 'rental') return [ // F-6: CoC/Cap/Cash Flow are all expense-dependent
-    { l: 'CoC', v: 'Pending' }, { l: 'Cap', v: 'Pending' }, { l: 'Cash Flow', v: 'Pending' },
+  if (d.type === 'rental') return [ // F-6: cash-on-cash, cap rate and cash flow are all expense-dependent
+    { l: 'Cash-on-cash', v: 'Pending' }, { l: 'Cap rate', v: 'Pending' }, { l: 'Cash flow/yr', v: 'Pending' },
   ];
+  // BRRRR: only DSCR waits on insurance; the two refinance figures are re-read from the saved analysis (3.5.0, same names).
+  const rest = freshDealStats('brrr', d.data || {});
   return [
     { l: 'DSCR', v: 'Pending' },
-    ...(Array.isArray(d.stats) ? d.stats.slice(1) : []),
+    ...(rest ? rest.slice(1) : (Array.isArray(d.stats) ? d.stats.slice(1) : [])),
   ];
 }
 
@@ -477,19 +484,22 @@ function buildLtrDetail(d, deal) {
 }
 
 function buildBrrrDetail(d) {
-  return detailSection('BRRRR (Bridge → DSCR Refi)', [
+  // PIPE-09 (owner phone audit 2026-12-21): a plain title (an all-cash deal is not a "bridge" deal), one name for the cash
+  // left in the deal (the analyzer's), and the utilities row with the rental rows instead of between the loan rows.
+  const left = cashLeftStat(d.capitalLeft != null ? d.capitalLeft : 0);
+  return detailSection('BRRRR', [
     (d.city || d.state) ? { l: 'Location', v: escapeHtml([d.city, d.state].filter(Boolean).join(', ')) } : null,   // A1
     { l: 'Purchase price',            v: d.price != null ? fmt(d.price) : '—' },
     { l: 'Rehab (incl. contingency)', v: d.rehabTotal != null ? fmt(d.rehabTotal) : '—' },
     { l: 'ARV',                       v: d.arv != null ? fmt(d.arv) : '—' },
     { l: 'All-in cost',               v: d.allInCost != null ? fmt(d.allInCost) : '—' },
-    { l: 'Refi loan',                 v: d.refiLoan != null ? fmt(d.refiLoan) : '—' },
-    { l: 'Owner-paid utilities',      v: fmt(d.util || 0) + '/yr' },
-    { l: 'Cash out',                  v: d.cashOut != null ? fmt(d.cashOut) : '—' },
-    { l: 'Capital left',              v: d.capitalLeft != null ? fmt(d.capitalLeft) : '—' },
+    { l: 'Refinance loan',            v: d.refiLoan != null ? fmt(d.refiLoan) : '—' },
+    { l: 'Cash out at refinance',     v: d.cashOut != null ? fmt(d.cashOut) : '—' },
+    { l: left.l,                      v: d.capitalLeft != null ? left.v : '—' },
     { l: 'Cash recovered',            v: d.cashRecoveredPct != null ? pct(d.cashRecoveredPct) : '—' },
     { l: 'DSCR',                      v: unresolvedInsPresentation('brrr', d) ? 'Pending' : (d.dscr != null ? d.dscr.toFixed(2) : 'n/a') },
     { l: 'Monthly cash flow',         v: unresolvedInsPresentation('brrr', d) ? 'Pending' : (d.cashFlowMo != null ? fmt(d.cashFlowMo) : '—') },
+    { l: 'Owner-paid utilities',      v: fmt(d.util || 0) + '/yr' },
   ]);
 }
 
@@ -555,13 +565,17 @@ function buildDealCard(d) {
   // the Phase A warm overlay — not in the ruling).
   const badgeCls   = live ? live.cls : (insP ? (d.type === 'rental' ? 'pending' : 'warm') : d.cls);
   const badgeText  = live ? live.verdict : (insP ? insP.tag : d.verdict);
-  const cardStats  = insP ? pendingDealStats(d) : d.stats;
+  // PIPE-02: the three figures are re-read from the saved analysis (dealStats.js), so every card uses the same names and
+  // the same minus sign; the text stored with a legacy deal is only the fallback.
+  const cardStats  = insP ? pendingDealStats(d) : (freshDealStats(d.type, data) || d.stats);
+  const hiddenAddr = isAddressHidden(d);
   // Track C at render time: legacy deals have no baked class — derive it live
   // for flip cards (never while an insurance/tax pend overlay is active).
   const shownStats = (d.type === 'flip' && !insP && data.profit != null && cardStats.length)
     ? [{ ...cardStats[0], cls: flipProfitClass(data.profit, data.target) }, ...cardStats.slice(1)]
     : cardStats;
-  const address    = data.addr ? `<div class="deal-address">${escapeHtml(data.addr)}</div>` : '';
+  const address    = (data.addr ? `<div class="deal-address">${escapeHtml(data.addr)}</div>` : '')
+    + (hiddenAddr ? '<div class="deal-address ws-chip">Address hidden on your shared link</div>' : '');
   const detailRows = d.type === 'flip' ? buildFlipDetail(data, d)
     : d.type === 'ltr'  ? buildLtrDetail(data, d)
     : d.type === 'brrr' ? buildBrrrDetail(data)
@@ -632,6 +646,7 @@ function buildDealCard(d) {
             Delete
           </button>
         </div>
+        ${wholesaleBlockHTML(d)}
       </div>
     </div>
   `;
@@ -1139,6 +1154,7 @@ function buildRentalDetail(d) {
     { l: 'Owner-paid utilities',   v: fmt(d.util || 0) + '/yr' },
     { l: 'HOA',                    v: d.hoa != null ? fmt(d.hoa) + '/mo' : '—' },   // Wave A · A2 (legacy records: —)
     { l: 'Furnishing (one-time)',  v: d.furnish != null ? fmt(d.furnish): '—' },
+    ...(d.rehab > 0 ? [{ l: 'Repairs / make-ready', v: fmt(d.rehab) }] : []),   // 3.5.0: only on deals that carry them
   ];
   const metrics = [
     { l: 'NOI',                    v: pend ? 'Pending' : (d.noi      != null ? fmt(d.noi)      : '—') },
@@ -1147,7 +1163,7 @@ function buildRentalDetail(d) {
     { l: 'Annual cash flow',       v: pend ? 'Pending' : (d.cashflow != null ? fmt(d.cashflow) : '—') },
     { l: 'Cash-on-cash',           v: pend ? 'Pending' : (d.coc      != null ? pct(d.coc)      : '—') },
     { l: 'Total cash in',          v: d.downAmt  != null ? fmt(d.downAmt)  : '—' },
-    { l: 'Gross rent multiplier',  v: d.grm      != null ? d.grm + 'x'    : '—' },
+    ...(d.marginOfSafety != null && !pend ? [{ l: 'Stress test', v: d.stressedCashflow != null ? fmt(d.stressedCashflow) + '/yr if things go worse' : '—' }] : []),
   ];
   return `
     <div class="detail-section">
@@ -1163,4 +1179,55 @@ function buildRentalDetail(d) {
   // pasted here referencing an undeclared `deal` — a ReferenceError for every
   // saved STR card that blanked the whole pipeline render. STR has no
   // governed guidance model, so the correct surface is none, not a dead button.
+}
+
+// ─── Wholesaler sharing (owner ruling 2026-12-21; wholesale.js holds the rules) ──────────────────────────────────────
+// One line on a Pro member's card: "Hide the address on your shared link". Once hidden, the card says so, offers the one
+// button that reveals it, and takes an optional PRIVATE contract price so the wholesaler sees their own fee. Nothing else.
+// The block is shown to anyone whose deal is already hidden (so a deal can always be revealed, whatever the plan).
+function wholesaleBlockHTML(d) {
+  const tier = getActiveTier(), hidden = isAddressHidden(d);
+  if (!hidden && tier !== 'pro') {
+    return tier === 'investor'
+      ? `<div class="ws-box"><button type="button" class="ws-link" onclick="event.stopPropagation();openUpgrade('general')">Wholesaling? Hide the address on your shared link · Pro</button></div>`
+      : '';
+  }
+  if (!hidden) {
+    return `<div class="ws-box"><button type="button" class="ws-link" onclick="event.stopPropagation();wsHide(${d.id})">Wholesaling? Hide the address on your shared link</button></div>`;
+  }
+  const fee = wholesaleFee(d), contract = d.priv && d.priv.contract > 0 ? Math.round(d.priv.contract).toLocaleString('en-US') : '';
+  const feeLine = fee
+    ? `<div class="ws-fee${fee.fee < 0 ? ' neg' : ''}">Your fee (est.): <strong>${fmt(fee.fee)}</strong> · buyer’s price ${fmt(fee.buyer)} less your contract ${fmt(fee.contract)}</div>`
+    : '';
+  return `<div class="ws-box on" onclick="event.stopPropagation()">
+      <div class="ws-title">Wholesale share</div>
+      <div class="ws-line">Anyone with your link sees <strong>${escapeHtml(neutralDealName(d))}</strong> and the numbers. The address stays hidden until you reveal it.</div>
+      <div class="ws-row">
+        <label for="ws-contract-${d.id}">Your contract price <span>(private, optional)</span></label>
+        <input type="text" id="ws-contract-${d.id}" inputmode="numeric" autocomplete="off" placeholder="e.g. 175,000" value="${contract}" onchange="wsContract(${d.id}, this)">
+      </div>
+      ${feeLine}
+      <button type="button" class="btn-action ws-reveal" onclick="wsReveal(${d.id}, this)">Reveal the address</button>
+    </div>`;
+}
+async function wsSave(id, change, okMsg) {
+  const deals = getDeals(), cur = deals.find(x => x.id === id);
+  if (!cur) return false;
+  const res = await saveDeals(deals.map(x => x.id === id ? change(x) : x));
+  if (res.ok) { window.showToast && window.showToast(okMsg); renderPipeline(); const c = document.querySelector('.deal-card[data-id="' + id + '"]'); if (c) c.classList.add('expanded'); return true; }
+  window.showToast && window.showToast(res.reason === 'busy' ? 'Another pipeline update is in progress.' : "Couldn't save that change — nothing was changed. Try again.", 4200);
+  return false;
+}
+export function wsHide(id) {
+  if (getActiveTier() !== 'pro') { window.openUpgrade && window.openUpgrade('general'); return Promise.resolve(false); }
+  return wsSave(id, hideAddress, 'Address hidden on your shared link');
+}
+// Two taps: revealing shows the address to everyone who already holds the link, and that cannot be taken back.
+export function wsReveal(id, btn) {
+  if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Tap again: everyone with the link will see the address'; btn.classList.add('armed'); return Promise.resolve(false); }
+  return wsSave(id, revealAddress, 'Address is now shown on your shared link');
+}
+export function wsContract(id, el) {
+  const n = parseComma(String((el && el.value) || ''));
+  return wsSave(id, (x) => setContractPrice(x, Number.isFinite(n) ? n : 0), n > 0 ? 'Contract price saved (private)' : 'Contract price removed');
 }

@@ -283,8 +283,11 @@ ok("[PRESERVATION] both Subscribe actions survive unchanged",
    /startCheckout\('investor'\)/.test(compareHtml) && /startCheckout\('pro'\)/.test(compareHtml));
 ok("[PRESERVATION] Investor keeps all five feature lines",
    (compareHtml.slice(0, compareHtml.indexOf('tier-card-featured')).match(/<li>/g) || []).length === 5);
+// Re-pin (3.5.0, owner ruling 2026-12-21: wholesaler sharing is "part of Pro"): Pro keeps its five lines and gains exactly
+// one, naming the new feature. An app feature only; the compliance check below still covers the whole card.
 ok("[PRESERVATION] Pro keeps all five feature lines",
-   (compareHtml.slice(compareHtml.indexOf('tier-card-featured')).match(/<li>/g) || []).length === 5);
+   (compareHtml.slice(compareHtml.indexOf('tier-card-featured')).match(/<li>/g) || []).length === 6
+   && /<li>Wholesaler sharing: send the numbers first, reveal the address with one tap<\/li>/.test(compareHtml));
 ok("[COMPLIANCE] no plan card claims funding advantage",
    !/priorit|faster funding|better rate|approv|guarantee/i.test(compareHtml));
 

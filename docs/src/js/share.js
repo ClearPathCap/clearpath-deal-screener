@@ -2,6 +2,7 @@
 
 import { fmt, pct } from './format.js';
 import { getDeals } from './storage.js';
+import { toStored, isAddressHidden } from './wholesale.js';
 import { supabase } from './supabaseClient.js';
 import { noteServerResult, serverUnreachable } from './connectivity.js';
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
@@ -91,8 +92,13 @@ export function buildShareMessage(d, url) {
 }
 
 export async function shareDeal(id) {
-  const deal = getDeals().find(d => d.id === id);
-  if (!deal) return;
+  // 3.5.0 wholesaler sharing: everything a share SENDS (the message, its title, the email subject, the summary text) is built
+  // from the deal as the link holder will see it. For a deal whose address is hidden that is the neutral name with no
+  // address (wholesale.js toStored); every other deal is unchanged.
+  const own = getDeals().find(d => d.id === id);
+  if (!own) return;
+  // The owner's notes ride on the summary text; on a hidden-address deal they stay home (they often name the street or seller).
+  const deal = isAddressHidden(own) ? { ...toStored(own), notes: '' } : own;
 
   // Mint (or re-fetch — idempotent) the deal's opaque share link.
   let url = null;
@@ -180,7 +186,7 @@ export function buildDealSummaryText(d) {
     lines.push('BRRRR ANALYSIS');
     if (data.price != null) lines.push('Price: ' + money(data.price));
     lines.push('DSCR: ' + pend(dscrS, data.dscr));
-    lines.push('Capital left in: ' + money(data.capitalLeft));
+    lines.push(data.capitalLeft < 0 ? 'Cash back out: ' + money(-data.capitalLeft) : 'Cash left in deal: ' + money(data.capitalLeft));   // PIPE-09: the analyzer's name
     lines.push('Cash recovered: ' + perc(data.cashRecoveredPct));
     if (data.util > 0) lines.push('Owner-paid utilities: ' + money(data.util) + '/yr');
   } else {

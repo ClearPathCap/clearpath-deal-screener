@@ -160,5 +160,78 @@ const strf = await import(JS + 'strFinance.js');
   ok(/el\.dataset\.reqWatch = '1';/.test(main) && /if \(m && \/\^Required\/\.test\(m\.textContent\)\) m\.textContent = '';/.test(main), 'STR-09 a "Required" mark clears as soon as the box holds a figure');
 }
 
+// ── §PIPE · pipeline cards, filters, update-in-place ─────────────────────────
+{ const ds = await import(JS + 'dealStats.js'), pl = src('docs/src/js/pipeline.js'), main = src('docs/src/js/main.js');
+  const brrr = ds.buildDealStats('brrr', { dscr: 1.31, capitalLeft: -12912, cashRecoveredPct: 108.4 });
+  ok(brrr[1].l === 'Cash back out' && brrr[1].v === '$12,912' && brrr[1].cls === 'good' && brrr[2].l === 'Cash recovered', 'PIPE-03 cash that came back out at the refinance is named as good news, with no minus sign ("Cash back out $12,912", never "Cap Left $-12,912")');
+  ok(ds.buildDealStats('brrr', { dscr: 1.1, capitalLeft: 23527, cashRecoveredPct: 61 })[1].l === 'Cash left in deal' && /\{ l: 'Cash left in deal', v: fmt\(m\.capitalLeft\)/.test(src('docs/src/js/brrr.js')), 'PIPE-09 one name for the figure on the card and in the analyzer: "Cash left in deal"');
+  const ltr = ds.buildDealStats('ltr', { dscr: 1.2, coc: 6.4, cashFlowMo: -475 }), str = ds.buildDealStats('rental', { coc: -3.1, capRate: 5.2, cashflow: -46780 });
+  ok(ltr.map((s) => s.l).join('|') === 'DSCR|Cash-on-cash|Cash flow/mo' && str.map((s) => s.l).join('|') === 'Cash-on-cash|Cap rate|Cash flow/yr', 'PIPE-06 rental cards spell their figures out (no "CoC", no "Cap")');
+  ok(ltr[2].v === '\u2212$475' && str[2].v === '\u2212$46,780' && str[0].v === '\u22123.1%', 'PIPE-02 negative money on a card is "\u2212$475", never "$-475"');
+  ok(ds.freshDealStats('brrr', { capitalLeft: -12912, cashRecoveredPct: 108.4, dscr: 1.31 })[1].v === '$12,912' && ds.freshDealStats('ltr', { coc: 5 }) === null && ds.freshDealStats('flip', null) === null,
+     'PIPE-02b a card re-reads its figures from the saved analysis, so a deal saved before the formatter fix prints correctly; a record without the figures falls back to its stored text');
+  ok(/const cardStats  = insP \? pendingDealStats\(d\) : \(freshDealStats\(d\.type, data\) \|\| d\.stats\);/.test(pl), 'PIPE-02c the card uses the fresh figures and keeps the pend overlay first');
+  ok(["filterPipeline('all',this)\">All<", "filterPipeline('flip',this)\">Flip<", "filterPipeline('rental',this)\">Short-term<", "filterPipeline('ltr',this)\">Long-term<", "filterPipeline('brrr',this)\">BRRRR<", "filterPipeline('hot',this)\">Strong only<"].every((t) => html.includes(t))
+     && /\['flip', 'rental', 'ltr', 'brrr'\]\.includes\(pipelineFilter\)\) deals = deals\.filter\(d => d\.type === pipelineFilter\)/.test(pl) && /No saved deals match this filter/.test(pl),
+     'PIPE-01 one filter per deal type (Flip, Short-term, Long-term, BRRRR) plus All and Strong only; an empty filter says so instead of "No deals saved yet"');
+  ok(/#page-pipeline>\.header\+div,#page-guide>\.header\+div\{padding-left:0!important;padding-right:0!important\}/.test(css), 'PIPE-05 Pipeline and Field Guide use the same page margin as the calculators');
+  ok(/\.save-row input\[type=text\]\{flex:1 1 100%\}/.test(css) && /\.save-row \.btn-save\{flex:1 1 100%\}/.test(css), 'PIPE-07 the deal name has its own full line; the Save button sits beneath it');
+  ok(/export function savedDealFor\(type\)/.test(pl) && /if \(addr !== String\(\(prev\.data && prev\.data\.addr\) \|\| ''\)\.trim\(\)\) return null;/.test(pl) && /if \(name && name !== prev\.name\) return null;/.test(pl)
+     && /: \(!resume \? savedDealFor\(type\) : null\);/.test(pl) && /function relabelSaveButtons\(\)/.test(main),
+     'PIPE-08 a second Save from the same form (same property, same name) updates the deal just saved instead of duplicating it; a new name or address saves a new deal');
+}
+
+// ── §WS · wholesaler sharing (owner ruling 2026-12-21) ───────────────────────
+{ const ws = await import(JS + 'wholesale.js'), sv = await import(JS + 'sharedView.js'), sh = await import(JS + 'share.js');
+  const FIELDS = ['name', 'type', 'verdict', 'cls', 'date', 'updated', 'marketLabel', 'stats', 'data'];   // migration 0014 get_shared_deal, exactly
+  const mig = src('supabase/migrations/0014_deal_share_links.sql');
+  ok(FIELDS.every((k) => new RegExp("'" + k + "',\\s+v_deal->'" + k + "'").test(mig)) && (mig.match(/v_deal->'/g) || []).length === FIELDS.length && !/v_deal->'priv'|v_deal->'notes'/.test(mig),
+     'WS-0 the share link returns exactly nine fields of the saved deal; `priv` and `notes` are not among them (the design depends on this)');
+  const own = { id: 7, name: '412 Test Oak St — Charlotte NC', type: 'flip', verdict: 'Strong Flip Play', cls: 'hot', notes: 'Seller: J. Doe, 412 Test Oak St', date: 'Dec 21, 2026', marketLabel: 'Charlotte, NC',
+    stats: [], data: { type: 'flip', addr: '412 Test Oak St, Charlotte, NC 28205', city: 'Charlotte', state: 'NC', zip: '28205', ask: 185000, arv: 340000, rep: 60000, profit: 68170, roi: 26.5, ltv: 54.4, target: 38000, hold: 5, cc1: 2, cc2: 6, carry: 546, loan: 0, self: false, maxOffer: 178000, totalIn: 251430, sellCost: 20400 } };
+  ok(ws.toStored(own) === own && ws.toOwner(own) === own && !ws.isAddressHidden(own), 'WS-1 a deal that is not hidden passes through storage untouched (the very same object)');
+  const hid = ws.setContractPrice(ws.hideAddress(own), 175000), stored = ws.toStored(hid);
+  const link = JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, stored[k]])));
+  ok(stored.name === 'Fix & Flip · Charlotte, NC' && stored.data.addr === '' && stored.data.zip === '' && stored.data.ws === true && stored.priv.addr === own.data.addr && stored.priv.name === own.name,
+     'WS-2 hidden: stored with a neutral name and no address or ZIP in the analysis; the real name and address sit in the private part');
+  ok(!/oak/i.test(link) && !/28205/.test(link) && !/175000/.test(link) && !/priv/.test(link) && !/J\. Doe/.test(link) && /"city":"Charlotte"/.test(link) && /"ask":185000/.test(link),
+     'WS-3 what a link holder can receive has no street, no ZIP, no contract price and no notes; it still has the city and every number');
+  const back = ws.toOwner(stored);
+  ok(back.name === own.name && back.data.addr === own.data.addr && back.data.zip === '28205' && back.data.ws === undefined && JSON.stringify(ws.toStored(back)) === JSON.stringify(stored) && ws.toStored(stored) === stored,
+     'WS-4 the owner reads the deal back with the real name and address; saving it again stores the same hidden form (round trip)');
+  const fee = ws.wholesaleFee(back);
+  ok(fee.buyer === 185000 && fee.contract === 175000 && fee.fee === 10000 && ws.wholesaleFee(own) === null, 'WS-5 the fee is the buyer\'s price (the analysis) less the private contract price');
+  const shown = ws.revealAddress(back);
+  ok(!ws.isAddressHidden(shown) && ws.toStored(shown) === shown && shown.name === own.name && shown.data.addr === own.data.addr && shown.priv.contract === 175000 && shown.priv.addr === undefined,
+     'WS-6 one action reveals it: the deal is stored like any other again (address on the link), the private contract price stays private');
+  // An out-of-date copy of the app on another device typed the address back into the stored form: it is hidden again on the next save.
+  const stale = { ...stored, data: { ...stored.data, addr: '412 Test Oak St, Charlotte, NC 28205' } }, fixed = ws.toStored(stale);
+  ok(fixed.data.addr === '' && fixed.priv.addr === own.data.addr && fixed.priv.name === own.name && fixed.name === 'Fix & Flip · Charlotte, NC', 'WS-7 an address typed back into a hidden deal is hidden again on save, and the real name on record is kept');
+  ok(ws.neutralDealName({ type: 'brrr', data: { city: 'Memphis', state: 'tn' } }) === 'BRRRR · Memphis, TN' && ws.neutralDealName({ type: 'ltr', data: {} }) === 'Long-term rental opportunity', 'WS-8 the neutral name is the deal type and the city, or "… opportunity" when there is no city');
+  const st = src('docs/src/js/storage.js'), shs = src('docs/src/js/share.js'), pl = src('docs/src/js/pipeline.js');
+  ok(/export function getDeals\(\) \{ return _cache\.map\(toOwner\); \}/.test(st) && /const snapshot = Array\.isArray\(candidate\) \? candidate\.map\(toStored\) : \[\];/.test(st),
+     'WS-9 storage applies the rule on EVERY write and read (one place for every save path)');
+  ok(/const deal = isAddressHidden\(own\) \? \{ \.\.\.toStored\(own\), notes: '' \} : own;/.test(shs), 'WS-10 everything a share sends is built from the buyer-facing form, without the owner\'s notes');
+  const msg = sh.buildShareMessage(stored, 'https://x/shared.html?d=1'), sum = sh.buildDealSummaryText({ ...stored, notes: '' });
+  ok(!/oak/i.test(msg) && /Fix & Flip · Charlotte, NC/.test(msg) && !/oak/i.test(sum) && !/📍/.test(sum), 'WS-11 the text message and the copied summary carry the neutral name and no address');
+  const page = sv.buildSharedDealHTML(JSON.parse(link).name ? JSON.parse(link) : {});
+  ok(!/oak/i.test(page) && /The sender has not shared the street address yet/.test(page) && /Price to you/.test(page) && !/Asking price/.test(page) && /\$68,170/.test(page) && /26\.5%/.test(page),
+     'WS-12 the buyer\'s page: no address, one line saying so, "Price to you", and the likely profit in dollars and percent');
+  const open = sv.buildSharedDealHTML(Object.fromEntries(FIELDS.map((k) => [k, shown[k]])));
+  ok(/412 Test Oak St, Charlotte, NC 28205/.test(open) && !/has not shared the street address/.test(open) && /Asking price/.test(open), 'WS-13 after the reveal the same link shows the address');
+  ok(/if \(!hidden && tier !== 'pro'\)/.test(pl) && /if \(getActiveTier\(\) !== 'pro'\) \{ window\.openUpgrade/.test(pl) && /btn\.dataset\.armed !== '1'/.test(pl) && /Wholesaler sharing: send the numbers first, reveal the address with one tap/.test(html),
+     'WS-14 hiding is a Pro feature (a hidden deal can always be revealed, on any plan); revealing takes two taps; the Pro plan names the feature');
+}
+
+// ── §SHARE · the read-only page ──────────────────────────────────────────────
+{ const sv = await import(JS + 'sharedView.js');
+  const brrr = sv.buildSharedDealHTML({ name: 'B', type: 'brrr', verdict: 'Strong BRRRR', cls: 'hot', date: 'Nov 17, 2026', stats: [{ l: 'Cap Left', v: '$-12,912' }],
+    data: { price: 120000, rehabTotal: 33000, arv: 220000, allInCost: 153000, refiLoan: 165000, cashOut: 165000, capitalLeft: -12912, cashRecoveredPct: 108.4, dscr: 1.31, cashFlowMo: 412, rent: 1850, ins: 1400, insStatus: 'entered', tax: 1900, taxStatus: 'entered' } });
+  ok(/Cash back out/.test(brrr) && /\$12,912/.test(brrr) && !/\$-12,912/.test(brrr) && !/Cap Left/.test(brrr) && /After Repair Value \(ARV\)/.test(brrr) && /Rehab incl\. contingency/.test(brrr) && /Monthly rent/.test(brrr) && /Cash out at refinance/.test(brrr)
+     && (brrr.match(/DSCR/g) || []).length === 1, 'SHARE-02 a shared BRRRR shows its own inputs and results (ARV, rehab, rent, refinance), fresh figure names, and DSCR once, not twice');
+  const str = sv.buildSharedDealHTML({ name: 'S', type: 'rental', verdict: 'Thin', cls: 'warm', date: 'Dec 21, 2026', stats: [], data: { price: 400000, rent: 60000, occ: 60, down: 25, coc: 4.2, capRate: 5.1, cashflow: 4100, noi: 20400, debt: 16300, downAmt: 118000, stressedCashflow: -2200, tax: 3000, taxStatus: 'entered', ins: 2000, insStatus: 'entered' } });
+  ok(/Gross rent at full occupancy/.test(str) && /Occupancy used/.test(str) && /Stress test: cash flow if things go worse/.test(str) && /\u2212\$2,200\/yr/.test(str), 'SHARE-02b a shared short-term rental shows rent, occupancy and the stress test');
+}
+
 console.log(`audit350: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

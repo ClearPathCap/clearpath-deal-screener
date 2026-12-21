@@ -1,0 +1,48 @@
+// ─── The three headline figures of a saved deal (Pipeline card and shared page) ──────────────────────────────────────
+// 3.5.0 (owner phone audit 2026-12-21, PIPE-02 / PIPE-03 / PIPE-06 / PIPE-09 / SHARE-02): one builder for both screens, so
+// a figure has ONE name everywhere, spelled out ("Cash-on-cash", never "CoC"; "Cash left in deal", never "Cap Left"), and
+// both screens print money through the shared formatter. Cards used to print the text baked at save time, so a deal saved
+// before the formatter fix still showed "$-12,912". Presentation only: no figure is computed here.
+import { fmt, pct } from './format.js';
+import { flipProfitClass } from './finance.js';
+
+const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// BRRRR: a negative "cash left" is cash that came back out at the refinance, which is good news: say so, without a minus.
+export function cashLeftStat(capitalLeft) {
+  return capitalLeft < 0 ? { l: 'Cash back out', v: fmt(-capitalLeft), cls: 'good' } : { l: 'Cash left in deal', v: fmt(capitalLeft) };
+}
+
+export function buildDealStats(type, r) {
+  if (type === 'flip') return [
+    // Track C: display-law class, scaled by the user's own Min Profit Target.
+    { l: 'Profit', v: fmt(r.profit), cls: flipProfitClass(r.profit, r.target) },
+    // P2-2: this figure is the cash-on-cash return, not a generic ROI. The value and the formula behind it are untouched.
+    { l: 'Cash-on-Cash ROI', v: pct(r.roi) },
+    { l: r.ltvLabel || 'LTV', v: pct(r.ltv) },
+  ];
+  if (type === 'ltr') return [
+    { l: 'DSCR',         v: r.dscr != null ? r.dscr.toFixed(2) : 'n/a' },
+    { l: 'Cash-on-cash', v: pct(r.coc) },
+    { l: 'Cash flow/mo', v: fmt(r.cashFlowMo) },
+  ];
+  if (type === 'brrr') return [
+    { l: 'DSCR',           v: r.dscr != null ? r.dscr.toFixed(2) : 'n/a' },
+    cashLeftStat(r.capitalLeft),
+    { l: 'Cash recovered', v: pct(r.cashRecoveredPct) },
+  ];
+  return [
+    { l: 'Cash-on-cash', v: pct(r.coc) },
+    { l: 'Cap rate',     v: pct(r.capRate) },
+    { l: 'Cash flow/yr', v: fmt(r.cashflow) },
+  ];
+}
+
+// The same three figures re-read from the saved analysis at display time, or null when the saved record does not hold them
+// (a legacy record): the caller then falls back to the text stored with the deal.
+const NEEDS = { flip: ['profit', 'roi', 'ltv'], ltr: ['coc', 'cashFlowMo'], brrr: ['capitalLeft', 'cashRecoveredPct'], rental: ['coc', 'capRate', 'cashflow'] };
+export function freshDealStats(type, data) {
+  const need = NEEDS[type], x = data || {};
+  if (!need || !need.every((k) => fin(x[k]))) return null;
+  try { return buildDealStats(type, x); } catch { return null; }
+}

@@ -71,6 +71,7 @@ import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
 import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty, addressGuess, nearPlace } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
+import { savedDealFor, wsHide, wsReveal, wsContract } from './pipeline.js';   // 3.5.0: update-in-place label and wholesaler sharing (kept off the first import block, which dealparity D5 measures)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -270,6 +271,22 @@ async function saveDeal(type, opts) {
     page.addEventListener('change', handler);
   }
   return outcome;
+}
+
+// PIPE-08 (owner phone audit 2026-12-21): while a form still holds the deal just saved from it, its Save button reads
+// "Update Saved Deal" (pipeline.js savedDealFor decides: same property, same name); a new name or address makes it "Save"
+// again. One document-level listener, after the page's own; saveDeal() above is untouched.
+function relabelSaveButtons() {
+  ['flip', 'rental', 'ltr', 'brrr'].forEach((type) => {
+    const btn = document.getElementById(type + '-save-btn');
+    if (!btn || btn.disabled || btn.classList.contains('saved')) return;
+    const want = (reviewPendingFor(type) || savedDealFor(type)) ? 'Update Saved Deal' : 'Save';
+    if ((btn.textContent === 'Save' || btn.textContent === 'Update Saved Deal') && btn.textContent !== want) btn.textContent = want;
+  });
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('input', relabelSaveButtons);
+  document.addEventListener('change', relabelSaveButtons);
 }
 
 // ─── Saved-deal review: "Review & Re-analyze" (owner law 2026-09-05) ─────────
@@ -2813,6 +2830,7 @@ Object.assign(window, {
   renderPipeline,
   filterPipeline,
   toggleDeal,
+  wsHide, wsReveal, wsContract,
   requestDelete,
   confirmDelete,
   // pipeline edit-in-place (UX wave) — canonical-engine recompute lives in pipeline.js

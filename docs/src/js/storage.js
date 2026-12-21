@@ -16,6 +16,7 @@
 import { supabase } from './supabaseClient.js';
 import { isSignedIn, getUserId } from './auth.js';
 import { noteServerResult, isNetworkFailure } from './connectivity.js';
+import { toStored, toOwner } from './wholesale.js';
 
 // Wave 5 (§18-1 ratified matrix): pipeline capacity is NOT a tier
 // differentiator. Every signed-in tier gets the same allowance — an
@@ -57,7 +58,10 @@ let _loadFailKind = null;
 export function pipelineLoadFailure() { return _loadState === 'failed' && !_hydrated ? _loadFailKind : null; }
 
 // Synchronous read for the UI. Returns a copy so callers can't mutate the cache.
-export function getDeals() { return _cache.slice(); }
+// 3.5.0 wholesaler sharing: the cache holds what the server holds; a deal whose address is hidden from its shared link is
+// handed to the app's own screens with the real name and address back in place (wholesale.js). Every other deal is the
+// same object as before.
+export function getDeals() { return _cache.map(toOwner); }
 
 // Auth-class failure only from a stable status code on the client result, or a
 // proven signed-out state at failure time — never message-text matching.
@@ -82,7 +86,9 @@ export async function saveDeals(candidate) {
   if (!_hydrated) return { ok: false, reason: 'stale' };
   const uid = uidNow();
   if (_cacheFor !== uid) return { ok: false, reason: 'stale', accountChanged: true };   // O1: never another account's cache
-  const snapshot = Array.isArray(candidate) ? candidate.slice() : [];
+  // 3.5.0 wholesaler sharing: the ONE write path. A deal whose address is hidden is always written in its stored form
+  // (neutral name, no address in `data`), whichever screen saved it.
+  const snapshot = Array.isArray(candidate) ? candidate.map(toStored) : [];
   _mutationInFlight = true;
   try {
     const { error, status } = await supabase.rpc('save_pipeline', { p_deals: snapshot });

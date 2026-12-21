@@ -354,7 +354,9 @@ ok(/function reviewDeal\(id\)/.test(mainSrc) && !/analyzeLtr\(\)|analyzeFlip\(\)
 ok(/el\.dataset\.userEdited = '1';\s*\n\s*el\.dataset\.reviewPrefill = '1';\s*\n\s*delete el\.dataset\.autoFilled;/.test(mainSrc), 'H6 prefill marks every value user-edited (and as a PREFILL protection, pass-4 corrective)');
 const htmlText = html.replace(/<!--[\s\S]*?-->/g, '');
 ok(/switchRentalView\('brrr',this\)">BRRRR<\/button>/.test(htmlText) && /BRRRR Breakdown/.test(htmlText) && /e\.g\. BRRRR 77 Birch St/.test(htmlText) && !/BRRR[^R]/.test(htmlText.replace(/[a-z-]*brrr[a-z-]*/g, '')), 'H7 index.html user-visible copy says BRRRR (tab, breakdown, placeholder)');
-ok(/'BRRRR \(Bridge → DSCR Refi\)'/.test(plSrc) && /'brrr' \? 'BRRRR'/.test(plSrc), 'H8 pipeline card copy says BRRRR');
+// Re-pin (3.5.0, owner phone audit 2026-12-21, PIPE-09): the expanded card's section title is plain "BRRRR". "(Bridge → DSCR
+// Refi)" was printed on an all-cash deal too, where there is no bridge loan. The spelling law (BRRRR, four Rs) is unchanged.
+ok(/detailSection\('BRRRR', \[/.test(plSrc) && !/Bridge → DSCR Refi/.test(plSrc) && /'brrr' \? 'BRRRR'/.test(plSrc), 'H8 pipeline card copy says BRRRR');
 ok(/'Explore BRRRR Funding'/.test(cpSrc) && /'Explore Multifamily BRRRR'/.test(cpSrc), 'H9 funding CTA says BRRRR');
 ok(/"Textbook BRRRR — Capital Recycled"/.test(finSrc) && /"Partial BRRRR — Capital Trapped or Tight"/.test(finSrc) && /"BRRRR Breaks — Rework the Numbers"/.test(finSrc) && !/"[^"]*\bBRRR\b[^"]*"/.test(finSrc.split('\n').filter(l => /verdict\s*=|vsub\s*=|\+ "/.test(l)).join('\n')), 'H10 BRRRR verdict copy normalized');
 ok(/brrr\.js|'brrr'/.test(mainSrc) && /switchRentalView\('brrr'/.test(htmlText), 'H11 internal brrr identifiers untouched');

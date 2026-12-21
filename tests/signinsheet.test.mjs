@@ -249,7 +249,10 @@ if (have) {
     const cmp = (h) => h.slice(h.indexOf('id="upgrade-compare"'), h.indexOf('id="upgrade-toptier-note"'));
     // RE-PINNED 2026-12-10: the ONE owner-approved plan line (Aaron, "Market data for 4 markets") — every other byte identical.
     const plan = (h) => cmp(h).replace('<li>Analyze deals in 4 markets, not 2</li>', '<li>Market data for 4 markets, not 2</li>');
-    ok(plan(bh) === cmp(html), 'F7 prices, plan lines, the BEST VALUE badge and both Subscribe actions are byte-identical (except the approved "Market data for 4 markets" line)'); }
+    // RE-PINNED 2026-12-21 (release 3.5.0): the ONE new Pro line for wholesaler sharing (owner ruling, "part of Pro"). Removed
+    // from the current page, every other byte of the plan comparison is identical to the base.
+    const WS_LINE = '\n          <li>Wholesaler sharing: send the numbers first, reveal the address with one tap</li>';
+    ok(cmp(html).split(WS_LINE).length === 2 && plan(bh) === cmp(html).split(WS_LINE).join(''), 'F7 prices, plan lines, the BEST VALUE badge and both Subscribe actions are byte-identical (except the approved "Market data for 4 markets" line)'); }
   { const bsf = show('docs/src/js/sheetfocus.js');
     const code = (s) => s.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
     ok(code(bsf).replace("new Set(['modal-upgrade'])", 'new Set()') === code(sf), 'F8 sheetfocus.js changes only the exclusion list (now empty) and its comment'); }

@@ -1253,9 +1253,11 @@
     <!-- item 17: "Strong Deals Only" filter -->
     <div class="filter-row" id="pipeline-filters">
       <button class="filter-pill active" onclick="filterPipeline('all',this)">All</button>
-      <button class="filter-pill" onclick="filterPipeline('flip',this)">Fix &amp; Flip</button>
-      <button class="filter-pill" onclick="filterPipeline('rental',this)">STR</button>
-      <button class="filter-pill" onclick="filterPipeline('hot',this)">Strong Deals Only</button>
+      <button class="filter-pill" onclick="filterPipeline('flip',this)">Flip</button>
+      <button class="filter-pill" onclick="filterPipeline('rental',this)">Short-term</button>
+      <button class="filter-pill" onclick="filterPipeline('ltr',this)">Long-term</button>
+      <button class="filter-pill" onclick="filterPipeline('brrr',this)">BRRRR</button>
+      <button class="filter-pill" onclick="filterPipeline('hot',this)">Strong only</button>
     </div>
     <div id="pipeline-list"></div>
   </div>
@@ -1547,6 +1549,7 @@
           <li>Everything in Investor, across all 6 markets</li>
           <li>Clean deal exports, organized for any broker or lender you choose</li>
           <li>Change a market region any time — no waiting period</li>
+          <li>Wholesaler sharing: send the numbers first, reveal the address with one tap</li>
         </ul>
         <button class="btn-upgrade btn-upgrade-pro" onclick="startCheckout('pro')">Subscribe to Pro</button>
       </div>

@@ -173,18 +173,24 @@ ok("[PRESERVATION · P2-1] select() is guarded so an engine without it cannot br
 const pipeSrc = src("docs/src/js/pipeline.js");
 ok("[DEFECT-CLOSING · P2-2] no bare 'ROI' label survives in the pipeline",
    !/\{ l: 'ROI'|l: 'ROI',/.test(pipeSrc));
+// Re-pin (3.5.0, owner phone audit 2026-12-21, PIPE-02 / PIPE-06): the collapsed card's three figures are built in
+// dealStats.js, shared with the read-only shared page, so the label and its value expression are pinned THERE. The wording
+// "Cash-on-Cash ROI" and the expression pct(r.roi) are unchanged; pipeline.js keeps the expanded surface.
+const statsSrc = src("docs/src/js/dealStats.js");
 ok("[DEFECT-CLOSING · P2-2] the collapsed card names it Cash-on-Cash ROI",
-   /\{ l: 'Cash-on-Cash ROI', v: pct\(r\.roi\) \}/.test(pipeSrc));
+   /\{ l: 'Cash-on-Cash ROI', v: pct\(r\.roi\) \}/.test(statsSrc) && /function buildDealStats\(type, r\) \{ return dealStats\(type, r\); \}/.test(pipeSrc));
 ok("[DEFECT-CLOSING · P2-2] the expanded surface names it Cash-on-Cash ROI",
    /\{ l: 'Cash-on-Cash ROI',\s+v: d\.roi\s+!= null \? pct\(d\.roi\)\s+: '—' \}/.test(pipeSrc));
 ok("[DEFECT-CLOSING · P2-2] both affected surfaces were updated (exactly two)",
-   (pipeSrc.match(/Cash-on-Cash ROI/g) || []).length === 2);
+   (pipeSrc.match(/Cash-on-Cash ROI/g) || []).length === 1 && (statsSrc.match(/Cash-on-Cash ROI/g) || []).length === 1);
 ok("[PRESERVATION · P2-2] the label matches the results screen's governed wording",
    /Cash-on-Cash ROI<\/span>/.test(src("docs/src/js/flip.js")));
 ok("[PRESERVATION · P2-2] the value expressions are untouched",
-   /v: pct\(r\.roi\)/.test(pipeSrc) && /pct\(d\.roi\)/.test(pipeSrc));
+   /v: pct\(r\.roi\)/.test(statsSrc) && /pct\(d\.roi\)/.test(pipeSrc));
 ok("[PRESERVATION · P2-2] sibling analyzer labels are NOT swept up",
-   /\{ l: 'DSCR',/.test(pipeSrc) && /\{ l: 'CoC',/.test(pipeSrc) && /\{ l: 'Cash Flow',/.test(pipeSrc));
+   // Re-pin (3.5.0, PIPE-06): the rental cards spell the measure out ("Cash-on-cash", "Cash flow/mo") instead of "CoC" /
+   // "Cash Flow"; they are still their own labels, never renamed "Cash-on-Cash ROI".
+   /\{ l: 'DSCR',/.test(statsSrc) && /\{ l: 'Cash-on-cash', v: pct\(r\.coc\) \}/.test(statsSrc) && /\{ l: 'Cash flow\/mo', v: fmt\(r\.cashFlowMo\) \}/.test(statsSrc) && !/'CoC'/.test(statsSrc + pipeSrc));
 
 // ── §D · arithmetic and market data are untouched ───────────────────────────
 // Market data integrity, stated against the canonical dataset itself rather than

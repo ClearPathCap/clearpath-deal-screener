@@ -9,6 +9,8 @@ import { supabase } from './supabaseClient.js';
 import { isNetworkFailure } from './connectivity.js';
 import { fmt, pct, escapeHtml } from './format.js';
 import { flipProfitClass, flipNegotiationGuidance } from './finance.js';
+import { freshDealStats } from './dealStats.js';
+import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 import { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too
 import { AUTH_LINK_PARAMS } from './signinCode.js';
 
@@ -25,7 +27,7 @@ export function buildSharedDealHTML(deal) {
     : deal.type === 'ltr' ? 'Long-Term Rental' : deal.type === 'brrr' ? 'BRRRR' : 'Short-Term Rental';
 
   const rows = deal.type === 'flip' ? [
-    ['Asking price', money(d.ask)],
+    [d.ws === true ? 'Price to you' : 'Asking price', money(d.ask)],
     ['After Repair Value (ARV)', money(d.arv)],
     ['Repair budget', d.rep != null ? money(d.rep) + (d.self ? ' (self-perform)' : '') : '—'],
     ['Hold period', d.hold ? d.hold + ' months' : '—'],
@@ -40,25 +42,27 @@ export function buildSharedDealHTML(deal) {
     ['Max offer (' + (d.self ? '75' : '70') + '% rule)', money(d.maxOffer)],
     ['Total project cost incl. selling costs (est.)',
       (d.totalIn != null && d.sellCost != null) ? fmt(d.totalIn + d.sellCost) : '—'],
-  ] : [
-    // Non-flip types share the compact headline set the pipeline card shows.
-    ['Price', money(d.price)],
-    ...(d.dscr != null ? [['DSCR (est.)', Number(d.dscr).toFixed(2)]] : []),
-    ...(d.coc  != null ? [['Cash-on-cash (est.)', perc(d.coc)]] : []),
-    ...(d.cashFlowMo != null ? [['Cash flow (est.)', money(d.cashFlowMo) + '/mo']] : []),
-    ...(d.cashflow   != null ? [['Cash flow (est.)', money(d.cashflow) + '/yr']] : []),
-  ];
+  ] : sharedRentalRows(deal.type, d);
 
-  const stats = Array.isArray(deal.stats) && deal.stats.length
-    ? `<div class="deal-stats" style="margin:10px 0 2px">${deal.stats.map(s =>
-        `<div class="deal-stat"><div class="dsl">${escapeHtml(String(s.l ?? ''))}</div><div class="dsv">${escapeHtml(String(s.v ?? ''))}</div></div>`).join('')}</div>`
+  // SHARE-02 (owner phone audit 2026-12-21): the three headline figures come from the same builder as the Pipeline card
+  // (dealStats.js), re-read from the saved analysis, so the names and the minus sign match the app; the rows below never
+  // repeat them. The text stored with the deal is the fallback for a legacy record.
+  const fresh = sharedPending(deal.type, d) ? null : freshDealStats(deal.type, d);
+  const tiles = fresh || (Array.isArray(deal.stats) ? deal.stats : []);
+  const stats = tiles.length
+    ? `<div class="deal-stats" style="margin:10px 0 2px">${tiles.map(s =>
+        `<div class="deal-stat"><div class="dsl">${escapeHtml(String(s.l ?? ''))}</div><div class="dsv${s.cls ? ' ' + escapeHtml(String(s.cls)) : ''}">${escapeHtml(String(s.v ?? ''))}</div></div>`).join('')}</div>`
     : '';
+  // Wholesaler sharing (owner ruling 2026-12-21): a deal shared with its address hidden says so, in one line. The address
+  // is not in what this page received at all (wholesale.js), so there is nothing here to uncover.
+  const hidden = d.ws === true;
+  const hiddenLine = hidden ? '<div class="shared-hidden" role="note">The sender has not shared the street address yet. Ask them for it when you are ready to move forward.</div>' : '';
 
   return `
     <div class="shared-tag">Shared deal — read-only</div>
     <div class="shared-card">
       <div class="shared-name">${escapeHtml(String(deal.name ?? 'Deal'))}</div>
-      <div class="shared-sub">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${placeLine(d, deal)}</div>
+      ${hidden ? hiddenLine : `<div class="shared-sub">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${placeLine(d, deal)}</div>`}
       <div class="deal-badge ${badgeCls}" style="display:inline-block">${escapeHtml(String(deal.verdict ?? ''))}</div>
       ${stats}
       <div class="detail-section" style="margin-top:12px">
@@ -68,6 +72,49 @@ export function buildSharedDealHTML(deal) {
     </div>
     <a class="shared-cta" href="index.html">Analyze your own deals free with DealFit</a>
   `;
+}
+
+// SHARE-02: a rental deal's own key inputs and results, per deal type, so a partner or buyer can judge it from this page.
+// The three headline figures sit in the tiles above and are not repeated here. Figures that wait on taxes or insurance
+// print "Pending", exactly as the Pipeline card does.
+function sharedPending(type, d) {
+  try { return !!pendingPresentationFor(type, resultTaxStatus(d), resultInsuranceStatus(d)); } catch { return false; }
+}
+function sharedRentalRows(type, d) {
+  const pend = sharedPending(type, d), P = (v) => (pend ? 'Pending' : v), has = (v) => v != null && v !== '';
+  const priceLabel = d.ws === true ? 'Price to you' : 'Price';
+  if (type === 'ltr') return [
+    [priceLabel, money(d.price)],
+    ...(has(d.rent) ? [['Monthly rent', money(d.rent)]] : []),
+    ...(d.rehab > 0 ? [['Repairs / make-ready', money(d.rehab)]] : []),
+    ...(has(d.down) ? [['Down payment', d.down + '%']] : []),
+    ...(has(d.loan) ? [['Loan', money(d.loan) + (d.ltv != null ? ' · ' + perc(d.ltv) + ' LTV' : '')]] : []),
+    ...(has(d.NOI) ? [['Net operating income (est.)', P(money(d.NOI) + '/yr')]] : []),
+    ...(has(d.capRate) ? [['Cap rate (est.)', P(perc(d.capRate))]] : []),
+    ...(has(d.cashToClose) ? [['Cash to close (est.)', money(d.cashToClose)]] : []),
+  ];
+  if (type === 'brrr') return [
+    [priceLabel, money(d.price)],
+    ...(has(d.rehabTotal) ? [['Rehab incl. contingency', money(d.rehabTotal)]] : []),
+    ...(has(d.arv) ? [['After Repair Value (ARV)', money(d.arv)]] : []),
+    ...(has(d.allInCost) ? [['All-in cost (est.)', money(d.allInCost)]] : []),
+    ...(has(d.refiLoan) ? [['Refinance loan (est.)', money(d.refiLoan)]] : []),
+    ...(has(d.cashOut) ? [['Cash out at refinance (est.)', money(d.cashOut)]] : []),
+    ...(has(d.rent) ? [['Monthly rent', money(d.rent)]] : []),
+    ...(has(d.cashFlowMo) ? [['Cash flow after refinance (est.)', P(money(d.cashFlowMo) + '/mo')]] : []),
+  ];
+  return [
+    [priceLabel, money(d.price)],
+    ...(has(d.rent) ? [['Gross rent at full occupancy', money(d.rent) + '/yr']] : []),
+    ...(has(d.occ) ? [['Occupancy used', d.occ + '%']] : []),
+    ...(d.rehab > 0 ? [['Repairs / make-ready', money(d.rehab)]] : []),
+    ...(d.furnish > 0 ? [['Furnishing (one-time)', money(d.furnish)]] : []),
+    ...(has(d.down) ? [['Down payment', d.down + '%']] : []),
+    ...(has(d.noi) ? [['Net operating income (est.)', P(money(d.noi) + '/yr')]] : []),
+    ...(has(d.debt) ? [['Loan payments', money(d.debt) + '/yr']] : []),
+    ...(has(d.downAmt) ? [['Total cash in (est.)', money(d.downAmt)]] : []),
+    ...(has(d.stressedCashflow) ? [['Stress test: cash flow if things go worse (est.)', P(money(d.stressedCashflow) + '/yr')]] : []),
+  ];
 }
 
 // Wave 2026-12-13: where the property is (its own City / State, when the address does not already say it) and, separately,

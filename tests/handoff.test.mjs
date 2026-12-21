@@ -270,7 +270,9 @@ has("pipeline imports readiness", plSrc, "from './insuranceReadiness.js'");
 has("pipeline badge cls gated", plSrc, "badgeCls   = live ? live.cls : (insP ? (d.type === 'rental' ? 'pending' : 'warm') : d.cls)");
 has("pipeline badge text gated", plSrc, "badgeText  = live ? live.verdict : (insP ? insP.tag : d.verdict)");
 has("pipeline badge live-derivation skipped under a pend overlay", plSrc, "(d.type === 'flip' && !insP) ? liveFlipVerdict(data) : null");
-has("pipeline stats gated", plSrc, "const cardStats  = insP ? pendingDealStats(d) : d.stats;");
+// Re-pin (3.5.0, owner phone audit 2026-12-21, PIPE-02): with no pend overlay the card re-reads its three figures from the
+// saved analysis (dealStats.js) and falls back to the stored text; the pend gate itself (insP first) is unchanged.
+has("pipeline stats gated", plSrc, "const cardStats  = insP ? pendingDealStats(d) : (freshDealStats(d.type, data) || d.stats);");
 truthy("pipeline detail rows gated (>=7 Pending gates)", (plSrc.match(/pend \? 'Pending' :/g) || []).length >= 5 && (plSrc.match(/'Pending'/g) || []).length >= 10);
 not("pipeline: unguarded stats render gone", plSrc, "${d.stats.map(");
 

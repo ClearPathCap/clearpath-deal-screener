@@ -1376,3 +1376,22 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 /* LTR-02 / BRR-03: a two-part verdict — headline, then a smaller line. */
 .vlabel .vhead{display:block}
 .vlabel .vtail{display:block;font-size:.56em;line-height:1.3;letter-spacing:0;margin-top:5px;opacity:.92}
+/* 3.5.0 · wholesaler sharing (owner ruling 2026-12-21): one quiet line on a Pro card; a small box once the address is hidden. */
+.ws-box{margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.ws-box.on{padding:12px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface2)}
+.ws-link{background:none;border:0;padding:6px 0;min-height:44px;color:var(--accent);font-family:var(--font);font-size:var(--fs-footnote,12px);font-weight:600;text-align:left;cursor:pointer}
+.ws-title{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.ws-line,.ws-fee{font-size:var(--fs-footnote,12px);line-height:1.5;color:var(--text)}
+.ws-fee{margin-top:8px}.ws-fee.neg strong{color:var(--danger,#d9534f)}
+.ws-row{margin-top:10px}.ws-row label{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px}.ws-row label span{font-weight:400}
+.ws-row input{width:100%;height:44px;font-family:var(--mono);font-size:16px}
+.ws-box .ws-reveal{width:100%;flex:none;margin-top:12px;height:auto;min-height:44px;padding:8px 12px;white-space:normal;line-height:1.35}
+.ws-box .ws-reveal.armed{border-color:var(--warn);color:var(--warn)}
+.deal-address.ws-chip{color:var(--accent);font-weight:600}
+/* 3.5.0 · PIPE-05 (owner phone audit 2026-12-21): the Pipeline and Field Guide content sat twice as far from the screen edge as
+   the page title and every calculator page (a second 20px wrapper inside the page's own 20px). One page margin everywhere. */
+#page-pipeline>.header+div,#page-guide>.header+div{padding-left:0!important;padding-right:0!important}
+/* PIPE-07: the deal name gets its own full line; the Save button sits beneath it at a fixed width, so the name is no longer
+   cut to "200 Test Shore Dr. —" when the button reads "Update Saved Deal". */
+.save-row input[type=text]{flex:1 1 100%}
+.save-row .btn-save{flex:1 1 100%}

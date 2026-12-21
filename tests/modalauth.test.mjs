@@ -287,7 +287,7 @@ ok("[PRESERVATION] Investor keeps all five feature lines",
 // one, naming the new feature. An app feature only; the compliance check below still covers the whole card.
 ok("[PRESERVATION] Pro keeps all five feature lines",
    (compareHtml.slice(compareHtml.indexOf('tier-card-featured')).match(/<li>/g) || []).length === 6
-   && /<li>Wholesaler sharing: send the numbers first, reveal the address with one tap<\/li>/.test(compareHtml));
+   && /<li>Wholesaler sharing: send the numbers first, reveal the address when you choose<\/li>/.test(compareHtml));
 ok("[COMPLIANCE] no plan card claims funding advantage",
    !/priorit|faster funding|better rate|approv|guarantee/i.test(compareHtml));
 

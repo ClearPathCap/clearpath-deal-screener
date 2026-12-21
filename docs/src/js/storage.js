@@ -16,7 +16,7 @@
 import { supabase } from './supabaseClient.js';
 import { isSignedIn, getUserId } from './auth.js';
 import { noteServerResult, isNetworkFailure } from './connectivity.js';
-import { toStored, toOwner } from './wholesale.js';
+import { toStored, toOwner, isAddressHidden } from './wholesale.js';
 
 // Wave 5 (§18-1 ratified matrix): pipeline capacity is NOT a tier
 // differentiator. Every signed-in tier gets the same allowance — an
@@ -77,7 +77,33 @@ function classifyMutationFailure(err) {
 // success. Returns {ok:true} | {ok:false, reason:'busy'|'auth'|'stale'|'other'}.
 // 'stale' = hydration never confirmed this session; recover by re-running
 // hydratePipeline and retrying — never by weakening the guard.
-export async function saveDeals(candidate) {
+// 3.5.0 hidden-address guard (pre-release review 2026-12-21). Every save replaces the whole pipeline from this tab's own copy,
+// so a tab or device that loaded the pipeline BEFORE an address was hidden would write that deal back in its open form and
+// silently put the address on its shared link. Before writing, the server's current pipeline is read; a deal that is
+// hidden THERE stays hidden in what is written, unless this very save is the owner's own reveal (`revealId`). If the read
+// fails the save goes on as before (the write will most likely fail too); nothing else about the candidate is changed.
+const FRESH_MS = 15000;
+let _syncedAt = 0;   // when this tab last heard the server's pipeline (a load, or its own successful save)
+export function setPipelineFreshness(ms) { _syncedAt = Date.now() - ms; }   // tests: age this tab's copy
+async function keepServerHidden(list, revealId) {
+  try {
+    const { data, error } = await supabase.rpc('get_pipeline');
+    if (error || !Array.isArray(data)) return list;
+    const hidden = new Map(data.filter(isAddressHidden).map((d) => [d.id, d]));
+    if (!hidden.size) return list;
+    return list.map((d) => {
+      const s = d && hidden.get(d.id);
+      if (!s || d.id === revealId || isAddressHidden(d)) return d;
+      const priv = { ...(d.priv || {}), hidden: true };
+      if (!(priv.contract > 0) && s.priv.contract > 0) priv.contract = s.priv.contract;
+      return { ...d, priv };
+    });
+  } catch { return list; }
+}
+// True while a save is on its way to the server (Share waits for it: a link must never go out ahead of a hide).
+export function pipelineSaveInFlight() { return _mutationInFlight; }
+
+export async function saveDeals(candidate, opts) {
   if (_mutationInFlight) return { ok: false, reason: 'busy' };  // no second RPC
   if (!isSignedIn()) return { ok: false, reason: 'auth' };      // storage-boundary gate
   // Silent-wipe guard: a wholesale replace may only be built on a cache the
@@ -88,9 +114,15 @@ export async function saveDeals(candidate) {
   if (_cacheFor !== uid) return { ok: false, reason: 'stale', accountChanged: true };   // O1: never another account's cache
   // 3.5.0 wholesaler sharing: the ONE write path. A deal whose address is hidden is always written in its stored form
   // (neutral name, no address in `data`), whichever screen saved it.
-  const snapshot = Array.isArray(candidate) ? candidate.map(toStored) : [];
+  let snapshot = [];
   _mutationInFlight = true;
   try {
+    // The extra read is skipped while this tab's copy is fresh (it heard the server within the last FRESH_MS), so an
+    // ordinary save is still exactly one request.
+    const list = Array.isArray(candidate) ? candidate : [];
+    const guarded = Date.now() - _syncedAt > FRESH_MS ? await keepServerHidden(list, opts && opts.revealId) : list;
+    if (uidNow() !== uid) return { ok: false, reason: 'stale', accountChanged: true };
+    snapshot = guarded.map(toStored);
     const { error, status } = await supabase.rpc('save_pipeline', { p_deals: snapshot });
     noteServerResult('save', { ok: !error, error, status });
     if (error) {
@@ -101,6 +133,7 @@ export async function saveDeals(candidate) {
     // never commit it here, under the account that is signed in now.
     if (uidNow() !== uid) return { ok: false, reason: 'stale', accountChanged: true };
     _cache = snapshot;
+    _syncedAt = Date.now();
     return { ok: true };
   } catch (e) {
     console.warn('Pipeline save failed:', e);
@@ -125,6 +158,7 @@ export async function hydratePipeline() {
     // Success — including the server truthfully answering "empty". Only here
     // does the cache become a legitimate base for a wholesale replace.
     _cache = Array.isArray(data) ? data : [];
+    _syncedAt = Date.now();
     _cacheFor = uid;
     _hydrated = true;
     _loadState = 'ok';

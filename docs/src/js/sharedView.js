@@ -15,6 +15,7 @@ import { initPlatform } from './platform.js';          // native-readiness: in t
 import { AUTH_LINK_PARAMS } from './signinCode.js';
 
 const money = (v) => (v == null ? '—' : fmt(v));
+const esc = (v) => escapeHtml(String(v));   // a saved analysis is the link owner's own JSON: never printed as markup
 const perc  = (v) => (v == null ? '—' : pct(v));
 
 // Pure renderer, exported for the Node suite. Returns the content HTML for a
@@ -30,8 +31,8 @@ export function buildSharedDealHTML(deal) {
     [d.ws === true ? 'Price to you' : 'Asking price', money(d.ask)],
     ['After Repair Value (ARV)', money(d.arv)],
     ['Repair budget', d.rep != null ? money(d.rep) + (d.self ? ' (self-perform)' : '') : '—'],
-    ['Hold period', d.hold ? d.hold + ' months' : '—'],
-    ['Buying costs / Selling costs', (d.cc1 ?? '?') + '% / ' + (d.cc2 ?? '?') + '%'],
+    ['Hold period', d.hold ? esc(d.hold) + ' months' : '—'],
+    ['Buying costs / Selling costs', esc(d.cc1 ?? '?') + '% / ' + esc(d.cc2 ?? '?') + '%'],
     ['Carrying cost/mo', money(d.carry)],
     ...(sharedFixedLoanFlag(d) ? [['Leverage check', '<span class="neg">' + sharedFixedLoanFlag(d) + '</span>']] : []),   // C2 §4A M2: the analyzer's flag travels with the deal
     ['Financing', (d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)'   /* final review B: percentages only when they reproduce the stored loan */
@@ -87,8 +88,8 @@ function sharedRentalRows(type, d) {
     [priceLabel, money(d.price)],
     ...(has(d.rent) ? [['Monthly rent', money(d.rent)]] : []),
     ...(d.rehab > 0 ? [['Repairs / make-ready', money(d.rehab)]] : []),
-    ...(has(d.down) ? [['Down payment', d.down + '%']] : []),
-    ...(has(d.loan) ? [['Loan', money(d.loan) + (d.ltv != null ? ' · ' + perc(d.ltv) + ' LTV' : '')]] : []),
+    ...(has(d.down) ? [['Down payment', esc(d.down) + '%']] : []),
+    ...(has(d.loan) ? [['Loan (est.)', money(d.loan) + (d.ltv != null ? ' · ' + perc(d.ltv) + ' LTV' : '')]] : []),
     ...(has(d.NOI) ? [['Net operating income (est.)', P(money(d.NOI) + '/yr')]] : []),
     ...(has(d.capRate) ? [['Cap rate (est.)', P(perc(d.capRate))]] : []),
     ...(has(d.cashToClose) ? [['Cash to close (est.)', money(d.cashToClose)]] : []),
@@ -106,14 +107,14 @@ function sharedRentalRows(type, d) {
   return [
     [priceLabel, money(d.price)],
     ...(has(d.rent) ? [['Gross rent at full occupancy', money(d.rent) + '/yr']] : []),
-    ...(has(d.occ) ? [['Occupancy used', d.occ + '%']] : []),
+    ...(has(d.occ) ? [['Occupancy used', esc(d.occ) + '%']] : []),
     ...(d.rehab > 0 ? [['Repairs / make-ready', money(d.rehab)]] : []),
     ...(d.furnish > 0 ? [['Furnishing (one-time)', money(d.furnish)]] : []),
-    ...(has(d.down) ? [['Down payment', d.down + '%']] : []),
+    ...(has(d.down) ? [['Down payment', esc(d.down) + '%']] : []),
     ...(has(d.noi) ? [['Net operating income (est.)', P(money(d.noi) + '/yr')]] : []),
-    ...(has(d.debt) ? [['Loan payments', money(d.debt) + '/yr']] : []),
+    ...(has(d.debt) ? [['Loan payments (est.)', money(d.debt) + '/yr']] : []),
     ...(has(d.downAmt) ? [['Total cash in (est.)', money(d.downAmt)]] : []),
-    ...(has(d.stressedCashflow) ? [['Stress test: cash flow if things go worse (est.)', P(money(d.stressedCashflow) + '/yr')]] : []),
+    ...(has(d.stressedCashflow) ? [['Stress-test cash flow (est.)', P(money(d.stressedCashflow) + '/yr')]] : []),
   ];
 }
 

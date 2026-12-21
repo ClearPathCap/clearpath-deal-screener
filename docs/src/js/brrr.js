@@ -152,7 +152,9 @@ export function analyzeBrrr() {
   const leftColor = { good: 'var(--accent)', warn: 'var(--warn)', bad: 'var(--danger)' }[leftCls];
   elv('brrr-metrics').innerHTML = buildMetrics([
     { label: 'DSCR (after refinance)', val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad', est: true },
-    { label: 'Cash Left In Deal',   val: fmt(m.capitalLeft),      cls: leftCls, est: true },
+    // 3.5.0 (walk-through): "Cash left in deal −$42" in green read as a loss; a negative is cash that came back out.
+    m.capitalLeft < 0 ? { label: 'Cash Back Out', val: fmt(-m.capitalLeft), cls: 'good', est: true }
+      : { label: 'Cash Left In Deal',   val: fmt(m.capitalLeft),      cls: leftCls, est: true },
     { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40), est: true },
     { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0), est: true },
     { label: 'Stress test',         val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls, wide: true, sub: insP ? '' : 'ARV −5%, rent −5%' },
@@ -176,7 +178,8 @@ export function analyzeBrrr() {
     { l: 'Refinance costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: neg(m.refiCosts) },
     ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off', v: neg(m.acqPayoff) }] : []),
     { l: 'Cash back at refinance',                  v: fmt(m.cashOut) },
-    { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },
+    m.capitalLeft < 0 ? { l: 'Cash back out (more than you put in)', v: fmt(-m.capitalLeft), tot: true, color: leftColor }
+      : { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },
     { l: 'Cash recovered',                          v: pct(m.cashRecoveredPct) },
     { l: 'Equity created (ARV − all-in cost)',      v: fmt(m.equityCreated) },
     { l: '— Rental, after the refinance —', v: '', tot: true },

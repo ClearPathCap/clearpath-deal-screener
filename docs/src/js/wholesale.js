@@ -16,11 +16,21 @@ const TYPE_LABEL = { flip: 'Fix & Flip', rental: 'Short-term rental', ltr: 'Long
 const str = (v) => String(v == null ? '' : v).trim();
 
 export function isAddressHidden(deal) { return !!(deal && deal.priv && deal.priv.hidden === true); }
+// A city is letters only. Street text typed into the City box ("412 Maple Hollow Rd") is not a city: it is never used in the
+// neutral name and never left in the public part of a hidden deal (pre-release review, 2026-12-21).
+const cityOk = (c) => /^[A-Za-z][A-Za-z .'\u2019-]{1,40}$/.test(c);
+// Blank every text value that repeats the street address, at any depth (a later analyzer field cannot slip through).
+function scrubDeep(v, needle) {
+  if (typeof v === 'string') return v.toLowerCase().includes(needle) ? '' : v;
+  if (Array.isArray(v)) return v.map((e) => scrubDeep(e, needle));
+  if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = scrubDeep(v[k], needle); return o; }
+  return v;
+}
 
 // "Fix & Flip · Charlotte, NC" — what a buyer sees in the text message, the page title and the page heading.
 export function neutralDealName(deal) {
   const x = (deal && deal.data) || {}, city = str(x.city), st = str(x.state).toUpperCase();
-  const place = city && /^[A-Z]{2}$/.test(st) ? city + ', ' + st : (/^[A-Z]{2}$/.test(st) ? st : '');
+  const place = city && cityOk(city) && /^[A-Z]{2}$/.test(st) ? city + ', ' + st : (/^[A-Z]{2}$/.test(st) ? st : '');
   return (TYPE_LABEL[deal && deal.type] || 'Deal') + (place ? ' · ' + place : ' opportunity');
 }
 
@@ -35,9 +45,18 @@ export function toStored(deal) {
   const addr = str(x.addr) || (wasStored ? str(prior.addr) : ''), zip = str(x.zip) || (wasStored ? str(prior.zip) : ''), needle = addr.toLowerCase();
   const realName = wasStored && str(deal.name) === neutralDealName(deal) && str(prior.name) ? str(prior.name) : str(deal.name);
   const data = { ...x, addr: '', zip: '', ws: true };
-  // Belt and braces: any other text field of the analysis that repeats the street address is blanked too.
-  if (needle.length >= 5) for (const k of Object.keys(data)) if (typeof data[k] === 'string' && data[k].toLowerCase().includes(needle)) data[k] = '';
-  return { ...deal, name: neutralDealName(deal), data, priv: { ...deal.priv, hidden: true, name: realName, addr, zip } };
+  // Belt and braces: any other text of the analysis that repeats the street address is blanked too, and so is a City box that
+  // holds street text. What is blanked at the top level is kept in `priv.extra`, so the owner's own view gets it back.
+  const extra = wasStored && prior.extra ? { ...prior.extra } : {};
+  if (str(data.city) && !cityOk(str(data.city))) { extra.city = data.city; data.city = ''; }
+  if (needle.length >= 5) for (const k of Object.keys(data)) {
+    const v = data[k];
+    if (typeof v === 'string') { if (v.toLowerCase().includes(needle)) { extra[k] = v; data[k] = ''; } }
+    else if (v && typeof v === 'object') data[k] = scrubDeep(v, needle);
+  }
+  const priv = { ...deal.priv, hidden: true, name: realName, addr, zip };
+  if (Object.keys(extra).length) priv.extra = extra; else delete priv.extra;
+  return { ...deal, name: neutralDealName({ ...deal, data }), data, priv };   // the name is built from the CLEANED analysis
 }
 
 // What the server holds → the owner's own view (real name and address back in place). Inverse of toStored.
@@ -45,7 +64,8 @@ export function toOwner(deal) {
   if (!isAddressHidden(deal)) return deal;
   const x = deal.data || {};
   if (x.ws !== true) return deal;                                    // already an owner view
-  const data = { ...x, addr: str(deal.priv.addr), zip: str(deal.priv.zip) };
+  // An address typed back in by an out-of-date copy of the app is the newer one; otherwise the address on record.
+  const data = { ...x, ...(deal.priv.extra || {}), addr: str(x.addr) || str(deal.priv.addr), zip: str(x.zip) || str(deal.priv.zip) };
   delete data.ws;
   return { ...deal, name: str(deal.priv.name) || deal.name, data };
 }
@@ -53,7 +73,7 @@ export function toOwner(deal) {
 // The two buttons. Both return a NEW owner-view deal; the caller saves it.
 export function hideAddress(deal) { return { ...deal, priv: { ...(deal.priv || {}), hidden: true } }; }
 export function revealAddress(deal) {
-  const priv = { ...(deal.priv || {}) }; delete priv.hidden; delete priv.name; delete priv.addr; delete priv.zip;
+  const priv = { ...(deal.priv || {}) }; delete priv.hidden; delete priv.name; delete priv.addr; delete priv.zip; delete priv.extra;
   const out = { ...deal }; if (Object.keys(priv).length) out.priv = priv; else delete out.priv;
   return out;
 }

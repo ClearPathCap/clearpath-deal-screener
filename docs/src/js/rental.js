@@ -69,19 +69,22 @@ export function setRentalPreset(slug, el) {
 export function analyzeRental() {
   const addr    = document.getElementById('v-addr').value.trim();
   const price   = parseComma(document.getElementById('v-price').value);
-  const down    = (+document.getElementById('v-down').value || 20) / 100;
+  // 3.5.0 (pre-release walk-through): a BLANK box uses DealFit's starting figure; a typed 0 is the investor's 0 (it used to
+  // be replaced by the default: 0% down was analyzed as 20% down while the box still showed 0).
+  const blankOr = (id, d) => { const e = document.getElementById(id); const s = e ? String(e.value).trim() : ''; const n = +s; return s === '' || !Number.isFinite(n) ? d : n; };
+  const down    = blankOr('v-down', 20) / 100;
   const rent    = parseComma(document.getElementById('v-rent').value);
   const occ     = (+document.getElementById('v-occ').value || 65) / 100;
-  const mgmt    = (+document.getElementById('v-mgmt').value || 3) / 100;
+  const mgmt    = blankOr('v-mgmt', 3) / 100;
   const selfManage = document.getElementById('self-manage-toggle')?.checked;
-  const pm      = selfManage ? 0 : (+document.getElementById('v-pm').value || 20) / 100;   // STR-11: DealFit's short-term starting fee is 20%
+  const pm      = selfManage ? 0 : blankOr('v-pm', 20) / 100;   // STR-11: DealFit's short-term starting fee is 20%
   const taxRaw  = parseNumOpt(document.getElementById('v-tax').value); // F-6: blank ≠ 0
   const tax     = taxRaw ?? 0;
   const maint   = parseComma(document.getElementById('v-maint').value);
   const furnish = parseComma(document.getElementById('v-furnish').value);
   const util    = parseComma(document.getElementById('v-util')?.value || '0') || 0;   // owner-paid utilities (annual $)
   const hoa     = parseComma(document.getElementById('v-hoa')?.value || '0') || 0;    // HOA (monthly $) — Wave A · A2; $0 default = confirmed no HOA
-  const tgtCoc  = +document.getElementById('v-target').value || 6;
+  const tgtCoc  = blankOr('v-target', 6);
   // 3.5.0 (owner phone audit 2026-12-21): repairs, loan points and closing costs count in the cash invested (RF-10, STR-15).
   // A blank repairs box is none. Points / closing: a blank box uses DealFit's starting figures (1 / 2, as Long-Term); a saved
   // deal from before these fields existed reviews with 0 / 0, so it reproduces.
@@ -177,7 +180,7 @@ export function analyzeRental() {
     ...(util > 0 ? [{ l: 'Owner-paid utilities', v: neg(util) }] : []),
     ...(hoa > 0 ? [{ l: 'HOA (' + fmt(hoa) + '/mo)', v: neg(hoa * 12) }] : []),   // Wave A · A2: annualized once, shown when positive (LTR law)
     { l: 'Net operating income',                                           v: strP ? strP.pendingText : fmt(noi) },
-    { l: 'Annual debt service (' + rateDisplay + ')',                      v: neg(debt) },
+    { l: 'Annual debt service (' + rateDisplay + ', 30-year loan)',        v: neg(debt) },
     { l: 'Net cash flow (annual)', v: strP ? strP.pendingText : fmt(cashflow), tot: true, color: strP ? '' : (cashflow >= 0 ? 'var(--accent)' : 'var(--danger)') },
     { l: 'Net cash flow (monthly)',                                        v: strP ? strP.pendingText : fmt(cashflow / 12) },
     { l: 'DSCR (NOI ÷ debt service)',                                      v: strP ? strP.pendingText : (debt > 0 ? dscr.toFixed(2) : 'n/a') },
@@ -186,9 +189,11 @@ export function analyzeRental() {
     { l: 'Down payment (' + Math.round(down * 100) + '%)',                  v: fmt(price * down) },
     ...(furnish > 0 ? [{ l: 'Furnishing / setup, one-time', v: fmt(furnish) }] : []),
     ...(rehab > 0 ? [{ l: 'Repairs / make-ready, one-time', v: fmt(rehab) }] : []),
-    ...(pointsAmt + closingAmt > 0 ? [{ l: 'Points + closing costs (' + pointsPct + '% + ' + ccPct + '%)', v: fmt(pointsAmt + closingAmt) }] : []),
+    ...(pointsAmt + closingAmt > 0 ? [{ l: 'Points (' + pointsPct + '% of the loan) + closing costs (' + ccPct + '% of the price)', v: fmt(pointsAmt + closingAmt) }] : []),
     { l: 'Cash invested',                                                   v: fmt(downAmt), tot: true },
-    ...(!strP && priceForTarget != null && cls !== 'hot' ? [{ l: 'Price that meets your ' + tgtCoc + '% target', v: fmt(priceForTarget) }] : []),
+    // Shown only when cash-on-cash misses the target and a lower price would reach it (review finding: it printed a price ABOVE the
+    // price entered when the target was already met and something else held the deal back).
+    ...(!strP && priceForTarget != null && coc < tgtCoc && priceForTarget < price ? [{ l: 'Price where cash-on-cash reaches ' + tgtCoc + '%', v: fmt(priceForTarget) }] : []),
   ];
   document.getElementById('rental-breakdown').innerHTML = buildRows(breakdownRows);
 

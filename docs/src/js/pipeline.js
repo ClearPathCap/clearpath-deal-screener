@@ -139,9 +139,10 @@ export function savedDealFor(type) {
   if (!prev || prev.type !== type) return null;
   const val = (id) => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
   const name = val(type + '-deal-name'), addr = val(FORM_PREFIX[type] + '-addr');
-  if (addr !== String((prev.data && prev.data.addr) || '').trim()) return null;
-  if (name && name !== prev.name) return null;
-  if (!addr && !name) return null;   // nothing ties the form to that deal
+  // Both must tie the form to that deal: the same non-blank address AND the same name. Anything else saves a new deal, as
+  // 3.4.2 did (pre-release review: a blank address matched on the name alone and could overwrite a different property).
+  if (!addr || addr !== String((prev.data && prev.data.addr) || '').trim()) return null;
+  if (!name || name !== prev.name) return null;
   return prev;
 }
 
@@ -191,8 +192,12 @@ export async function saveDeal(type, opts = {}) {
     || defaultDealName(type, new Date());
   if (reviewing && reviewing.type === type) {
     const now = new Date();
+    // An update made straight from the form (PIPE-08, no pipeline review) re-stamps the market the analysis used, as a new
+    // save does; a pipeline review keeps the stamp it was saved with (unchanged).
+    const formMarket = reviewingDealId == null ? (result && result.dealMarket ? (result.dealMarket.regionalOnly ? null : result.dealMarket.id) : getActiveMarketId()) : undefined;
     const updatedDeal = {
       ...reviewing, name, notes,
+      ...(formMarket !== undefined ? { market: formMarket || null, marketLabel: formMarket ? getMarketLabel(formMarket) : null } : {}),
       verdict: result.verdict, cls: result.cls,
       data: result, stats: buildDealStats(type, result),
       updatedAt: now.toISOString(),
@@ -1190,16 +1195,14 @@ function buildRentalDetail(d) {
 function wholesaleBlockHTML(d) {
   const tier = getActiveTier(), hidden = isAddressHidden(d);
   if (!hidden && tier !== 'pro') {
-    return tier === 'investor'
-      ? `<div class="ws-box"><button type="button" class="ws-link" onclick="event.stopPropagation();openUpgrade('general')">Wholesaling? Hide the address on your shared link · Pro</button></div>`
-      : '';
+    return '';   // no upsell line: for an Investor member the plans sheet offers no way to change plan yet, so it was a dead end
   }
   if (!hidden) {
     return `<div class="ws-box"><button type="button" class="ws-link" onclick="event.stopPropagation();wsHide(${d.id})">Wholesaling? Hide the address on your shared link</button></div>`;
   }
   const fee = wholesaleFee(d), contract = d.priv && d.priv.contract > 0 ? Math.round(d.priv.contract).toLocaleString('en-US') : '';
   const feeLine = fee
-    ? `<div class="ws-fee${fee.fee < 0 ? ' neg' : ''}">Your fee (est.): <strong>${fmt(fee.fee)}</strong> · buyer’s price ${fmt(fee.buyer)} less your contract ${fmt(fee.contract)}</div>`
+    ? `<div class="ws-fee${fee.fee < 0 ? ' neg' : ''}">Your fee (est.): <strong>${fmt(fee.fee)}</strong> · buyer’s price ${fmt(fee.buyer)} less your contract ${fmt(fee.contract)}${fee.fee < 0 ? '. Your contract price is above the buyer’s price: check it.' : ''}</div>`
     : '';
   return `<div class="ws-box on" onclick="event.stopPropagation()">
       <div class="ws-title">Wholesale share</div>
@@ -1212,22 +1215,30 @@ function wholesaleBlockHTML(d) {
       <button type="button" class="btn-action ws-reveal" onclick="wsReveal(${d.id}, this)">Reveal the address</button>
     </div>`;
 }
-async function wsSave(id, change, okMsg) {
+async function wsSave(id, change, okMsg, opts) {
   const deals = getDeals(), cur = deals.find(x => x.id === id);
   if (!cur) return false;
-  const res = await saveDeals(deals.map(x => x.id === id ? change(x) : x));
+  const res = await saveDeals(deals.map(x => x.id === id ? change(x) : x), opts);
   if (res.ok) { window.showToast && window.showToast(okMsg); renderPipeline(); const c = document.querySelector('.deal-card[data-id="' + id + '"]'); if (c) c.classList.add('expanded'); return true; }
   window.showToast && window.showToast(res.reason === 'busy' ? 'Another pipeline update is in progress.' : "Couldn't save that change — nothing was changed. Try again.", 4200);
   return false;
 }
 export function wsHide(id) {
   if (getActiveTier() !== 'pro') { window.openUpgrade && window.openUpgrade('general'); return Promise.resolve(false); }
+  // Immediate feedback: the line says what is happening until the save lands (Share waits for it: share.js).
+  const link = document.querySelector('.deal-card[data-id="' + id + '"] .ws-link');
+  if (link) { link.textContent = 'Hiding the address…'; link.disabled = true; }
   return wsSave(id, hideAddress, 'Address hidden on your shared link');
 }
 // Two taps: revealing shows the address to everyone who already holds the link, and that cannot be taken back.
 export function wsReveal(id, btn) {
-  if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Tap again: everyone with the link will see the address'; btn.classList.add('armed'); return Promise.resolve(false); }
-  return wsSave(id, revealAddress, 'Address is now shown on your shared link');
+  if (btn && btn.dataset.armed !== '1') {
+    btn.dataset.armed = '1'; btn.textContent = 'Tap again: everyone with the link will see the address'; btn.classList.add('armed');
+    // The second tap must follow soon: an armed button left on screen would reveal on a stray tap minutes later.
+    setTimeout(() => { if (btn.dataset.armed === '1') { delete btn.dataset.armed; btn.textContent = 'Reveal the address'; btn.classList.remove('armed'); } }, 6000);
+    return Promise.resolve(false);
+  }
+  return wsSave(id, revealAddress, 'Address is now shown on your shared link', { revealId: id });
 }
 export function wsContract(id, el) {
   const n = parseComma(String((el && el.value) || ''));

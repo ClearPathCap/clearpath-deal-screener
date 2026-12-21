@@ -79,24 +79,24 @@ const strf = await import(JS + 'strFinance.js');
   const money = (n) => (n < 0 ? '\u2212' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('en-US');
   const ctx = { tgtCoc: 6, occPct: 51, occHighPct: 63, priceForTarget: p, price: 420000, money };
   const v = strf.strVerdictWithStress(bj, sj, ctx);
-  ok(v.cls === 'pass' && v.verdict === 'Thin Margins — Misses Your Target' && v.vsub === 'Cash-on-cash of \u22120.2% misses your 6% target. It meets your target at about ' + money(p) + ' (est.), with every other figure as entered.'
+  ok(v.cls === 'pass' && v.verdict === 'Thin Margins — Misses Your Target' && v.vsub === 'Cash-on-cash of \u22120.2% misses your 6% target. Cash-on-cash reaches your 6% target at about ' + money(p) + ' (est.), with every other figure as entered.'
      && !/significantly/.test(v.vsub), 'STR-14c a near miss reads "Misses Your Target", names the price that works and no longer says "negotiate price down significantly": ' + v.vsub);
   ok(strf.strVerdictWithStress({ ...bj, dscr: 0.5 }, sj, ctx).verdict === 'Thin Margins — Walk Away', 'STR-14d a deal far from covering its debt still reads "Walk Away"');
   // A deal that is Strong at the investor's numbers but loses money under stress is not shown as Strong.
   const k = { price: 250000, rent: 57000, down: 0.2, occ: 0.65, mgmt: 0.03, pm: 0.20, tax: 5500, maint: 3000, furnish: 15000, tgtCoc: 6, interestRate: 0.0675, util: 0, hoa: 0, rehab: 0, points: 0.01, cc: 0.02 };
   const bk = strf.computeStr(k), sk = strf.computeStrStress(k), vk = strf.strVerdictWithStress(bk, sk, { ...ctx, occPct: 65, occHighPct: null, priceForTarget: strf.strPriceForTarget(k), price: 250000 });
-  ok(bk.cls === 'hot' && sk.marginOfSafety === 'fails' && vk.cls === 'warm' && vk.verdict === 'Dig Deeper & Negotiate' && /but it loses money under a modest stress test \(occupancy \u22125 points, nightly rate \u22125%, costs \+10%, rate \+0\.5% → \u2212\$[\d,]+ a year\)/.test(vk.vsub),
+  ok(bk.cls === 'hot' && sk.marginOfSafety === 'fails' && vk.cls === 'warm' && vk.verdict === 'Dig Deeper & Negotiate' && /but it loses money under a modest stress test \(occupancy \u22125 points, revenue \u22125%, costs \+10%, rate \+0\.5% → \u2212\$[\d,]+ a year\)/.test(vk.vsub),
      'STR-07f computeStr\'s own class is unchanged (hot); read with the stress test it is shown as "Dig Deeper": ' + vk.vsub.slice(0, 90));
   const strong = strf.strVerdictWithStress(b, s, { ...ctx, occPct: 100, priceForTarget: null });
-  ok(strong.cls === 'hot' && strong.verdict === 'Strong STR Play' && / Survives a stress test \(occupancy \u22125 points, nightly rate \u22125%, costs \+10%, rate \+0\.5%\)\./.test(strong.vsub)
-     && / Your occupancy \(100%\) is above this market’s usual range \(up to 63%\) — check it against booking data\.$/.test(strong.vsub), 'STR-07g a strong deal says it survives the stress test, and an occupancy above the market\'s own range is called out');
+  ok(strong.cls === 'hot' && strong.verdict === 'Strong STR Play' && / Survives a stress test \(occupancy \u22125 points, revenue \u22125%, costs \+10%, rate \+0\.5%\)\./.test(strong.vsub)
+     && /^Check the occupancy first: 100% is above this market’s usual range \(up to 63%\), and every figure below depends on it\. /.test(strong.vsub), 'STR-07g a strong deal says it survives the stress test, and an occupancy above the market\'s own range is the FIRST thing said');
   ok(!/usual range/.test(strf.strVerdictWithStress(b, s, { ...ctx, occPct: 60, priceForTarget: null }).vsub) && !/usual range/.test(strf.strVerdictWithStress(b, s, { ...ctx, occPct: 100, occHighPct: null, priceForTarget: null }).vsub), 'STR-07h no call-out inside the range, or when the market range is unknown');
 }
 { const rental = src('docs/src/js/rental.js'), main = src('docs/src/js/main.js');
   ok(/const stress = computeStrStress\(strIn\);/.test(rental) && /strVerdictWithStress\(base, stress, \{ tgtCoc, occPct: Math\.round\(occ \* 100\), occHighPct, priceForTarget, price, money: fmt \}\)/.test(rental)
      && /\{ label: 'Stress test', val: strP \? strP\.pendingText : mos\.label, cls: strP \? 'warn' : mos\.cls, wide: true,/.test(rental), 'STR-07i the Short-Term screen runs the stress test on every analysis and shows its grade in a full-width tile');
   ok(!/Gross rent multiplier/.test(rental) && /\{ l: 'Cash invested',\s+v: fmt\(downAmt\), tot: true \}/.test(rental) && /'Furnishing \/ setup, one-time'/.test(rental), 'STR-13 / STR-10 the gross rent multiplier row is gone; the cash invested is listed line by line');
-  ok(/pmInput\.value = 20;/.test(main) && /\(\+document\.getElementById\('v-pm'\)\.value \|\| 20\) \/ 100/.test(rental), 'STR-11 the Short-Term starting manager fee is 20% (form and analyzer fallback agree)');
+  ok(/pmInput\.value = 20;/.test(main) && /selfManage \? 0 : blankOr\('v-pm', 20\) \/ 100/.test(rental), 'STR-11 the Short-Term starting manager fee is 20% (form and analyzer fallback agree)');
   ok(/<span class="self-manage-label" id="self-manage-label">I manage it myself<\/span>/.test(html) && (main.match(/'I manage it myself'/g) || []).length === 3 && !/Hired property manager — /.test(html + main),
      'STR-06 the manager switch has one fixed label naming what ON means, on all three rental screens');
   ok(/id="v-rehab"[^>]*placeholder="e\.g\. 5,000" data-currency/.test(html) && /id="v-points"[^>]*value="1"/.test(html) && /id="v-cc"[^>]*value="2"/.test(html) && /id="l-rehab"[^>]*data-currency/.test(html)
@@ -176,7 +176,7 @@ const strf = await import(JS + 'strFinance.js');
      'PIPE-01 one filter per deal type (Flip, Short-term, Long-term, BRRRR) plus All and Strong only; an empty filter says so instead of "No deals saved yet"');
   ok(/#page-pipeline>\.header\+div,#page-guide>\.header\+div\{padding-left:0!important;padding-right:0!important\}/.test(css), 'PIPE-05 Pipeline and Field Guide use the same page margin as the calculators');
   ok(/\.save-row input\[type=text\]\{flex:1 1 100%\}/.test(css) && /\.save-row \.btn-save\{flex:1 1 100%\}/.test(css), 'PIPE-07 the deal name has its own full line; the Save button sits beneath it');
-  ok(/export function savedDealFor\(type\)/.test(pl) && /if \(addr !== String\(\(prev\.data && prev\.data\.addr\) \|\| ''\)\.trim\(\)\) return null;/.test(pl) && /if \(name && name !== prev\.name\) return null;/.test(pl)
+  ok(/export function savedDealFor\(type\)/.test(pl) && /if \(!addr \|\| addr !== String\(\(prev\.data && prev\.data\.addr\) \|\| ''\)\.trim\(\)\) return null;/.test(pl) && /if \(!name \|\| name !== prev\.name\) return null;/.test(pl)
      && /: \(!resume \? savedDealFor\(type\) : null\);/.test(pl) && /function relabelSaveButtons\(\)/.test(main),
      'PIPE-08 a second Save from the same form (same property, same name) updates the deal just saved instead of duplicating it; a new name or address saves a new deal');
 }
@@ -209,7 +209,7 @@ const strf = await import(JS + 'strFinance.js');
   ok(fixed.data.addr === '' && fixed.priv.addr === own.data.addr && fixed.priv.name === own.name && fixed.name === 'Fix & Flip · Charlotte, NC', 'WS-7 an address typed back into a hidden deal is hidden again on save, and the real name on record is kept');
   ok(ws.neutralDealName({ type: 'brrr', data: { city: 'Memphis', state: 'tn' } }) === 'BRRRR · Memphis, TN' && ws.neutralDealName({ type: 'ltr', data: {} }) === 'Long-term rental opportunity', 'WS-8 the neutral name is the deal type and the city, or "… opportunity" when there is no city');
   const st = src('docs/src/js/storage.js'), shs = src('docs/src/js/share.js'), pl = src('docs/src/js/pipeline.js');
-  ok(/export function getDeals\(\) \{ return _cache\.map\(toOwner\); \}/.test(st) && /const snapshot = Array\.isArray\(candidate\) \? candidate\.map\(toStored\) : \[\];/.test(st),
+  ok(/export function getDeals\(\) \{ return _cache\.map\(toOwner\); \}/.test(st) && /snapshot = guarded\.map\(toStored\);/.test(st),
      'WS-9 storage applies the rule on EVERY write and read (one place for every save path)');
   ok(/const deal = isAddressHidden\(own\) \? \{ \.\.\.toStored\(own\), notes: '' \} : own;/.test(shs), 'WS-10 everything a share sends is built from the buyer-facing form, without the owner\'s notes');
   const msg = sh.buildShareMessage(stored, 'https://x/shared.html?d=1'), sum = sh.buildDealSummaryText({ ...stored, notes: '' });
@@ -219,7 +219,7 @@ const strf = await import(JS + 'strFinance.js');
      'WS-12 the buyer\'s page: no address, one line saying so, "Price to you", and the likely profit in dollars and percent');
   const open = sv.buildSharedDealHTML(Object.fromEntries(FIELDS.map((k) => [k, shown[k]])));
   ok(/412 Test Oak St, Charlotte, NC 28205/.test(open) && !/has not shared the street address/.test(open) && /Asking price/.test(open), 'WS-13 after the reveal the same link shows the address');
-  ok(/if \(!hidden && tier !== 'pro'\)/.test(pl) && /if \(getActiveTier\(\) !== 'pro'\) \{ window\.openUpgrade/.test(pl) && /btn\.dataset\.armed !== '1'/.test(pl) && /Wholesaler sharing: send the numbers first, reveal the address with one tap/.test(html),
+  ok(/if \(!hidden && tier !== 'pro'\)/.test(pl) && !/Hide the address on your shared link · Pro/.test(pl) && /if \(getActiveTier\(\) !== 'pro'\) \{ window\.openUpgrade/.test(pl) && /btn\.dataset\.armed !== '1'/.test(pl) && /Wholesaler sharing: send the numbers first, reveal the address when you choose/.test(html),
      'WS-14 hiding is a Pro feature (a hidden deal can always be revealed, on any plan); revealing takes two taps; the Pro plan names the feature');
 }
 
@@ -230,7 +230,7 @@ const strf = await import(JS + 'strFinance.js');
   ok(/Cash back out/.test(brrr) && /\$12,912/.test(brrr) && !/\$-12,912/.test(brrr) && !/Cap Left/.test(brrr) && /After Repair Value \(ARV\)/.test(brrr) && /Rehab incl\. contingency/.test(brrr) && /Monthly rent/.test(brrr) && /Cash out at refinance/.test(brrr)
      && (brrr.match(/DSCR/g) || []).length === 1, 'SHARE-02 a shared BRRRR shows its own inputs and results (ARV, rehab, rent, refinance), fresh figure names, and DSCR once, not twice');
   const str = sv.buildSharedDealHTML({ name: 'S', type: 'rental', verdict: 'Thin', cls: 'warm', date: 'Dec 21, 2026', stats: [], data: { price: 400000, rent: 60000, occ: 60, down: 25, coc: 4.2, capRate: 5.1, cashflow: 4100, noi: 20400, debt: 16300, downAmt: 118000, stressedCashflow: -2200, tax: 3000, taxStatus: 'entered', ins: 2000, insStatus: 'entered' } });
-  ok(/Gross rent at full occupancy/.test(str) && /Occupancy used/.test(str) && /Stress test: cash flow if things go worse/.test(str) && /\u2212\$2,200\/yr/.test(str), 'SHARE-02b a shared short-term rental shows rent, occupancy and the stress test');
+  ok(/Gross rent at full occupancy/.test(str) && /Occupancy used/.test(str) && /Stress-test cash flow \(est\.\)/.test(str) && /\u2212\$2,200\/yr/.test(str), 'SHARE-02b a shared short-term rental shows rent, occupancy and the stress test');
 }
 
 // ── §GUIDE / §ACCT / §RF / §GEN · smaller items ──────────────────────────────
@@ -264,6 +264,64 @@ const strf = await import(JS + 'strFinance.js');
   ok(!none.has('acqLoan') && !none.has('acqRate') && !none.has('acqPoints'), 'BRR-06b an all-cash purchase sends none of the three keys (the link is the 3.4.2 link)');
   ok(/\.\.\.\(r\.acqLoan > 0 \? \{ acqLoan: Math\.round\(r\.acqLoan\), acqRate: r\.acqRate, acqPoints: r\.acqPoints \} : \{\}\),/.test(cp) && (cp.match(/acqLoan: Math\.round/g) || []).length === 1,
      'BRR-06c only the BRRRR branch adds them, and only when a purchase loan was entered');
+}
+
+// ── §REVIEW · fixes from the pre-release reviews (2026-12-21) ────────────────
+{ const strf = await import(JS + 'strFinance.js'), loc = await import(JS + 'location.js'), rental = src('docs/src/js/rental.js'), brrr = src('docs/src/js/brrr.js');
+  // Long-Term guidance must use the repairs the analysis used (it said "Strong Rental" where the analyzer said "Dig Deeper").
+  const deal = { price: 90000, rent: 1100, units: 1, down: 25, vac: 5, tax: 1500, ins: 900, hoa: 0, util: 0, maint: 5, pm: 0, capex: 5, rate: 7.5, amort: 30, points: 1, cc: 2, target: 8, rehab: 15000 };
+  const withRehab = fin.computeLtr(fin.ltrEngineInput(deal)), without = fin.computeLtr(fin.ltrEngineInput({ ...deal, rehab: 0 }));
+  ok(fin.ltrEngineInput(deal).rehab === 15000 && withRehab.cashToClose - without.cashToClose === 15000 && withRehab.coc < without.coc, 'RV-1 the Long-Term guidance recomputes WITH the deal\'s repairs (cash to close +15,000, lower cash-on-cash)');
+  // A typed 0 is 0; only a blank box takes the starting figure.
+  ok(/const down    = blankOr\('v-down', 20\) \/ 100;/.test(rental) && /const mgmt    = blankOr\('v-mgmt', 3\) \/ 100;/.test(rental) && /const tgtCoc  = blankOr\('v-target', 6\);/.test(rental)
+     && /return s === '' \|\| !Number\.isFinite\(n\) \? d : n;/.test(rental) && !/\|\| 20\) \/ 100/.test(rental), 'RV-2 short-term: a typed 0 (down payment, platform fee, manager, target) is used as 0; only a blank box takes DealFit\'s starting figure');
+  // The price sentence claims only what it computes, and only when cash-on-cash misses the target.
+  const met = strf.strVerdictWithStress({ cls: 'warm', verdict: 'x', vsub: 'Base.', coc: 6.4, dscr: 1.1, debt: 1, cashflow: 1 }, { marginOfSafety: 'tight', stressedCashflow: 10 }, { tgtCoc: 6, occPct: 60, occHighPct: null, priceForTarget: 250000, price: 250500, money: (n) => '$' + n });
+  ok(!/reaches your/.test(met.vsub) && !/No purchase price/.test(met.vsub), 'RV-3 no "reaches your target at" sentence when cash-on-cash already meets the target');
+  ok(/priceForTarget != null && coc < tgtCoc && priceForTarget < price \?/.test(rental) && /30-year loan/.test(rental) && /% of the loan\) \+ closing costs \(/.test(rental), 'RV-4 the breakdown shows the target price only on a miss, names the 30-year term, and says what points and closing are a percent of');
+  ok(/m\.capitalLeft < 0 \? \{ label: 'Cash Back Out', val: fmt\(-m\.capitalLeft\), cls: 'good', est: true \}/.test(brrr), 'RV-5 the BRRRR analyzer names cash that came back out, as the Pipeline card does');
+  const G = (a) => JSON.stringify(loc.addressGuess(a));
+  ok(G('100 Main St St Louis, MO') === '{"city":"St Louis","state":"MO"}' && G('100 Elm Ave St Paul, MN') === '{"city":"St Paul","state":"MN"}' && G('7 Elm St Terrace Park, OH') === '{"city":"Terrace Park","state":"OH"}'
+     && G('1 Peachtree St NE Atlanta, GA') === '{"city":"Atlanta","state":"GA"}' && G('5 Main St, Toronto, ON, CA') === 'null', 'RV-6 the city offer handles "St" as Saint, a directional before the city, and never offers a two-letter code as a city');
+  ok(loc.nearPlace('Clayton', ['Layton']) === null && loc.nearPlace('Indianapilis', ['Indianapolis']) === 'Indianapolis', 'RV-7 a correctly typed town that differs from a known one in its FIRST letter gets no "did you mean"');
+}
+
+// ── §REVIEW-2 · wholesaler and shared-page fixes from the pre-release reviews ──
+{ const ws = await import(JS + 'wholesale.js'), sv = await import(JS + 'sharedView.js');
+  const FIELDS = ['name', 'type', 'verdict', 'cls', 'date', 'updated', 'marketLabel', 'stats', 'data'];
+  const pub = (d) => JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, d[k]])));
+  // Street text typed into the City box never reaches the neutral name or the public analysis.
+  const a = ws.toStored(ws.hideAddress({ id: 1, name: 'X', type: 'flip', data: { addr: '412 Maple Hollow Rd', city: '412 Maple Hollow Rd, Charlotte', state: 'NC', ask: 1 } }));
+  const b = ws.toStored(ws.hideAddress({ id: 2, name: 'Y', type: 'flip', data: { addr: '', city: '412 Maple Hollow Rd', state: 'NC', ask: 1 } }));
+  ok(!/maple/i.test(pub(a)) && !/maple/i.test(pub(b)) && a.name === 'Fix & Flip · NC' && b.name === 'Fix & Flip · NC', 'RV-8 a street typed into City is not in the buyer-facing name or analysis: ' + a.name + ' / ' + b.name);
+  ok(ws.toOwner(a).data.city === '412 Maple Hollow Rd, Charlotte' && ws.toOwner(b).data.city === '412 Maple Hollow Rd', 'RV-9 the owner still sees what they typed in City');
+  // Address equal to the city: the city is blanked in public and comes back for the owner (it used to be lost).
+  const c = ws.toStored(ws.hideAddress({ id: 3, name: 'Z', type: 'flip', data: { addr: 'Myrtle Beach', city: 'Myrtle Beach', state: 'SC', ask: 1 } })), co = ws.toOwner(c);
+  ok(c.data.city === '' && co.data.city === 'Myrtle Beach' && co.data.addr === 'Myrtle Beach' && JSON.stringify(ws.toStored(co)) === JSON.stringify(c), 'RV-10 whatever the hide blanks at the top level is restored for the owner, and the round trip is stable');
+  const n = ws.toStored(ws.hideAddress({ id: 4, name: 'N', type: 'ltr', data: { addr: '9 Birch Lane', city: 'Memphis', state: 'TN', price: 1, more: { label: 'Lot at 9 BIRCH LANE rear', list: ['9 birch lane'] } } }));
+  ok(!/birch/i.test(pub(n)) && n.name === 'Long-term rental · Memphis, TN', 'RV-11 nested text that repeats the address is blanked too');
+  ok(ws.revealAddress(co).priv === undefined, 'RV-12 revealing removes every private copy (nothing left in priv when there is no contract price)');
+  // Shared page: values of the saved analysis are never printed as markup.
+  const evil = '<img src=x onerror=alert(1)>';
+  const h1 = sv.buildSharedDealHTML({ name: 'A', type: 'ltr', verdict: 'v', cls: 'warm', date: 'd', stats: [], data: { price: 1, down: evil } });
+  const h2 = sv.buildSharedDealHTML({ name: 'A', type: 'rental', verdict: 'v', cls: 'warm', date: 'd', stats: [], data: { price: 1, down: evil, occ: evil } });
+  const h3 = sv.buildSharedDealHTML({ name: 'A', type: 'flip', verdict: 'v', cls: 'warm', date: 'd', stats: [], data: { ask: 1, hold: evil, cc1: evil, cc2: evil } });
+  ok(![h1, h2, h3].some((h) => h.includes('<img')) && h1.includes('&lt;img'), 'RV-13 the shared page escapes down payment, occupancy, hold and cost percents');
+}
+
+// ── §REVIEW-3 · a stale tab cannot un-hide; Share waits for the save ─────────
+{ const st = src('docs/src/js/storage.js'), pl = src('docs/src/js/pipeline.js'), shs = src('docs/src/js/share.js');
+  ok(/async function keepServerHidden\(list, revealId\)/.test(st) && /const guarded = Date\.now\(\) - _syncedAt > FRESH_MS \? await keepServerHidden\(list, opts && opts\.revealId\) : list;/.test(st) && /const FRESH_MS = 15000;/.test(st)
+     && /if \(!s \|\| d\.id === revealId \|\| isAddressHidden\(d\)\) return d;/.test(st), 'RV-14 before a save from a copy older than 15 seconds the server\'s pipeline is read, and a deal hidden there stays hidden unless this save is the owner\'s own reveal');
+  ok(/return wsSave\(id, revealAddress, 'Address is now shown on your shared link', \{ revealId: id \}\);/.test(pl) && (pl.match(/revealId/g) || []).length === 1, 'RV-15 only the Reveal button passes the reveal');
+  ok(/if \(pipelineSaveInFlight\(\)\) \{ window\.showToast && window\.showToast\('Still saving your last change\. Tap Share again in a moment\.'/.test(shs), 'RV-16 Share waits while a change (a hide above all) is still on its way to the server');
+  ok(/setTimeout\(\(\) => \{ if \(btn\.dataset\.armed === '1'\) \{ delete btn\.dataset\.armed;/.test(pl), 'RV-17 an armed Reveal button disarms itself after a few seconds');
+  ok(/\.shared-card \.detail-row \.dv\{white-space:nowrap\}/.test(src('docs/shared.html')), 'RV-18 on the shared page a figure is never split from its minus sign');
+}
+
+// ── §RELEASE · the label ─────────────────────────────────────────────────────
+{ const v = JSON.parse(src('docs/version.json'));
+  ok(v.version === '3.5.0' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.0 with its release day: ' + v.version + ' ' + v.released);
 }
 
 console.log(`audit350: ${pass} passed, ${fail} failed`);

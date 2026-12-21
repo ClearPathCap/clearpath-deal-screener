@@ -151,7 +151,7 @@ const STREET_SUFFIX = new Set(['st', 'street', 'ave', 'avenue', 'av', 'rd', 'roa
   'hwy', 'highway', 'pl', 'place', 'pkwy', 'parkway', 'cir', 'circle', 'ter', 'terrace', 'trl', 'trail', 'sq', 'square', 'loop', 'run', 'row', 'pike', 'xing', 'crossing']);
 const UNIT_LINE = /^(apt|apartment|suite|ste|unit|bldg|building|floor|fl|lot|rm|room|#)\b/i;
 const ADMIN_LINE = /\b(county|parish|borough|township|twp|municipio)\.?$/i;
-const cityLike = (s) => /^[A-Za-z][A-Za-z .'\u2019-]{1,40}$/.test(s) && s.trim().split(/\s+/).length <= 4 && !UNIT_LINE.test(s) && !ADMIN_LINE.test(s) && !toStateCode(s);
+const cityLike = (s) => /^[A-Za-z][A-Za-z .'\u2019-]{2,40}$/.test(s) && s.trim().split(/\s+/).length <= 4 && !UNIT_LINE.test(s) && !ADMIN_LINE.test(s) && !toStateCode(s) && !/^[A-Z]{2,3}$/.test(s.trim());
 // "300 Greenwood Ave, Memphis, Tennessee" → { city: 'Memphis', state: 'TN' } (a spelled-out one-word state with no ZIP, which the
 // parser will not fill); "400 Birch St. Indianapolis, IN" → { city: 'Indianapolis', state: 'IN' } (no comma before the city).
 // null when the address does not end in a state, or no plausible city sits before it.
@@ -166,10 +166,16 @@ export function addressGuess(addr) {
   if (parts.length >= 3 && cityLike(prev)) return { city: prev, state: st };
   if (!/\d/.test(prev)) return null;
   const words = prev.split(/\s+/);
+  const isSuffix = (w) => STREET_SUFFIX.has(String(w || '').replace(/\./g, '').toLowerCase());
   let cut = -1;
-  words.forEach((w, i) => { if (STREET_SUFFIX.has(w.replace(/\./g, '').toLowerCase())) cut = i; });
-  if (cut < 1 || cut === words.length - 1 || words.length - cut - 1 > 3) return null;
-  const city = words.slice(cut + 1).join(' ');
+  words.forEach((w, i) => { if (isSuffix(w)) cut = i; });
+  // Two suffix words in a row ("Main St St Louis", "Elm Ave St Paul", "Elm St Terrace Park"): the second begins the city.
+  if (cut >= 2 && isSuffix(words[cut - 1])) cut -= 1;
+  if (cut < 1 || cut === words.length - 1) return null;
+  let rest = words.slice(cut + 1);
+  while (rest.length > 1 && /^(N|S|E|W|NE|NW|SE|SW)\.?$/i.test(rest[0])) rest = rest.slice(1);   // "Peachtree St NE Atlanta"
+  if (rest.length > 4) return null;
+  const city = rest.join(' ');
   return cityLike(city) ? { city, state: st } : null;
 }
 function editDistance(a, b, max) {
@@ -193,6 +199,7 @@ export function nearPlace(typed, candidates) {
   const max = t.length >= 8 ? 2 : 1;
   let best = null, bestD = max + 1, tie = false;
   for (const c of list) {
+    if (c[0].toLowerCase() !== t[0]) continue;   // a typo rarely changes the first letter; "Clayton" is not a misspelt "Layton"
     const d = editDistance(t, c.toLowerCase(), max);
     if (d < bestD) { best = c; bestD = d; tie = false; } else if (d === bestD && d <= max) tie = true;
   }

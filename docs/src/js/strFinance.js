@@ -73,7 +73,7 @@ export function computeStr({ price, rent, down, occ, mgmt, pm, tax, maint, furni
 //   strong — it still pays its debt with room to spare (stressed DSCR ≥ 1.15; an all-cash deal that stays positive is strong)
 //   tight  — positive, but with less room than that
 export const STR_STRESS = { occPts: 0.05, revenue: 0.95, costs: 1.10, ratePts: 0.005, strongDscr: 1.15 };
-export const STR_STRESS_TEXT = 'occupancy −5 points, nightly rate −5%, costs +10%, rate +0.5%';
+export const STR_STRESS_TEXT = 'occupancy −5 points, revenue −5%, costs +10%, rate +0.5%';   // "revenue": the form asks for annual revenue, not a nightly rate
 export function computeStrStress(i) {
   const s = computeStr({ ...i,
     occ: Math.max(0, i.occ - STR_STRESS.occPts), rent: i.rent * STR_STRESS.revenue,
@@ -119,12 +119,16 @@ export function strVerdictWithStress(base, stress, ctx) {
   }
   if (cls !== 'hot') {
     const p = ctx.priceForTarget;
-    vsub += p != null && p < ctx.price ? ' It meets your target at about ' + ctx.money(p) + ' (est.), with every other figure as entered.'
-      : p == null ? ' No purchase price meets your target at these revenue and cost figures.' : '';
+    // Review findings: the price is the one where CASH-ON-CASH reaches the target (the verdict also weighs cap rate), and it is
+    // named only when cash-on-cash actually misses the target.
+    const misses = base.coc < ctx.tgtCoc;
+    vsub += misses && p != null && p < ctx.price ? ' Cash-on-cash reaches your ' + ctx.tgtCoc + '% target at about ' + ctx.money(p) + ' (est.), with every other figure as entered.'
+      : misses && p == null ? ' No purchase price reaches your target at these revenue and cost figures.' : '';
     if (cls === 'warm' && stressNote && base.cls !== 'hot') vsub += ' Also: ' + stressNote + '.';
   }
   if (ctx.occHighPct != null && ctx.occPct > ctx.occHighPct) {
-    vsub += ' Your occupancy (' + ctx.occPct + '%) is above this market’s usual range (up to ' + ctx.occHighPct + '%) — check it against booking data.';
+    // Walk-through finding: this caution was the fifth sentence under a "Strong" headline. It leads.
+    vsub = 'Check the occupancy first: ' + ctx.occPct + '% is above this market’s usual range (up to ' + ctx.occHighPct + '%), and every figure below depends on it. ' + vsub;
   }
   return { verdict, vsub, cls };
 }

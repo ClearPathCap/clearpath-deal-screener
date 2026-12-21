@@ -864,6 +864,7 @@ export function ltrEngineInput(data) {
     units: data.units, down: data.down, vac: data.vac, tax: data.tax, ins: data.ins,
     hoa: data.hoa, util: data.util == null ? 0 : data.util, maint: data.maint, pm: data.pm, capex: data.capex, rate: data.rate,
     amort: data.amort, points: data.points, cc: data.cc, target: data.target,
+    rehab: data.rehab,   // 3.5.0: the guidance must use the same repairs as the analysis it explains (0 / absent on older deals)
     selfManage: !!data.selfManage,
   };
 }

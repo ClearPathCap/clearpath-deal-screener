@@ -1,7 +1,7 @@
 // ─── Share: app + deal ────────────────────────────────────────────────────────
 
 import { fmt, pct } from './format.js';
-import { getDeals } from './storage.js';
+import { getDeals, pipelineSaveInFlight } from './storage.js';
 import { toStored, isAddressHidden } from './wholesale.js';
 import { supabase } from './supabaseClient.js';
 import { noteServerResult, serverUnreachable } from './connectivity.js';
@@ -95,6 +95,8 @@ export async function shareDeal(id) {
   // 3.5.0 wholesaler sharing: everything a share SENDS (the message, its title, the email subject, the summary text) is built
   // from the deal as the link holder will see it. For a deal whose address is hidden that is the neutral name with no
   // address (wholesale.js toStored); every other deal is unchanged.
+  // A change still on its way to the server (a hide above all) must land before a link goes out.
+  if (pipelineSaveInFlight()) { window.showToast && window.showToast('Still saving your last change. Tap Share again in a moment.', 3200); return; }
   const own = getDeals().find(d => d.id === id);
   if (!own) return;
   // The owner's notes ride on the summary text; on a hidden-address deal they stay home (they often name the street or seller).
@@ -123,7 +125,7 @@ export async function shareDeal(id) {
   if (!url) window.showToast && window.showToast(serverUnreachable() ? 'No connection — a share link can’t be made right now, so this shares the summary text instead.' : 'Share link unavailable right now — sharing the summary instead.');
   const opts = [
     url ? {
-      icon: shareIconSVG('copy'), name: 'Copy Share Link', desc: 'A read-only view of this deal',
+      icon: shareIconSVG('copy'), name: 'Copy Share Link', desc: isAddressHidden(own) ? 'A read-only view. The address is hidden' : 'A read-only view of this deal',
       action: () => { navigator.clipboard.writeText(url); window.showToast && window.showToast('Share link copied'); closeModal('modal-share-deal'); },
     } : null,
     {
@@ -167,7 +169,7 @@ export function buildDealSummaryText(d) {
   lines.push('');
   if (d.type === 'flip') {
     lines.push('FIX & FLIP ANALYSIS');
-    lines.push('Asking: ' + money(data.ask) + '  |  ARV: ' + money(data.arv));
+    lines.push((data.ws === true ? 'Price to you: ' : 'Asking: ') + money(data.ask) + '  |  ARV: ' + money(data.arv));
     lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : ''));
     { const d = data; lines.push('Financing: ' + ((d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)' : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash')); }   // 2026-12-10: the financing mode travels with the deal
     lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));

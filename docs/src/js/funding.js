@@ -36,6 +36,9 @@ export function buildCpcUrl(deal) {
                 annualUtilities:'annualUtilities',
                 vacancyPct:'vacancyPct', pmPct:'pmPct', maintPct:'maintPct', capexPct:'capexPct',
                 loanRate:'loanRate', amortYears:'amortYears', pointsPct:'pointsPct', closingPct:'closingPct',
+                // BRR-06 (owner ruling 2026-12-21): a BRRRR's purchase (bridge) loan, amount in dollars, rate and points
+                // in whole percents. Present only on a BRRRR with a purchase loan entered.
+                acqLoan:'acqLoan', acqRate:'acqRate', acqPoints:'acqPoints',
                 screenerNoi:'screenerNoi', screenerDscr:'screenerDscr',
                 screenerCashFlowAnnual:'screenerCashFlowAnnual', screenerCashFlowMonthly:'screenerCashFlowMonthly',
                 screenerCapRate:'screenerCapRate', screenerVerdict:'screenerVerdict' };

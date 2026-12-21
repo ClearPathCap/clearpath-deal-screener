@@ -370,6 +370,10 @@ function buildDealParams(r) {
       band:    r.band || propertyBand(r.units),
       ...econHandoff(r),
       loanRate: r.refiRate, amortYears: r.refiAmort, closingPct: r.reficost,
+      // BRR-06 (owner ruling 2026-12-21, "Yes, both loans"): a BRRRR request covers the purchase (bridge) loan as well as the
+      // refinance. Three ADDITIVE keys, sent only when the investor entered a purchase loan; `loan` stays the refinance, so
+      // today's CPC form (which reads its own named keys and ignores the rest) behaves exactly as before.
+      ...(r.acqLoan > 0 ? { acqLoan: Math.round(r.acqLoan), acqRate: r.acqRate, acqPoints: r.acqPoints } : {}),
       addr:    r.addr || undefined,
       city, state,
       purpose: 'brrr',                 // → CPC "DSCR / Rental Hold"

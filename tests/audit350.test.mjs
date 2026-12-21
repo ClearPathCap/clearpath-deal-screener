@@ -254,5 +254,17 @@ const strf = await import(JS + 'strFinance.js');
   ok(/funding stays free on every tier\./.test(main), 'ACCT-02 (not changed) the ratified plans sentence is untouched');
 }
 
+// ── §BRR-06 · the funding request carries both loans ─────────────────────────
+{ const fu = await import(JS + 'funding.js'), cp = src('docs/src/js/clearpath.js');
+  const url = fu.buildCpcUrl({ pp: 120000, rehab: 33000, arv: 220000, loan: 165000, purpose: 'brrr', exit: 'brrr', acqLoan: 120000, acqRate: 10, acqPoints: 2 });
+  const q = new URL(url).searchParams;
+  ok(q.get('loan') === '165000' && q.get('acqLoan') === '120000' && q.get('acqRate') === '10' && q.get('acqPoints') === '2' && q.get('purpose') === 'brrr',
+     'BRR-06a a BRRRR request carries the purchase loan (amount, rate, points) beside the refinance; `loan` is still the refinance');
+  const none = new URL(fu.buildCpcUrl({ pp: 120000, rehab: 33000, arv: 220000, loan: 165000, purpose: 'brrr', exit: 'brrr' })).searchParams;
+  ok(!none.has('acqLoan') && !none.has('acqRate') && !none.has('acqPoints'), 'BRR-06b an all-cash purchase sends none of the three keys (the link is the 3.4.2 link)');
+  ok(/\.\.\.\(r\.acqLoan > 0 \? \{ acqLoan: Math\.round\(r\.acqLoan\), acqRate: r\.acqRate, acqPoints: r\.acqPoints \} : \{\}\),/.test(cp) && (cp.match(/acqLoan: Math\.round/g) || []).length === 1,
+     'BRR-06c only the BRRRR branch adds them, and only when a purchase loan was entered');
+}
+
 console.log(`audit350: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

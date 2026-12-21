@@ -476,6 +476,8 @@ export function rfOpenFullAnalyzer(opts = {}) {
 function navigate(c) {
   if (_deps.showPage) _deps.showPage(c.page);
   if (c.view && _deps.switchRentalView) _deps.switchRentalView(c.view, $('subtab-' + c.view));
+  // RF-07 (owner phone audit 2026-12-21): the analyzer opens where the carried figures leave off, not at its first step.
+  if (_deps.afterOpen) { try { _deps.afterOpen(c.type); } catch { /* the analyzer still opens */ } }
 }
 // The confirmation sheet's two answers. Cancel closes it and changes nothing.
 // RF-P1 H1 (Dan / GPT, 2026-12-02): the pending transfer is taken BEFORE the sheet closes, and every other way the

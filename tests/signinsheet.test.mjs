@@ -28,7 +28,9 @@ ok(/<label class="sheet-field-label" id="signin-label" for="signin-email">Email<
 // RE-PINNED 2026-12-15 (DF-SIGNIN-NOTICE, Aaron): the field also points to the notice under the hint (law: tests/signinnotice).
 ok(/id="signin-email"[^>]*aria-describedby="signin-hint signin-notice"/.test(sheet) && /<p id="signin-hint" class="signin-hint">No password\. We'll email you a code to sign in\.<\/p>/.test(sheet),
    'A2 one short hint says what happens next, and the field points to it');
-ok(/<label class="sheet-field-label" for="redeem-code-input">Have a code\?<\/label>/.test(sheet) && pos('for="redeem-code-input"') < pos('id="redeem-code-input"'),
+// RE-PINNED 2026-12-21 (release 3.5.0, owner phone audit ACCT-05): the sheet had two different "codes" (the emailed sign-in code
+// and this one), so the label names which: "Have a promo code?". Same element, same style, same position.
+ok(/<label class="sheet-field-label" for="redeem-code-input">Have a promo code\?<\/label>/.test(sheet) && pos('for="redeem-code-input"') < pos('id="redeem-code-input"'),
    'A3 #redeem-code-input has a visible label, in the same sentence-case style as Email');
 ok(/<label for="signin-code" class="sr-only">Sign-in code from your email<\/label>/.test(sheet) && /id="signin-code-title" class="signin-code-title" hidden>Enter the code from your email</.test(sheet),
    'A4 the code field keeps its name and the visible heading of its step');
@@ -62,7 +64,10 @@ ok(!/:not\(#modal-upgrade\)/.test(css), 'C1 the sign-in sheet is no longer exclu
 { const narrow = (css.match(/@media \(max-width:480px\)\{[\s\S]*?\n\}/g) || []).find(b => b.includes('#signin-email,#signin-code{font-size:16px}')) || '';
   ok(/#signin-email,#signin-email-step \.btn-redeem-fixed,#signin-code-step \.btn-redeem-fixed\{height:48px\}/.test(narrow) && /#signin-email,#signin-code\{font-size:16px\}/.test(narrow),
      'C3 on a narrow phone the field and its button are 48px tall; 16px text still prevents iOS zoom'); }
-ok(/\.signin-help \.signin-sent\{display:block\}/.test(css) && /<span class="signin-sent">Sent to <strong id="signin-sent-to"><\/strong><\/span><span class="signin-actions">/.test(sheet),
+// RE-PINNED 2026-12-21 (release 3.5.0, owner phone audit ACCT-01: Aaron's sign-in code "landed in my spam or junk folder"): one
+// line of copy between the two existing lines says where to look. No sign-in behaviour changes; the two lines and their order stay.
+ok(/\.signin-help \.signin-sent\{display:block\}/.test(css) && /\.signin-help \.signin-junk\{display:block;margin-top:2px\}/.test(css)
+   && /<span class="signin-sent">Sent to <strong id="signin-sent-to"><\/strong><\/span><span class="signin-junk">Not there in a minute\? Check your junk or spam folder\.<\/span><span class="signin-actions">/.test(sheet),
    'C4 the code step\'s helper reads as two lines: where the code went, then its two actions');
 
 console.log('— §D keyboard and screen readers —');
@@ -143,7 +148,11 @@ if (have) {
   const UW2_NEW = ['docs/src/js/propertyTax.js', 'docs/src/js/dealMarket.js', 'docs/src/js/uwSteps.js', 'docs/src/js/location.js'];
   // RE-PINNED wave 2026-12-13 (Guide mode redesign, owner direction §3): two NEW display-only modules — the term dictionary and
   // its tappable-term sheet. Read-only (pinned by tests/wave1213 G15); absent at 66bfeec, like the other new modules.
-  const WAVE_NEW = ['docs/src/js/guideTerms.js', 'docs/src/js/guideTips.js'];   // DF-LOCATION (owner direction 2026-12-10)
+  const WAVE_NEW = ['docs/src/js/guideTerms.js', 'docs/src/js/guideTips.js'];
+  // RE-PINNED 2026-12-21 (release 3.5.0, owner phone audit and the wholesaler ruling): two NEW display / storage-shape modules,
+  // neither of them sign-in code: dealStats.js (the three headline figures of a saved deal, shared by the Pipeline card and the
+  // shared page) and wholesale.js (the hidden-address form of a saved deal). Each qualifies only while ABSENT at the base.
+  const AUDIT_NEW = ['docs/src/js/dealStats.js', 'docs/src/js/wholesale.js'];   // DF-LOCATION (owner direction 2026-12-10)
   // RE-PINNED 2026-12-14 (release 3.3.0, Aaron's direction on GPT's recommendation): docs/version.json is a release label that
   // nothing reads (update.js is a stub; docs/ has no service worker). It may differ from 66bfeec only in its two values: one
   // line holding exactly the keys "version" (x.y.z) and "released" (YYYY-MM-DD). Any other key, shape or file stays forbidden.
@@ -222,7 +231,7 @@ if (have) {
   // file's edits. Undone, each must be the base byte for byte.
   // RE-PINNED 2026-12-15 (release 3.4.2): the privacy page may differ by exactly the new pinned text (tests/_privacy342.mjs), and
   // the three CRM relay / migration files only while byte-identical to their pins (tests/_r32_pins.mjs). Neither is switched on here.
-  const allowed = (f) => ALLOWED.includes(f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
+  const allowed = (f) => ALLOWED.includes(f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || (AUDIT_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

@@ -246,7 +246,7 @@ export const RF_FULL_NOTE_END = Object.freeze({
 export function rfTaxRate(state) {
   const mk = state.market;
   // DF-TAX-AUDIT N1 (fix 2026-12-14): Rapid Fire has no unit count, so a Tennessee market carries the multi-unit caveat itself.
-  const tn = mk && /,\s*TN$/.test(mk.label) ? ' (Tennessee taxes two or more rental units as commercial property: 40% of value assessed, not 25%)' : '';
+  const tn = mk && /,\s*TN$/.test(mk.label) ? ' (if this has two or more rental units, Tennessee taxes it as commercial property: about 60% more)' : '';
   if (mk && mk.taxPct != null) return { pct: mk.taxPct, source: 'market', label: 'Tax rate: ' + mk.label + ' data' + tn };
   return { pct: RF_TAX_FALLBACK_PCT, source: 'fallback',
            label: mk ? 'Tax rate: flat estimate (no tax data for ' + mk.label + ')' + tn

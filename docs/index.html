@@ -1280,9 +1280,19 @@
   </div>
   <div style="padding:0 20px">
 
+    <!-- GUIDE-05 (owner phone audit 2026-12-21): the Guide is about eleven phone screens; these jump to a section. -->
+    <nav class="guide-jump" aria-label="Guide sections">
+      <button type="button" class="filter-pill" onclick="document.getElementById('g-arv').scrollIntoView({behavior:'smooth',block:'start'})">ARV</button>
+      <button type="button" class="filter-pill" onclick="document.getElementById('g-repairs').scrollIntoView({behavior:'smooth',block:'start'})">Repairs</button>
+      <button type="button" class="filter-pill" onclick="document.getElementById('g-formulas').scrollIntoView({behavior:'smooth',block:'start'})">Formulas</button>
+      <button type="button" class="filter-pill" onclick="document.getElementById('g-intel').scrollIntoView({behavior:'smooth',block:'start'})">Market intel</button>
+      <button type="button" class="filter-pill" onclick="document.getElementById('g-lending').scrollIntoView({behavior:'smooth',block:'start'})">Lending</button>
+      <button type="button" class="filter-pill" onclick="document.getElementById('g-risk').scrollIntoView({behavior:'smooth',block:'start'})">Risk</button>
+    </nav>
+
     <!-- ── FREE: How to Estimate ARV ──────────────────────────────── -->
     <div class="guide-section">
-      <h3>How to Estimate ARV</h3>
+      <h3 id="g-arv">How to Estimate ARV</h3>
       <div class="guide-item">
         <div class="gi-label">Step 1 — Find comps</div>
         <div class="gi-note">Search Zillow/Redfin for sold homes within 0.5 miles, same bed/bath count, sold in last 90 days. Fully updated condition only.</div>
@@ -1304,7 +1314,7 @@
 
     <!-- ── FREE: Repair Cost Basics ───────────────────────────────── -->
     <div class="guide-section">
-      <h3>How to Estimate Repair Costs</h3>
+      <h3 id="g-repairs">How to Estimate Repair Costs</h3>
       <div class="guide-item">
         <div class="gi-label">Light cosmetic (self-perform)</div>
         <div class="gi-val">$12–22/sqft</div>
@@ -1333,13 +1343,13 @@
 
     <!-- ── FREE: Key Formulas & Glossary ──────────────────────────── -->
     <div class="guide-section">
-      <h3>Key Formulas &amp; Definitions</h3>
+      <h3 id="g-formulas">Key Formulas &amp; Definitions</h3>
       <div class="guide-item">
         <div class="gi-label">ARV — After Repair Value</div>
         <div class="gi-note">What the property will sell for after all repairs and updates are complete. This is your exit number — everything else is calculated from it.</div>
       </div>
       <div class="guide-item">
-        <div class="gi-label">MAO — Maximum Allowable Offer (the 70% rule)</div>
+        <div class="gi-label">The 70% rule (also called MAO, maximum allowable offer)</div>
         <div class="gi-val">(ARV × 0.70) − Repairs</div>
         <div class="gi-note">A quick screening ceiling: the most many investors would pay before running full numbers (75% when you do the work yourself). It is not your profit target — DealFit's "Max price for your target" uses your own costs and minimum profit, and your walk-away price is the lower of the two.</div>
       </div>
@@ -1386,14 +1396,14 @@
 
     <!-- ── Your Market Intel — region-keyed, generated from markets.js (item 4) ── -->
     <div class="guide-section">
-      <h3>Your Market Intel</h3>
+      <h3 id="g-intel">Your Market Intel</h3>
       <p class="gi-note" id="guide-intel-freshness">Benchmarks were compiled by DealFit from public sources such as Redfin, AirDNA, Zumper and RentCafe, last updated May 26, 2026. They are planning figures for screening a deal — not live listings, appraisals or verified facts about a property.</p>
     </div>
     <div id="guide-market-intel"></div>
 
     <!-- ── FREE: Private Money Basics — funnel content reads better after value ── -->
     <div class="guide-section">
-      <h3>Private Money Lending Basics</h3>
+      <h3 id="g-lending">Private Money Lending Basics</h3>
       <div class="guide-item">
         <div class="gi-label">Metrics to have ready for a private money request</div>
         <div class="gi-val">LTV · ARV · Borrower experience · Exit strategy</div>
@@ -1412,7 +1422,7 @@
 
     <!-- ── FREE: How DealFit evaluates risk — links to the public tool pages ── -->
     <div class="guide-section">
-      <h3>How DealFit Evaluates Risk</h3>
+      <h3 id="g-risk">How DealFit Evaluates Risk</h3>
       <div class="guide-item">
         <div class="gi-label">Stress test + margin of safety</div>
         <div class="gi-note">Every analysis &mdash; Fix &amp; Flip, Short-Term, Long-Term and BRRRR &mdash; is re-run under fixed downside haircuts and graded Strong, Tight or Fails. <a href="/risk-evaluation/" target="_blank" rel="noopener" class="hint-link">How the risk evaluation works &rarr;</a></div>
@@ -1430,6 +1440,7 @@
       <p class="gi-note">DealFit is built by Clear Path Capital, a veteran-owned private-money brokerage led by Aaron Leach, Founder, and Monika Leach, Co-Founder and Director of Operations. They made DealFit so real estate investors can run the numbers, see the risks plainly and make informed decisions before they commit to a deal.</p>
       <a class="btn-redeem founders-btn" id="guide-founders-link" href="https://clearpathcapfunding.com/about" target="_blank" rel="noopener" aria-label="Meet Our Founders — opens Clear Path Capital’s About page in a new tab">Meet Our Founders</a>
     </div>
+    <p class="app-version" id="app-version" aria-live="off"></p>
 
 
   </div>
@@ -1584,19 +1595,19 @@
           <input type="text" id="signin-code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="64" placeholder="Enter your code" spellcheck="false" aria-describedby="signin-msg" onkeydown="if(event.key==='Enter')verifySignInCode()">
           <button class="btn-redeem btn-redeem-fixed" id="signin-verify-btn" onclick="verifySignInCode()">Verify</button>
         </div>
-        <div id="signin-code-help" class="signin-help" style="display:none"><span class="signin-sent">Sent to <strong id="signin-sent-to"></strong></span><span class="signin-actions"><button type="button" class="signin-link" id="signin-resend" onclick="resendSignInCode()">Send a new code</button><button type="button" class="signin-link" onclick="changeSignInEmail()">Use a different email</button></span></div>
+        <div id="signin-code-help" class="signin-help" style="display:none"><span class="signin-sent">Sent to <strong id="signin-sent-to"></strong></span><span class="signin-junk">Not there in a minute? Check your junk or spam folder.</span><span class="signin-actions"><button type="button" class="signin-link" id="signin-resend" onclick="resendSignInCode()">Send a new code</button><button type="button" class="signin-link" onclick="changeSignInEmail()">Use a different email</button></span></div>
         <div id="signin-link-step" class="signin-help" style="display:none"><button type="button" class="btn-redeem" id="signin-link-btn" onclick="finishLinkSignIn()">Finish signing in</button> <span>to DealFit with the link from your email.</span></div>
         <div id="signin-msg" class="redeem-msg" role="status" aria-live="polite"></div>
       </div>
       <div id="account-row" style="display:none">
-        <div class="redeem-label">Signed in as <strong id="account-email"></strong> · <a href="#" class="sign-out-link" onclick="signOutAccount();return false;" style="color:var(--accent);text-decoration:underline">Sign out</a></div>
+        <div class="redeem-label">Signed in as <strong id="account-email"></strong> <a href="#" class="sign-out-link" onclick="signOutAccount();return false;" style="color:var(--accent);text-decoration:underline">Sign out</a></div>
         <div id="account-plan-unverified" class="gi-offline" role="status" hidden>Couldn’t check your plan with DealFit’s server, so premium features stay off until it reconnects. <button type="button" class="net-status-retry" onclick="retryConnection()">Retry</button></div>
       </div>
     </div>
 
     <!-- Redeem code — server-validated comp / testing access -->
     <div class="redeem-block" id="redeem-block">
-      <label class="sheet-field-label" for="redeem-code-input">Have a code?</label>
+      <label class="sheet-field-label" for="redeem-code-input">Have a promo code?</label>
       <div class="redeem-row">
         <input type="text" id="redeem-code-input" placeholder="Enter code" autocomplete="off" autocapitalize="characters" spellcheck="false" onkeydown="if(event.key==='Enter')redeemTierCode()">
         <button class="btn-redeem btn-redeem-quiet" onclick="redeemTierCode()">Redeem</button>

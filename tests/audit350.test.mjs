@@ -233,5 +233,26 @@ const strf = await import(JS + 'strFinance.js');
   ok(/Gross rent at full occupancy/.test(str) && /Occupancy used/.test(str) && /Stress test: cash flow if things go worse/.test(str) && /\u2212\$2,200\/yr/.test(str), 'SHARE-02b a shared short-term rental shows rent, occupancy and the stress test');
 }
 
+// ── §GUIDE / §ACCT / §RF / §GEN · smaller items ──────────────────────────────
+{ const main = src('docs/src/js/main.js'), pl = src('docs/src/js/pipeline.js'), rf = src('docs/src/js/rapidFire.js'), rfv = src('docs/src/js/rapidFireView.js');
+  ok(/The calculator's quick rule stays at 70% \(75% if you do the work yourself\)\./.test(main) && /The calculator works out your own property's holding cost and shows loan cost on its own line, so the two will differ\./.test(main),
+     'GUIDE-02 / GUIDE-03 the Guide\'s market ranges say how they relate to the calculator\'s own figures');
+  ok(/\$\{flip\.repairLow\}–\$\{flip\.repairHigh\}\/sqft/.test(main) && /The 70% rule \(also called MAO, maximum allowable offer\)/.test(html), 'GUIDE-06 the Guide writes the unit one way and leads with the calculator\'s name for the rule');
+  ok(/<nav class="guide-jump" aria-label="Guide sections">/.test(html) && ['g-arv', 'g-repairs', 'g-formulas', 'g-intel', 'g-lending', 'g-risk'].every((id) => html.includes('<h3 id="' + id + '">') && html.includes("getElementById('" + id + "').scrollIntoView")),
+     'GUIDE-05 six jump links at the top of the Guide, each to a section that exists');
+  ok(/#page-guide \.guide-section>p\{font-size:12px/.test(css), 'GUIDE-04 the Guide\'s intro paragraphs use the Guide\'s small body size');
+  ok(/<p class="app-version" id="app-version"/.test(html) && /fetch\('version\.json', \{ cache: 'no-store' \}\)/.test(main) && /el\.textContent = 'DealFit ' \+ v\.version/.test(main), 'GEN-01 the running version is printed at the foot of the Guide, from version.json');
+  ok(/const text = label \? 'Your selected region: ' \+ label : 'Your selected market region';/.test(main) && /first\.textContent !== text\) first\.textContent = text;/.test(main), 'GEN-05 "Market for this deal" names the selected region (text only; the option\'s value stays empty)');
+  ok(/<span class="signin-junk">Not there in a minute\? Check your junk or spam folder\.<\/span>/.test(html), 'ACCT-01 the code step says to check junk or spam');
+  ok(/#account-email\{text-transform:none;letter-spacing:0;overflow-wrap:anywhere\}/.test(css) && !/<strong id="account-email"><\/strong> · /.test(html), 'ACCT-04 the signed-in email is in normal case and wraps; no stray dot before Sign out');
+  ok(/for="redeem-code-input">Have a promo code\?<\/label>/.test(html), 'ACCT-05 the redeem box says "promo code"');
+  ok(/fr\.style\.display = isSignedIn\(\) \? '' : 'none';/.test(pl), 'ACCT-09 no filter buttons above a locked pipeline');
+  ok(/if \(_deps\.afterOpen\) \{ try \{ _deps\.afterOpen\(c\.type\); \}/.test(rfv) && /afterOpen: \(type\) => \{ if \(type === 'flip' && typeof uwShow === 'function'\) \{ uwShow\(6\);/.test(main), 'RF-07 Rapid Fire opens Fix & Flip on its last input step, not step 1');
+  ok(/\.rf-fin input\{width:20px;height:20px;accent-color:var\(--accent\)/.test(css), 'RF-05 both Rapid Fire checkboxes are the app\'s green');
+  ok(/if this has two or more rental units, Tennessee taxes it as commercial property: about 60% more/.test(rf), 'RF-12 the Tennessee caveat reads as a condition');
+  // The compliance sentence on the plans sheet is NOT changed by this build (ACCT-02 is an owner decision).
+  ok(/funding stays free on every tier\./.test(main), 'ACCT-02 (not changed) the ratified plans sentence is untouched');
+}
+
 console.log(`audit350: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

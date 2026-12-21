@@ -1395,3 +1395,19 @@ body.beginner-mode div.field-hint.pro-only{display:none}
    cut to "200 Test Shore Dr. —" when the button reads "Update Saved Deal". */
 .save-row input[type=text]{flex:1 1 100%}
 .save-row .btn-save{flex:1 1 100%}
+/* 3.5.0 · Field Guide and account sheet (owner phone audit 2026-12-21) */
+/* GUIDE-04: two intro paragraphs were set in the page's large body type; same size as the rest of the Guide. */
+#page-guide .guide-section>p{font-size:12px;line-height:1.5;color:var(--muted)}
+/* GUIDE-05: jump links */
+.guide-jump{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.guide-section h3{scroll-margin-top:72px}
+/* GEN-01: the running version, so a stale saved copy can be told from a current one */
+.app-version{margin:18px 0 0;text-align:center;font-size:11px;color:var(--muted);letter-spacing:.04em}
+.app-version:empty{display:none}
+/* ACCT-01 */
+.signin-help .signin-junk{display:block;margin-top:2px}
+/* ACCT-04: the signed-in email ran off the right edge in wide capitals */
+#account-email{text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+.redeem-label .sign-out-link{display:block;margin-top:6px}
+/* RF-05 (owner phone audit 2026-12-21): both Rapid Fire checkboxes use the app's green, at one size. */
+.rf-fin input{width:20px;height:20px;accent-color:var(--accent);vertical-align:middle;margin-right:6px}

@@ -63,7 +63,9 @@ const uw = src('docs/src/js/uwSteps.js');
   ok(/const maxOffer = arv \* \(self \? 0\.75 : 0\.70\) - rep;/.test(fin) && 230000 * 0.70 - 50000 === 111000
      && /ARV \$230,000 &#215; 70% = \$161,000, minus \$50,000 of repairs = \$111,000/.test(html) && /DealFit uses 75%, because your repair costs are lower/.test(html),
      'U10a the glossary explains the 70% / 75% rule in plain words with a worked example that matches the engine');
-  ok(/MAO — Maximum Allowable Offer \(the 70% rule\)/.test(html) && /It is not your profit target/.test(html) && !/The highest price you can pay and still hit your profit target\. Never offer more than your MAO/.test(html),
+  // Re-pin (3.5.0, owner phone audit GUIDE-06): "MAO" appears nowhere else in the app, so the Guide leads with the name the
+  // calculator uses and gives MAO as the other name. The explanation under it is unchanged.
+  ok(/The 70% rule \(also called MAO, maximum allowable offer\)/.test(html) && /It is not your profit target/.test(html) && !/The highest price you can pay and still hit your profit target\. Never offer more than your MAO/.test(html),
      'U10b the Guide no longer calls the 70% rule price the price that hits your profit target');
   // self-perform vs hired, from repair.js itself: market ranges self = 0.62 × hired (38% below); defaults 30–36% below
   const D = { light: [12, 22, 18, 35], mid: [28, 48, 42, 70], full: [60, 95, 90, 130] };

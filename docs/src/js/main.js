@@ -284,7 +284,33 @@ function relabelSaveButtons() {
     if ((btn.textContent === 'Save' || btn.textContent === 'Update Saved Deal') && btn.textContent !== want) btn.textContent = want;
   });
 }
+// GEN-01 (owner phone audit 2026-12-21): there was no way to tell a stale saved copy of the app from a current one. The
+// running version is printed in small print at the foot of the Guide, read from the same version.json the release ships.
+function showAppVersion() {
+  const el = document.getElementById('app-version');
+  if (!el || typeof fetch !== 'function') return;
+  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => {
+    if (v && /^\d+\.\d+\.\d+$/.test(String(v.version))) el.textContent = 'DealFit ' + v.version + (v.released ? ' · ' + v.released : '');
+  }).catch(() => {});
+}
+// GEN-05 (owner phone audit 2026-12-21): "Market for this deal" showed "Your selected market region" without saying which.
+// The first option now names it ("Your selected region: Myrtle Beach, SC"). Display text only: the option's value stays empty,
+// so which market a deal uses is decided exactly as before.
+function nameDefaultMarketOptions() {
+  let label = '';
+  try { const id = getActiveMarketId(); label = id ? String(getMarketLabel(id) || '') : ''; } catch { label = ''; }
+  const text = label ? 'Your selected region: ' + label : 'Your selected market region';
+  for (const p of ['f', 'v', 'l', 'b']) {
+    const sel = document.getElementById(p + '-deal-market'), first = sel && sel.querySelector ? sel.querySelector('option[value=""]') : null;
+    if (first && first.textContent !== text) first.textContent = text;
+  }
+}
 if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('DOMContentLoaded', showAppVersion);
+  document.addEventListener('focusin', nameDefaultMarketOptions);
+  document.addEventListener('pointerdown', nameDefaultMarketOptions, true);
+  setTimeout(nameDefaultMarketOptions, 1500);
+  if (document.readyState && document.readyState !== 'loading') showAppVersion();
   document.addEventListener('input', relabelSaveButtons);
   document.addEventListener('change', relabelSaveButtons);
 }
@@ -2623,9 +2649,12 @@ function buildRegionIntel(slug, tier, intel) {
 
   if (flip) {
     rows.push(`<div class="guide-item"><div class="gi-label">Median ARV · Days on market</div><div class="gi-val">$${Math.round(flip.medianArv / 1000)}k · ${flip.dom} days</div>${note(intel && intel.rehab_note)}</div>`);
-    rows.push(`<div class="guide-item"><div class="gi-label">Disciplined offer (ARV rule)</div><div class="gi-val">${Math.round(flip.arvRuleLow * 100)}–${Math.round(flip.arvRuleHigh * 100)}% of ARV − repairs</div></div>`);
-    rows.push(`<div class="guide-item"><div class="gi-label">Mid rehab (hired-out)</div><div class="gi-val">$${flip.repairLow}–${flip.repairHigh}/sf</div></div>`);
-    rows.push(`<div class="guide-item"><div class="gi-label">Typical monthly hold</div><div class="gi-val">$${flip.monthlyHoldLow.toLocaleString()}–$${flip.monthlyHoldHigh.toLocaleString()}</div></div>`);
+    // GUIDE-02 / GUIDE-03 / GUIDE-06 (owner phone audit 2026-12-21): say how these two market ranges relate to the calculator's
+    // own figures (the Guide said 62–66% where the tool uses 70%, and $2,350–$3,400 a month where the tool pre-filled $546),
+    // and write the unit one way ("/sqft").
+    rows.push(`<div class="guide-item"><div class="gi-label">Disciplined offer (ARV rule)</div><div class="gi-val">${Math.round(flip.arvRuleLow * 100)}–${Math.round(flip.arvRuleHigh * 100)}% of ARV − repairs</div><div class="gi-note">What disciplined buyers in this market tend to pay, for reference. The calculator's quick rule stays at 70% (75% if you do the work yourself).</div></div>`);
+    rows.push(`<div class="guide-item"><div class="gi-label">Mid rehab (hired-out)</div><div class="gi-val">$${flip.repairLow}–${flip.repairHigh}/sqft</div></div>`);
+    rows.push(`<div class="guide-item"><div class="gi-label">Typical monthly hold</div><div class="gi-val">$${flip.monthlyHoldLow.toLocaleString()}–$${flip.monthlyHoldHigh.toLocaleString()}</div><div class="gi-note">A rough market-wide range, sized from the median resale value. The calculator works out your own property's holding cost and shows loan cost on its own line, so the two will differ.</div></div>`);
   }
 
   // STR viability — free numbers from STR_MARKETS; analyst note from the server.
@@ -2934,6 +2963,8 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
                                   flipTarget: (() => { try { const m = getFlipMarket(id); return Math.max(10000, Math.round(((m && m.medianArv) || 300000) * 0.09 / 1000) * 1000); } catch { return null; } })(),
                                   // DF-RF-STR: the occupancy and nightly range the Short-Term analyzer starts this market with (rental.js strMarketStart)
                                   str: (() => { try { return strMarketStart(id); } catch { return null; } })() } : null; },
+  // RF-07: Fix & Flip opens on its last input step ("Profit target"), with every carried figure filled and Results one tap away.
+  afterOpen: (type) => { if (type === 'flip' && typeof uwShow === 'function') { uwShow(6); try { window.scrollTo(0, 0); } catch { /* not in a browser */ } } },
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 renderAllSlots();

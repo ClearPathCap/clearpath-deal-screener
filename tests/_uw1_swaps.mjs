@@ -508,6 +508,10 @@ export const UW1_SWAPS = {
 "    onOk = () => {\n      // Keep fields intact — only show brief confirmation (Section 5g)\n      window.showToast && window.showToast(resume ? RESUME_SAVED_MSG : 'Deal saved to pipeline');\n      return { status: 'saved' };"
 ],
 [
+"export function renderPipeline() {\n  const list = document.getElementById('pipeline-list');\n  // ACCT-09 (owner phone audit 2026-12-21): no filter buttons above a locked, empty pipeline.\n  { const fr = document.getElementById('pipeline-filters'); if (fr && fr.style) fr.style.display = isSignedIn() ? '' : 'none'; }\n\n  // Pipeline is account-scoped (Option A): signed-out users see a sign-in prompt,",
+"export function renderPipeline() {\n  const list = document.getElementById('pipeline-list');\n\n  // Pipeline is account-scoped (Option A): signed-out users see a sign-in prompt,"
+],
+[
 "  }\n\n  // PIPE-01 (owner phone audit 2026-12-21: \"no filter for long-term rental/holds or BRRR\"): one filter per deal type.\n  const all = getDeals();\n  let deals = all;\n  if (['flip', 'rental', 'ltr', 'brrr'].includes(pipelineFilter)) deals = deals.filter(d => d.type === pipelineFilter);\n  else if (pipelineFilter === 'hot')    deals = deals.filter(d => d.cls === 'hot');\n\n  if (!deals.length && all.length) {\n    list.innerHTML = stateHtml({ kind: 'empty', icon: '📋', title: 'No saved deals match this filter',\n      body: 'Tap All to see every deal in your pipeline.' });\n    return;\n  }\n  if (!deals.length) {\n    list.innerHTML = stateHtml({ kind: 'empty', icon: '📋', title: 'No deals saved yet',",
 "  }\n\n  let deals = getDeals();\n  if (pipelineFilter === 'flip')   deals = deals.filter(d => d.type === 'flip');\n  else if (pipelineFilter === 'rental') deals = deals.filter(d => d.type === 'rental');\n  else if (pipelineFilter === 'hot')    deals = deals.filter(d => d.cls === 'hot');\n\n  if (!deals.length) {\n    list.innerHTML = stateHtml({ kind: 'empty', icon: '📋', title: 'No deals saved yet',"
 ],

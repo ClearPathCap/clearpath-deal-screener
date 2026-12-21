@@ -354,6 +354,8 @@ export function toggleDeal(id) {
 
 export function renderPipeline() {
   const list = document.getElementById('pipeline-list');
+  // ACCT-09 (owner phone audit 2026-12-21): no filter buttons above a locked, empty pipeline.
+  { const fr = document.getElementById('pipeline-filters'); if (fr && fr.style) fr.style.display = isSignedIn() ? '' : 'none'; }
 
   // Pipeline is account-scoped (Option A): signed-out users see a sign-in prompt,
   // not a deal list. Analyzing deals and Get Funding stay login-free elsewhere.

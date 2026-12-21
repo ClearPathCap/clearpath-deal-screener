@@ -159,7 +159,9 @@ const { fmt } = await import('../docs/src/js/format.js');
   ok(/flipTarget: \(\(\) => \{ try \{ const m = getFlipMarket\(id\); return Math\.max\(10000, Math\.round\(\(\(m && m\.medianArv\) \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\); \} catch \{ return null; \} \}\)\(\)/.test(main)
      && /const target = Math\.max\(10000, Math\.round\(\(m\.medianArv \|\| 300000\) \* 0\.09 \/ 1000\) \* 1000\);/.test(src('docs/src/js/flip.js')), 'F03 the target is the analyzer\'s own rule (setFlipPreset), not a copy with new numbers');
   const tnLabel = R.rfTaxRate(R.rfSetMarket(R.rfInitialState(), { id: 'nashville-tn', label: 'Nashville, TN', taxRate: 0.0065 })).label;
-  ok(/Tennessee taxes two or more rental units as commercial property/.test(tnLabel) && !/Tennessee/.test(R.rfTaxRate(R.rfSetMarket(R.rfInitialState(), { id: 'charlotte-nc', label: 'Charlotte, NC', taxRate: 0.0089 })).label),
+  // Re-pin (3.5.0, owner phone audit RF-12): the caveat stays (Rapid Fire has no unit count) but reads as the condition it is;
+  // on a single house the old wording looked like a statement about that house.
+  ok(/if this has two or more rental units, Tennessee taxes it as commercial property: about 60% more/.test(tnLabel) && !/Tennessee/.test(R.rfTaxRate(R.rfSetMarket(R.rfInitialState(), { id: 'charlotte-nc', label: 'Charlotte, NC', taxRate: 0.0089 })).label),
      'F04 DF-TAX-AUDIT N1: Rapid Fire (no unit count) carries the Tennessee multi-unit caveat for a Tennessee market only');
 }
 

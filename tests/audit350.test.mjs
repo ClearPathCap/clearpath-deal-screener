@@ -138,5 +138,27 @@ const strf = await import(JS + 'strFinance.js');
      'RF-10 Rapid Fire carries the high repair estimate into the rental analyzers; nothing says "no repair field" any more');
 }
 
+// ── §LOC · location entry ────────────────────────────────────────────────────
+{ const loc = await import(JS + 'location.js'), cp = await import(JS + 'clearpath.js'), main = src('docs/src/js/main.js');
+  // The hardened address parser is untouched: a spelled-out one-word state with no ZIP still fills nothing (prefer blank over wrong).
+  ok(JSON.stringify(cp.parseCityState('300 test Greenwood Ave, Memphis, Tennessee')) === '{}' && JSON.stringify(cp.parseCityState('400 Test Birch st. Indianapolis, IN')) === '{}'
+     && JSON.stringify(cp.parseCityState('100 Test Lane, Charlotte, NC')) === JSON.stringify({ city: 'Charlotte', state: 'NC' }), 'LOC-a the address parser itself is unchanged (Aaron\'s two addresses still fill nothing; "…, Charlotte, NC" still fills)');
+  ok(JSON.stringify(loc.addressGuess('300 test Greenwood Ave, Memphis, Tennessee')) === JSON.stringify({ city: 'Memphis', state: 'TN' }), 'LOC-01 a spelled-out state with no ZIP is OFFERED: "Is this Memphis, TN?"');
+  ok(JSON.stringify(loc.addressGuess('400 Test Birch st. Indianapolis, IN')) === JSON.stringify({ city: 'Indianapolis', state: 'IN' }) && JSON.stringify(loc.addressGuess('6001 South Kings Hwy Myrtle Beach, SC 29575')) === JSON.stringify({ city: 'Myrtle Beach', state: 'SC' }),
+     'LOC-05 no comma before the city: the words after the street suffix are offered as the city');
+  ok([ '318 Greenwood Ave, Washington', '1234 Main St, Apt B, Washington', '55 Main St, Media, Delaware County, Pennsylvania', '12 Oak Ct, FL', 'no state here', '', '77 Birch St Indianapolis IN', '9 Elm St, Dallas' ].every((a) => loc.addressGuess(a) === null),
+     'LOC-b nothing is offered without a state at the end, for a unit or county line, or with no plausible city');
+  const P = ['Indianapolis', 'Fort Wayne', 'Evansville', 'Carmel', 'Fishers'];
+  ok(loc.nearPlace('Indianapilis', P) === 'Indianapolis' && loc.nearPlace('Fort Wane', P) === 'Fort Wayne' && loc.nearPlace('Carmal', P) === 'Carmel', 'LOC-04 a city one or two letters off a known place is offered: "Did you mean Indianapolis?"');
+  ok(loc.nearPlace('Indianapolis', P) === null && loc.nearPlace('indianapolis', P) === null && loc.nearPlace('Indy', P) === null && loc.nearPlace('Bloomington', P) === null && loc.nearPlace('Carmex', ['Carmel', 'Carmen']) === null,
+     'LOC-c no offer for a correct name, a short name, an unknown city, or a name equally close to two places');
+  ok(/function locSuggest\(p\)/.test(main) && /if \(!cv && !sv\) \{ const g = addressGuess\(addr\.value\);/.test(main) && /else if \(cv && sv\) \{ const n = nearPlace\(cv, placeSuggestions\(sv, knownPlaces\(\)\)\);/.test(main)
+     && /city\.value = offer\.city; city\.dataset\.userEdited = '1';/.test(main), 'LOC-d the form only OFFERS (both boxes blank → from the address; both filled → a near miss); a tap writes it as the investor\'s own entry');
+  ok(/'Add the ZIP and DealFit will suggest the county\.'/.test(main), 'LOC-03 with a city and state but no county or ZIP, the note says how to get a county suggestion');
+  ok(['f', 'v', 'l', 'b'].every((p) => new RegExp('id="' + p + '-zip"[^>]*autocomplete="off"').test(html) && new RegExp('<select id="' + p + '-state" autocomplete="off">').test(html) && new RegExp('id="' + p + '-addr"[^>]*autocomplete="off"').test(html)),
+     'LOC-06 the property\'s address, state and ZIP no longer ask the phone for the user\'s own contact address');
+  ok(/el\.dataset\.reqWatch = '1';/.test(main) && /if \(m && \/\^Required\/\.test\(m\.textContent\)\) m\.textContent = '';/.test(main), 'STR-09 a "Required" mark clears as soon as the box holds a figure');
+}
+
 console.log(`audit350: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

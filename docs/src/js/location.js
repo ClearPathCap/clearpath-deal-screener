@@ -141,3 +141,60 @@ export function countyForCity(state, city, jurisdictions) {
   const x = countySuggestion(state, city, jurisdictions);
   return x && !x.partial ? x.county : '';
 }
+
+// ─── 3.5.0 · owner phone audit 2026-12-21 (LOC-01 / LOC-04 / LOC-05) ───────────────────────────────────────────────────
+// One-tap SUGGESTIONS for City / State. The address parser (clearpath.js parseCityState) still fills nothing on a guess: it
+// prefers blank over wrong, because the state drives the tax estimate and Clear Path's own licensing review. When it leaves
+// the boxes blank, these two pure helpers say what the address or the typed city most likely means, and the investor
+// confirms with a tap. Nothing here writes a field.
+const STREET_SUFFIX = new Set(['st', 'street', 'ave', 'avenue', 'av', 'rd', 'road', 'dr', 'drive', 'ln', 'lane', 'blvd', 'boulevard', 'ct', 'court', 'way', 'wy',
+  'hwy', 'highway', 'pl', 'place', 'pkwy', 'parkway', 'cir', 'circle', 'ter', 'terrace', 'trl', 'trail', 'sq', 'square', 'loop', 'run', 'row', 'pike', 'xing', 'crossing']);
+const UNIT_LINE = /^(apt|apartment|suite|ste|unit|bldg|building|floor|fl|lot|rm|room|#)\b/i;
+const ADMIN_LINE = /\b(county|parish|borough|township|twp|municipio)\.?$/i;
+const cityLike = (s) => /^[A-Za-z][A-Za-z .'\u2019-]{1,40}$/.test(s) && s.trim().split(/\s+/).length <= 4 && !UNIT_LINE.test(s) && !ADMIN_LINE.test(s) && !toStateCode(s);
+// "300 Greenwood Ave, Memphis, Tennessee" → { city: 'Memphis', state: 'TN' } (a spelled-out one-word state with no ZIP, which the
+// parser will not fill); "400 Birch St. Indianapolis, IN" → { city: 'Indianapolis', state: 'IN' } (no comma before the city).
+// null when the address does not end in a state, or no plausible city sits before it.
+export function addressGuess(addr) {
+  let s = String(addr || '').replace(/[\r\n;\t]+/g, ',').trim().replace(/[\s,]+$/, '');
+  s = s.replace(/[ ,]+\d{5}(?:-?\d{4})?\s*$/, '').trim().replace(/[\s,]+$/, '');
+  const parts = s.split(',').map(p => p.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const st = toStateCode(parts[parts.length - 1]);
+  if (!st) return null;
+  const prev = parts[parts.length - 2];
+  if (parts.length >= 3 && cityLike(prev)) return { city: prev, state: st };
+  if (!/\d/.test(prev)) return null;
+  const words = prev.split(/\s+/);
+  let cut = -1;
+  words.forEach((w, i) => { if (STREET_SUFFIX.has(w.replace(/\./g, '').toLowerCase())) cut = i; });
+  if (cut < 1 || cut === words.length - 1 || words.length - cut - 1 > 3) return null;
+  const city = words.slice(cut + 1).join(' ');
+  return cityLike(city) ? { city, state: st } : null;
+}
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let rowMin = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < rowMin) rowMin = cur[j]; }
+    if (rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// A typed city that is one or two letters away from exactly ONE place DealFit knows in that state ("Indianapilis" →
+// "Indianapolis"). null when it matches a known place, is too short to judge, or is equally close to two places.
+export function nearPlace(typed, candidates) {
+  const t = String(typed || '').trim().toLowerCase();
+  if (t.length < 5) return null;
+  const list = [...new Set((candidates || []).map(c => String(c || '').trim()).filter(Boolean))];
+  if (list.some(c => c.toLowerCase() === t)) return null;
+  const max = t.length >= 8 ? 2 : 1;
+  let best = null, bestD = max + 1, tie = false;
+  for (const c of list) {
+    const d = editDistance(t, c.toLowerCase(), max);
+    if (d < bestD) { best = c; bestD = d; tie = false; } else if (d === bestD && d <= max) tie = true;
+  }
+  return best && bestD <= max && !tie ? best : null;
+}

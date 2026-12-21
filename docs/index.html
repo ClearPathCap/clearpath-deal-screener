@@ -344,7 +344,7 @@
     <div class="ms-body">
   <div class="field full">
     <label for="f-addr">Address <span>(optional)</span></label>
-    <input type="text" id="f-addr" placeholder="e.g. 123 Oak Street, Charlotte NC">
+    <input type="text" id="f-addr" placeholder="e.g. 123 Oak Street, Charlotte NC" autocomplete="off">
   </div>
   <!-- Wave A · A1 (2026-09-06): structured City / State — auto-filled from the address when the parse is confident, never over the user's own edit; these are what the CPC handoff sends. -->
   <div class="field-row">
@@ -354,7 +354,7 @@
     </div>
     <div class="field">
       <label for="f-state">State <span>(optional)</span></label>
-      <select id="f-state" autocomplete="address-level1"><option value="">Choose state</option></select>
+      <select id="f-state" autocomplete="off"><option value="">Choose state</option></select>
     </div>
   </div>
   <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
@@ -365,7 +365,7 @@
     </div>
     <div class="field">
       <label for="f-zip">ZIP <span>(optional)</span></label>
-      <input type="text" id="f-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+      <input type="text" id="f-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="off">
     </div>
   </div>
   <div class="field full"><div class="field-hint" id="f-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>
@@ -529,7 +529,7 @@
   <div class="slabel">Property Info</div>
   <div class="field full">
     <label for="v-addr">Address <span>(optional)</span></label>
-    <input type="text" id="v-addr" placeholder="e.g. 6001 South Kings Hwy, Myrtle Beach SC">
+    <input type="text" id="v-addr" placeholder="e.g. 6001 South Kings Hwy, Myrtle Beach SC" autocomplete="off">
   </div>
   <!-- Wave A · A1 (2026-09-06): structured City / State — auto-filled from the address when the parse is confident, never over the user's own edit; these are what the CPC handoff sends. -->
   <div class="field-row">
@@ -539,7 +539,7 @@
     </div>
     <div class="field">
       <label for="v-state">State <span>(optional)</span></label>
-      <select id="v-state" autocomplete="address-level1"><option value="">Choose state</option></select>
+      <select id="v-state" autocomplete="off"><option value="">Choose state</option></select>
     </div>
   </div>
   <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
@@ -550,7 +550,7 @@
     </div>
     <div class="field">
       <label for="v-zip">ZIP <span>(optional)</span></label>
-      <input type="text" id="v-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+      <input type="text" id="v-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="off">
     </div>
   </div>
   <div class="field full"><div class="field-hint" id="v-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>
@@ -733,7 +733,7 @@
     <div class="slabel">Property Info</div>
     <div class="field full">
       <label for="l-addr">Address <span>(optional)</span></label>
-      <input type="text" id="l-addr" placeholder="e.g. 318 Greenwood Ave, Memphis TN">
+      <input type="text" id="l-addr" placeholder="e.g. 318 Greenwood Ave, Memphis TN" autocomplete="off">
     </div>
     <!-- Wave A · A1 (2026-09-06): structured City / State — auto-filled from the address when the parse is confident, never over the user's own edit; these are what the CPC handoff sends. -->
     <div class="field-row">
@@ -743,7 +743,7 @@
       </div>
       <div class="field">
         <label for="l-state">State <span>(optional)</span></label>
-        <select id="l-state" autocomplete="address-level1"><option value="">Choose state</option></select>
+        <select id="l-state" autocomplete="off"><option value="">Choose state</option></select>
       </div>
     </div>
     <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
@@ -754,7 +754,7 @@
       </div>
       <div class="field">
         <label for="l-zip">ZIP <span>(optional)</span></label>
-        <input type="text" id="l-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+        <input type="text" id="l-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="off">
       </div>
     </div>
     <div class="field full"><div class="field-hint" id="l-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>
@@ -930,7 +930,7 @@
     <div class="slabel">Acquisition</div>
     <div class="field full">
       <label for="b-addr">Address <span>(optional)</span></label>
-      <input type="text" id="b-addr" placeholder="e.g. 77 Birch St, Indianapolis IN">
+      <input type="text" id="b-addr" placeholder="e.g. 77 Birch St, Indianapolis IN" autocomplete="off">
     </div>
     <!-- Wave A · A1 (2026-09-06): structured City / State — auto-filled from the address when the parse is confident, never over the user's own edit; these are what the CPC handoff sends. -->
     <div class="field-row">
@@ -940,7 +940,7 @@
       </div>
       <div class="field">
         <label for="b-state">State <span>(optional)</span></label>
-        <select id="b-state" autocomplete="address-level1"><option value="">Choose state</option></select>
+        <select id="b-state" autocomplete="off"><option value="">Choose state</option></select>
       </div>
     </div>
     <!-- DF-LOCATION (owner direction 2026-12-10): County and ZIP are optional; a missing piece only lowers the accuracy note, never blocks. -->
@@ -951,7 +951,7 @@
       </div>
       <div class="field">
         <label for="b-zip">ZIP <span>(optional)</span></label>
-        <input type="text" id="b-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="postal-code">
+        <input type="text" id="b-zip" inputmode="numeric" maxlength="10" placeholder="e.g. 29730" autocomplete="off">
       </div>
     </div>
     <div class="field full"><div class="field-hint" id="b-loc-note" aria-live="polite"></div><div class="field-hint loc-fund-note">Property location is used for analysis. Financing availability depends on the property, borrower, transaction and lending partner.</div></div>

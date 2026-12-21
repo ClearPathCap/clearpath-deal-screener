@@ -70,7 +70,7 @@ import { initUwSteps, touchSelects, uwRefresh, uwShow } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
-import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
+import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty, addressGuess, nearPlace } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -1404,6 +1404,12 @@ function validateRequiredFields(type) {
       if (msg) msg.textContent = 'Required — enter ' + f.label;
       noteBlocking(el, 'Required — enter ' + f.label);
       valid = false;
+      // STR-09 (owner phone audit 2026-12-21): the red mark and "Required" clear as soon as the box holds a figure, not at the
+      // next Analyze (the message used to sit under a filled box, stacked with the other notes).
+      if (el.dataset && !el.dataset.reqWatch && el.addEventListener) { el.dataset.reqWatch = '1';
+        el.addEventListener('input', () => { if (!el.classList.contains('field-error') || !(parseComma(el.value.trim()) > 0)) return;
+          el.classList.remove('field-error'); el.removeAttribute('aria-invalid');
+          const w = el.closest('.field'), m = w ? w.querySelector('.validation-msg') : null; if (m && /^Required/.test(m.textContent)) m.textContent = ''; }); }
     } else {
       el.classList.remove('field-error');
       if (msg) msg.textContent = '';
@@ -3760,6 +3766,35 @@ function refreshLocation(p) {
   if (co) { try { countySuggest(p, s, co); } catch { /* sliced test pages */ } }
 
   try { groupMarketSelect(document.getElementById(LOC_DEAL_MARKET[p]), s.state); } catch { /* sliced test pages */ }
+  try { locSuggest(p); } catch { /* sliced test pages */ }
+  // LOC-03 (owner phone audit 2026-12-21): with a state but no county and no ZIP, say how to get a county suggestion.
+  if (note && s.state && !s.county && !v(p + '-zip') && s.city) note.textContent = [note.textContent, 'Add the ZIP and DealFit will suggest the county.'].filter(Boolean).join(' ');
+}
+// LOC-01 / LOC-04 / LOC-05 (owner phone audit 2026-12-21): a one-tap City / State suggestion under the City / State row. The
+// boxes are still never filled on a guess (location.js addressGuess / nearPlace only offer); a tap is the investor's own entry.
+function locSuggest(p) {
+  const addr = document.getElementById(p + '-addr'), city = document.getElementById(p + '-city'), state = document.getElementById(p + '-state');
+  if (!addr || !city || !state || !city.closest) return;
+  let host = document.getElementById(p + '-loc-sug');
+  const cv = (city.value || '').trim(), sv = (state.value || '').trim();
+  let offer = null;
+  if (!cv && !sv) { const g = addressGuess(addr.value); if (g) offer = { city: g.city, state: g.state, typo: false }; }
+  else if (cv && sv) { const n = nearPlace(cv, placeSuggestions(sv, knownPlaces())); if (n) offer = { city: n, state: sv, typo: true }; }
+  if (!host && !offer) return;
+  if (!host) { const row = city.closest('.field-row'); if (!row || !row.insertAdjacentElement) return;
+    host = document.createElement('div'); host.id = p + '-loc-sug'; host.className = 'field-hint county-sug loc-sug'; host.setAttribute('aria-live', 'polite'); row.insertAdjacentElement('afterend', host); }
+  host.hidden = !offer;
+  if (!offer) { host.textContent = ''; delete host.dataset.key; return; }
+  const key = offer.city + '|' + offer.state + '|' + offer.typo;
+  if (host.dataset.key === key) return;   // unchanged: keep the button under the finger
+  host.dataset.key = key;
+  host.textContent = offer.typo ? 'Did you mean ' + offer.city + '? ' : 'Is this ' + offer.city + ', ' + offer.state + '? ';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'dm-use'; b.textContent = 'Use ' + offer.city + (offer.typo ? '' : ', ' + offer.state);
+  b.addEventListener('click', (e) => { e.preventDefault();
+    city.value = offer.city; city.dataset.userEdited = '1'; delete city.dataset.autoFilled; delete city.dataset.explicitBlank;
+    if (!offer.typo) { setStateField(state, offer.state); state.dataset.userEdited = '1'; delete state.dataset.autoFilled; delete state.dataset.explicitBlank; state.dispatchEvent(new Event('change', { bubbles: true })); }
+    city.dispatchEvent(new Event('input', { bubbles: true })); city.dispatchEvent(new Event('change', { bubbles: true })); });
+  host.appendChild(b);
 }
 for (const p of LOC_PREFIXES) {
   try {

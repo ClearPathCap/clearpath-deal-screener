@@ -51,7 +51,8 @@ if (haveBase) {
   const fns = execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', BASE, '--', 'supabase/functions'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   ok(fns.length > 5 && fns.filter(f => f !== WEBHOOK).every(f => show(f) === rd(f)), 'W1c no other Edge Function or shared module changed (checkout, portal, reconcile, _shared)');
   const migs = readdirSync(join(root, 'supabase', 'migrations')).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
-  ok(migs.filter(f => f < '0028').every(f => show('supabase/migrations/' + f) === rd('supabase/migrations/' + f)) && show(M19) === null, 'W1d every earlier migration is byte-identical to the base; 0028 is new');
+  // 2026-12-22: 0025 (the unapplied account-deletion support) was added after this base; it is pinned by tests/accountdeletion and tests/crmoptin.
+  ok(migs.filter(f => f < '0028' && f !== '0025_account_deletion.sql').every(f => show('supabase/migrations/' + f) === rd('supabase/migrations/' + f)) && show(M19) === null, 'W1d every earlier migration is byte-identical to the base (0025 aside, which is new); 0028 is new');
 } else console.log('W1b–W1d skipped: base commit not in this clone');
 ok(/if \(err\.code !== '23503'\) return false;/.test(hook) && /if \(finErr\) throw new Error/.test(hook)
   && (hook.match(/await finishedForDeletedUser\((?:applyErr, mapped|reErr, remapped)\.args\.p_provider_status\)/g) || []).length === 2

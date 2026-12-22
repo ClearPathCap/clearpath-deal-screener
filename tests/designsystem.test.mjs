@@ -518,7 +518,11 @@ if (base) {
   // only if it is ABSENT at the base, so every deployed migration, function and existing SQL suite stays byte-identical.
   const BILLING_SUPABASE = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
     'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql',
-    'supabase/migrations/0026_revoke_sticks.sql', 'supabase/migrations/0027_share_hidden_pro.sql', 'supabase/tests/verify_revoke_sticks_local.sql', 'supabase/tests/verify_share_pro_local.sql'];
+    'supabase/migrations/0026_revoke_sticks.sql', 'supabase/migrations/0027_share_hidden_pro.sql', 'supabase/tests/verify_revoke_sticks_local.sql', 'supabase/tests/verify_share_pro_local.sql',
+    // RE-PINNED 2026-12-22 (account deletion on the main line, LOCAL; nothing applied, deployed or switched on): supabase/ may also GAIN
+    // the unapplied migration 0025 and the undeployed delete-account function (two files), pinned by tests/accountdeletion sections B
+    // and C. Admitted only while absent at the base, so every deployed migration and function stays byte-identical.
+    'supabase/migrations/0025_account_deletion.sql', 'supabase/functions/delete-account/index.ts', 'supabase/functions/delete-account/deletion.mjs'];
   const newAtBase = (f) => { try { execFileSync('git', ['-C', root, 'cat-file', '-e', base + ':' + f], { stdio: 'ignore' }); return false; } catch { return true; } };
   // RE-PINNED 2026-12-15 (DF-CHECKOUT-REUSE and DF-RENEWAL-GAP, LOCAL; nothing deployed; reasoning in
   // tests/_checkoutreuse_repin.mjs): the checkout Edge Function and _shared/stripe_normalize.mjs may differ by exactly that

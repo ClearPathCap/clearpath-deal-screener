@@ -232,7 +232,13 @@ if (have) {
   // only if it is ABSENT at the base, so every deployed migration, function and existing SQL suite stays byte-identical.
   const BILLING_NEW = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
     'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql',
-    'supabase/migrations/0026_revoke_sticks.sql', 'supabase/migrations/0027_share_hidden_pro.sql', 'supabase/tests/verify_revoke_sticks_local.sql', 'supabase/tests/verify_share_pro_local.sql'];
+    'supabase/migrations/0026_revoke_sticks.sql', 'supabase/migrations/0027_share_hidden_pro.sql', 'supabase/tests/verify_revoke_sticks_local.sql', 'supabase/tests/verify_share_pro_local.sql',
+    // RE-PINNED 2026-12-22 (account deletion on the main line, LOCAL; nothing applied, deployed or switched on): supabase/ may also GAIN
+    // the unapplied migration 0025 and the undeployed delete-account function (two files), pinned by tests/accountdeletion sections B
+    // and C. Admitted only while absent at the base, so every deployed migration and function stays byte-identical.
+    // Its two client modules are new files too: accountDeletion.js (the flow) and accountDeletionView.js (the sheet). They import no
+    // sign-in module and change none; main.js calls them from its start-up block and its handler list only.
+    'supabase/migrations/0025_account_deletion.sql', 'supabase/functions/delete-account/index.ts', 'supabase/functions/delete-account/deletion.mjs', 'docs/src/js/accountDeletion.js', 'docs/src/js/accountDeletionView.js'];
   // RE-PINNED 2026-12-15 (DF-CHECKOUT-REUSE and DF-RENEWAL-GAP, LOCAL; nothing deployed; reasoning in
   // tests/_checkoutreuse_repin.mjs): the checkout Edge Function and _shared/stripe_normalize.mjs may differ by exactly that
   // file's edits. Undone, each must be the base byte for byte.

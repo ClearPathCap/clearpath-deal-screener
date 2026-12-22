@@ -556,7 +556,11 @@ if (haveBase) {
   // only if it is ABSENT at the base, so every deployed migration, function and existing SQL suite stays byte-identical.
   const BILLING_SUPABASE = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
     'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql',
-    'supabase/migrations/0026_revoke_sticks.sql', 'supabase/migrations/0027_share_hidden_pro.sql', 'supabase/tests/verify_revoke_sticks_local.sql', 'supabase/tests/verify_share_pro_local.sql'];
+    'supabase/migrations/0026_revoke_sticks.sql', 'supabase/migrations/0027_share_hidden_pro.sql', 'supabase/tests/verify_revoke_sticks_local.sql', 'supabase/tests/verify_share_pro_local.sql',
+    // RE-PINNED 2026-12-22 (account deletion on the main line, LOCAL; nothing applied, deployed or switched on): supabase/ may also GAIN
+    // the unapplied migration 0025 and the undeployed delete-account function (two files), pinned by tests/accountdeletion sections B
+    // and C. Admitted only while absent at the base, so every deployed migration and function stays byte-identical.
+    'supabase/migrations/0025_account_deletion.sql', 'supabase/functions/delete-account/index.ts', 'supabase/functions/delete-account/deletion.mjs'];
   const newAtBase = (p) => { for (const ref of [DESIGN_BASE].concat(haveInt ? [INTEGRATION_BASE] : [])) { try { execFileSync('git', ['-C', root, 'cat-file', '-e', ref + ':' + p], { stdio: 'ignore' }); return false; } catch { /* absent */ } } return true; };
   // RE-PINNED 2026-12-15 (DF-CHECKOUT-REUSE and DF-RENEWAL-GAP, LOCAL; nothing deployed; reasoning in
   // tests/_checkoutreuse_repin.mjs): the checkout Edge Function and _shared/stripe_normalize.mjs may differ by exactly that
@@ -606,7 +610,8 @@ ok(controls.length > 80 && unnamed.length === 0, 'F1 every analyzer field, selec
 const dialogs = [...html.matchAll(/<div class="modal[^"]*"[^>]*role="dialog"[^>]*>/g)].map(m => m[0]);
 const dlgOk = dialogs.filter(d => /aria-modal="true"/.test(d) && (/aria-label="[^"]+"/.test(d) || (() => { const id = (d.match(/aria-labelledby="([^"]+)"/) || [])[1]; return id && html.includes(`id="${id}"`); })()));
 // Re-pinned 2026-11-29 (Rapid Fire final simplification, Dan): the transfer's confirmation sheet (modal-rf-replace) joins.
-ok(dialogs.length === 10 && dlgOk.length === 10, 'F2 ten sheets (the sign-in sheet joined in DF-SIGNIN-SHEET, the Rapid Fire confirmation in the final simplification) are announced as modal dialogs with a title (' + dlgOk.length + '/' + dialogs.length + ')');
+// Re-pinned 2026-12-22 (account deletion): its confirmation sheet (modal-delete-account) joins; it cannot open while deletion is switched off.
+ok(dialogs.length === 11 && dlgOk.length === 11, 'F2 eleven sheets (the sign-in sheet joined in DF-SIGNIN-SHEET, the Rapid Fire confirmation in the final simplification, the account-deletion sheet on 2026-12-22) are announced as modal dialogs with a title (' + dlgOk.length + '/' + dialogs.length + ')');
 ok(/class="modal modal-picker" role="dialog" aria-modal="true" aria-labelledby="picker-headline"/.test(html) && /id="picker-headline"/.test(html) && /class="picker-title" id="picker-headline"/.test(mainJs),
   'F2 the market picker is named by its title (#picker-headline, kept by the design wave when the title becomes a state code)');
 ok(/class="modal modal-upgrade" id="upgrade-modal-body" role="dialog" aria-modal="true" aria-labelledby="upgrade-modal-title"/.test(html), 'F2 the sign-in / plans sheet is a modal dialog named by its title (DF-SIGNIN-SHEET)');

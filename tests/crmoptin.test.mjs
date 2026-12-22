@@ -85,6 +85,9 @@ const MIGRATIONS = {
   // 2026-12-21: 0024 re-creates the read-only share function (get_shared_deal) so a deal marked hidden never returns its address.
   // Reviewed for marketing consent: it reads the saved pipeline and writes nothing, so it records no consent.
   '0024_shared_deal_hidden_guard.sql': '41720f932ab7c1fd56c0450ffda3ed69e61a73ff7807b0eb59df8243e808cd61',
+  // 2026-12-22 (unapplied): 0025 adds prepare_account_deletion, which deletes the user's redeem-throttle rows and counts their campaign
+  // slots. Reviewed for marketing consent: it adds no column or table and writes nothing else, so it records no consent.
+  '0025_account_deletion.sql': '4cb4059c65214539ebf97ccfc667d44a9595ad3403d0115d30e8724bbe88ac35',
   // 2026-12-22: 0026 (a revoked plan stays revoked: apply_stripe_grant skips a revoked row; revoke_grant and restore_grant lock) and 0027 (hidden-address sharing
   // needs Pro in create_deal_share and get_shared_deal). Reviewed for marketing consent: billing and share-link rules only; neither reads or
   // writes an account event, an email preference or a consent, so neither records one.
@@ -111,7 +114,11 @@ const SESSION = ['mode', 'customer', 'client_reference_id', 'line_items', 'succe
 const sess = co.split('checkout.sessions.create({');
 ok(sess.length === 2 && JSON.stringify(topKeys(sess[1])) === JSON.stringify(SESSION), `M9a the Stripe checkout session has exactly the reviewed fields — check a new one for a marketing consent, then list it (${sess.length === 2 ? topKeys(sess[1]).join(', ') : 'no single session'})`);
 const FUNCTIONS = ['_shared/crm_event.mjs', '_shared/stripe_config.mjs', '_shared/stripe_normalize.mjs', '_shared/stripe_response.mjs', 'checkout/index.ts', 'crm-relay/index.ts',
-  'portal/index.ts', 'reconcile/index.ts', 'stripe-webhook/index.ts'];
+  // RE-PINNED 2026-12-22: the list gains the undeployed, switched-off delete-account function (two files). Reviewed for marketing consent: it
+  // reads the payment mode, the user's Stripe customers, grants and checkout attempts, expires and cancels in Stripe, calls
+  // prepare_account_deletion and deletes the auth user. It creates no checkout session, sets no Stripe metadata, sends no CRM event and
+  // stores nothing about the person, so it records no consent.
+  'delete-account/deletion.mjs', 'delete-account/index.ts', 'portal/index.ts', 'reconcile/index.ts', 'stripe-webhook/index.ts'];
 const tree = (d, pre = '') => readdirSync(d).flatMap((n) => statSync(join(d, n)).isDirectory() ? tree(join(d, n), `${pre}${n}/`) : [`${pre}${n}`]);
 const fnNow = tree(join(root, 'supabase', 'functions')).sort();
 ok(JSON.stringify(fnNow) === JSON.stringify(FUNCTIONS), `M9b the server function files are exactly the reviewed ones — check a new one for a marketing consent, then list it (new: ${fnNow.filter((f) => !FUNCTIONS.includes(f)).join(', ') || '—'}; missing: ${FUNCTIONS.filter((f) => !fnNow.includes(f)).join(', ') || '—'})`);

@@ -1470,6 +1470,35 @@
   </div>
 </div>
 
+<!-- Delete account. Inert until account deletion is switched on: the entry stays hidden and this sheet cannot open. -->
+<div class="modal-backdrop" id="modal-delete-account">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="del-title">
+    <h3 id="del-title">Delete your DealFit account?</h3>
+    <p id="del-intro"></p>
+    <p id="del-plan" hidden></p>
+    <p id="del-keep"></p>
+    <div id="del-step-confirm">
+      <p id="del-code-note"></p>
+      <div class="modal-actions">
+        <button class="btn-cancel" type="button" onclick="closeDeleteAccount()">Cancel</button>
+        <button class="btn-confirm" type="button" id="del-send-btn" onclick="deleteAccountSendCode()">Send code</button>
+      </div>
+    </div>
+    <div id="del-step-code" hidden>
+      <label class="sheet-field-label" for="del-code">Code from your email</label>
+      <input type="text" id="del-code" class="del-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+      <div class="modal-actions">
+        <button class="btn-cancel" type="button" onclick="closeDeleteAccount()">Cancel</button>
+        <button class="btn-confirm" type="button" id="del-confirm-btn" onclick="deleteAccountConfirm()">Delete account permanently</button>
+      </div>
+    </div>
+    <div id="del-step-close" hidden>
+      <div class="modal-actions"><button class="btn-cancel" type="button" onclick="closeDeleteAccount()">Close</button></div>
+    </div>
+    <div id="del-msg" class="redeem-msg" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
 <!-- Share app -->
 <div class="modal-backdrop" id="modal-share-app">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-share-app-title">
@@ -1603,6 +1632,7 @@
       </div>
       <div id="account-row" style="display:none">
         <div class="redeem-label">Signed in as <strong id="account-email"></strong> <a href="#" class="sign-out-link" onclick="signOutAccount();return false;" style="color:var(--accent);text-decoration:underline">Sign out</a></div>
+        <div id="delete-account-row" class="del-entry" hidden><button type="button" class="signin-link del-link" onclick="openDeleteAccount()">Delete account</button></div>
         <div id="account-plan-unverified" class="gi-offline" role="status" hidden>Couldn’t check your plan with DealFit’s server, so premium features stay off until it reconnects. <button type="button" class="net-status-retry" onclick="retryConnection()">Retry</button></div>
       </div>
     </div>

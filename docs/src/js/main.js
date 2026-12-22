@@ -73,6 +73,7 @@ import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1
 import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty, addressGuess, nearPlace } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { savedDealFor, wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo } from './pipeline.js';   // 3.5.0: update-in-place label and wholesaler sharing (kept off the first import block, which dealparity D5 measures)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
+import { initAccountDeletion, openDeleteAccount, closeDeleteAccount, deleteAccountSendCode, deleteAccountConfirm } from './accountDeletionView.js';   // account deletion: inert until ACCOUNT_DELETION_ENABLED
 import { initInsPlan, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure (Long-Term, BRRRR)
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -2944,6 +2945,7 @@ Object.assign(window, {
   changeSignInEmail,
   finishLinkSignIn,
   signOutAccount: doSignOut,
+  openDeleteAccount, closeDeleteAccount, deleteAccountSendCode, deleteAccountConfirm,
   openUpgrade,
   // auth chip (Wave A1) — pure mappers exposed for the executable test suite
   handleAuthChipClick,
@@ -3569,6 +3571,15 @@ function refreshRentalTax(type) {
   }
 }
 try { initInsPlan(); } catch (e) { console.warn('Insurance planning figure unavailable:', e); }
+// Account deletion (inert until ACCOUNT_DELETION_ENABLED). After the server deletes the account the app takes its own sign-out path.
+try {
+  initAccountDeletion({
+    supabase, email: getUserEmail, userId: getUserId, signedIn: isSignedIn,
+    paidPlan: () => { const t = getActiveTier(); return t === 'pro' || t === 'investor' ? t : null; },
+    openModal, closeModal,
+    afterDeleted: async () => { try { purgeForeignMarketSlots(''); } catch (e) { console.warn(e); } cancelResumeAndPlan(); updateAccountUI(); location.reload(); },
+  });
+} catch (e) { console.warn('Account deletion unavailable:', e); }
 for (const [type, f] of Object.entries(rentalTaxSpec())) {
   const ids = [f.p + '-addr', f.p + '-city', f.p + '-state', f.p + '-units', ...f.basis, ...(f.carry ? ['b-price'] : []), ...(f.tax ? [f.tax] : []), ...(f.carry ? [f.carry] : []), ...(f.noteOnly ? [f.noteOnly] : [])];
   for (const id of new Set(ids)) {

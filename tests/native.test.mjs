@@ -549,8 +549,13 @@ if (haveBase) {
   // condition, pinned by tests/striperatchet R4), migration 0018 (it only re-adds campaign_slots_grant_fk ON DELETE SET
   // NULL, pinned by tests/compslotfk K2) and their two local-only SQL proofs. A file qualifies only if it is ABSENT at
   // every base, so every deployed migration, function and existing SQL suite stays byte-identical.
+  // RE-PINNED 2026-12-22 (migrations 0026 and 0027, LOCAL; nothing applied or deployed here): supabase/ may also GAIN those two
+  // migrations and their two local-only SQL proofs. 0026 is 0017's apply_stripe_grant plus one guard and restore_grant; 0027 is
+  // 0014's create_deal_share and 0024's get_shared_deal plus one check each (all pinned by tests/revokesticks). A file qualifies
+  // only if it is ABSENT at the base, so every deployed migration, function and existing SQL suite stays byte-identical.
   const BILLING_SUPABASE = ['supabase/migrations/0017_stripe_ratchet_terminal_only.sql', 'supabase/migrations/0018_campaign_slot_grant_fk.sql',
-    'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql'];
+    'supabase/tests/verify_ratchet_terminal_local.sql', 'supabase/tests/verify_comp_slot_fk_local.sql',
+    'supabase/migrations/0026_revoke_sticks.sql', 'supabase/migrations/0027_share_hidden_pro.sql', 'supabase/tests/verify_revoke_sticks_local.sql', 'supabase/tests/verify_share_pro_local.sql'];
   const newAtBase = (p) => { for (const ref of [DESIGN_BASE].concat(haveInt ? [INTEGRATION_BASE] : [])) { try { execFileSync('git', ['-C', root, 'cat-file', '-e', ref + ':' + p], { stdio: 'ignore' }); return false; } catch { /* absent */ } } return true; };
   // RE-PINNED 2026-12-15 (DF-CHECKOUT-REUSE and DF-RENEWAL-GAP, LOCAL; nothing deployed; reasoning in
   // tests/_checkoutreuse_repin.mjs): the checkout Edge Function and _shared/stripe_normalize.mjs may differ by exactly that

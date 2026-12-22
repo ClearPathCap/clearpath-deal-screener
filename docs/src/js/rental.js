@@ -6,6 +6,7 @@ import { maybeShowFundingButton } from './clearpath.js';
 import { validateInputs, plausibilityWarnings, mosLabel } from './finance.js';
 import { computeStr, computeStrStress, strPriceForTarget, strVerdictWithStress, STR_STRESS_TEXT } from './strFinance.js';
 import { taxStatus, strExpensePresentation } from './insuranceReadiness.js';
+import { showBottomLine } from './bottomLine.js';
 
 // ─── Regional STR fallback defaults (Task 3) ──────────────────────────────────
 const STR_REGIONAL_DEFAULTS = {
@@ -217,6 +218,7 @@ export function analyzeRental() {
     verdict, cls,
     hot: cls === 'hot',
   };
+  showBottomLine('rental', lastRentalResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
 
   const r = document.getElementById('rental-results');
   r.style.display = 'block';

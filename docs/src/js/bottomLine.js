@@ -6,6 +6,7 @@
 // analysis or is simple arithmetic on figures saved with it (never a new estimate), and every one is marked "(est.)".
 // A record that lacks a figure leaves that row out. Pure: no DOM, no network.
 import { fmt, escapeHtml } from './format.js';
+import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const r0 = (v) => Math.round(v);
@@ -68,4 +69,26 @@ export function bottomLineHTML(type, data, pending) {
   return `<div class="bl-box"><div class="bl-title">Bottom line</div>${rows.map((r) =>
     `<div class="bl-row"><div class="bl-top"><span class="bl-l">${escapeHtml(String(r.l))}</span><span class="bl-v">${escapeHtml(String(r.v))}</span></div>${r.sub ? `<div class="bl-sub">${escapeHtml(String(r.sub))}</div>` : ''}</div>`).join('')}
     <div class="bl-foot">Estimates from this analysis, not a loan offer. Final terms come from the lender.</div></div>`;
+}
+
+// 3.5.4 (owner, 2026-12-22: "Yes, add it"): the same block on the four analyzer result screens, right under the headline
+// figures, so the answers are there before a deal is saved. Called by each analyzer once its result exists. The block's
+// own container is made on first use (no markup of its own in index.html). Never throws: a result screen must not fail
+// because of it.
+export function bottomLinePending(type, data) {
+  try { return !!pendingPresentationFor(type, resultTaxStatus(data), resultInsuranceStatus(data)); } catch { return false; }
+}
+export function showBottomLine(type, data) {
+  try {
+    if (typeof document === 'undefined') return;
+    const tiles = document.getElementById(type + '-metrics');
+    if (!tiles) return;
+    let box = document.getElementById(type + '-bottom-line');
+    if (!box) {
+      if (!document.createElement || !tiles.insertAdjacentElement) return;
+      box = document.createElement('div'); box.id = type + '-bottom-line';
+      tiles.insertAdjacentElement('afterend', box);
+    }
+    box.innerHTML = bottomLineHTML(type, data, bottomLinePending(type, data));
+  } catch { /* the result screen stands without it */ }
 }

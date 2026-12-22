@@ -9,6 +9,7 @@ import { computeLtr, ltrVerdict, mosLabel, validateInputs, plausibilityWarnings,
 import { LTR_MARKETS, ALL_MARKETS } from './markets.js';
 import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
 import { buildCpcUrl } from './funding.js';
+import { showBottomLine } from './bottomLine.js';
 import { insuranceStatus, taxStatus, incomePresentation, INS_MISSING, INS_EXPLICIT_ZERO } from './insuranceReadiness.js';
 
 // Regional rent/vacancy fallback when a slug has no city-level LTR row.
@@ -214,6 +215,7 @@ export function analyzeLtr() {
     onePctRule: m.onePctRule, grm: m.grm, ltv: m.ltv, marginOfSafety: m.marginOfSafety,
     verdict, cls, hot: cls === 'hot',
   };
+  showBottomLine('ltr', lastLtrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
 
   const r = elv('ltr-results');
   r.style.display = 'block';

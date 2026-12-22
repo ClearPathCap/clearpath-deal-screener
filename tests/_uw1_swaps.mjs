@@ -122,8 +122,8 @@ export const UW1_SWAPS = {
 "docs/src/js/rental.js": [
 // AUDIT-350 docs/src/js/rental.js BEGIN
 [
-"\nimport { fmt, pct, cClass, buildMetrics, buildRows, parseComma, parseNumOpt, renderInputIssues, inputIsIncomplete, setVerdictLabel } from './format.js';\nimport { STR_MARKETS, ALL_MARKETS } from './markets.js';\nimport { maybeShowFundingButton } from './clearpath.js';\nimport { validateInputs, plausibilityWarnings, mosLabel } from './finance.js';\nimport { computeStr, computeStrStress, strPriceForTarget, strVerdictWithStress, STR_STRESS_TEXT } from './strFinance.js';\nimport { taxStatus, strExpensePresentation } from './insuranceReadiness.js';",
-"\nimport { fmt, pct, cClass, buildMetrics, buildRows, parseComma, parseNumOpt, renderInputIssues, inputIsIncomplete } from './format.js';\nimport { STR_MARKETS, ALL_MARKETS } from './markets.js';\nimport { maybeShowFundingButton } from './clearpath.js';\nimport { validateInputs, plausibilityWarnings } from './finance.js';\nimport { computeStr } from './strFinance.js';\nimport { taxStatus, strExpensePresentation } from './insuranceReadiness.js';"
+"\nimport { fmt, pct, cClass, buildMetrics, buildRows, parseComma, parseNumOpt, renderInputIssues, inputIsIncomplete, setVerdictLabel } from './format.js';\nimport { STR_MARKETS, ALL_MARKETS } from './markets.js';\nimport { maybeShowFundingButton } from './clearpath.js';\nimport { validateInputs, plausibilityWarnings, mosLabel } from './finance.js';\nimport { computeStr, computeStrStress, strPriceForTarget, strVerdictWithStress, STR_STRESS_TEXT } from './strFinance.js';\nimport { taxStatus, strExpensePresentation } from './insuranceReadiness.js';\nimport { showBottomLine } from './bottomLine.js';\n",
+"\nimport { fmt, pct, cClass, buildMetrics, buildRows, parseComma, parseNumOpt, renderInputIssues, inputIsIncomplete } from './format.js';\nimport { STR_MARKETS, ALL_MARKETS } from './markets.js';\nimport { maybeShowFundingButton } from './clearpath.js';\nimport { validateInputs, plausibilityWarnings } from './finance.js';\nimport { computeStr } from './strFinance.js';\nimport { taxStatus, strExpensePresentation } from './insuranceReadiness.js';\n"
 ],
 [
 "\n// STR-07: the top of the market's own occupancy range for the deal's market (whole percent), or null when unknown — used\n// only to call out an entered occupancy above it. main.js sets the slug whenever a market preset is applied.\nlet _strMarketSlug = null;\nfunction strOccHighPct() { if (!_strMarketSlug) return null; const m = getStrMarket(_strMarketSlug); return m && m.occHigh ? Math.round(m.occHigh * 100) : null; }\n\nlet lastRentalResult = null;",
@@ -168,6 +168,10 @@ export const UW1_SWAPS = {
 [
 "    tax, taxStatus: tStat, maint, furnish, util, hoa, tgtCoc, interestRate,\n    rehab, points: pointsPct, cc: ccPct,   // 3.5.0: whole percents, like Long-Term's record\n    cashflow, coc, capRate, noi, debt, downAmt, grm, dscr,\n    marginOfSafety: stress.marginOfSafety, stressedCashflow: stress.stressedCashflow, priceForTarget,\n    verdict, cls,",
 "    tax, taxStatus: tStat, maint, furnish, util, hoa, tgtCoc, interestRate,\n    cashflow, coc, capRate, noi, debt, downAmt, grm, dscr,\n    verdict, cls,"
+],
+[
+"  };\n  showBottomLine('rental', lastRentalResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words\n",
+"  };\n"
 ],
 // AUDIT-350 docs/src/js/rental.js END
 // RFSTR docs/src/js/rental.js BEGIN
@@ -310,8 +314,8 @@ export const UW1_SWAPS = {
 "docs/src/js/flip.js": [
 // AUDIT-350 docs/src/js/flip.js BEGIN
 [
-"import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';\n",
-"import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures } from './finance.js';\n"
+"import { maybeShowFundingButton } from './clearpath.js';\nimport { showBottomLine } from './bottomLine.js';\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';\n",
+"import { maybeShowFundingButton } from './clearpath.js';\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures } from './finance.js';\n"
 ],
 [
 "}\n// FF-10 (owner audit 2026-12-21): with no city or state entered, the note asks for them rather than saying DealFit has no data.\nfunction noPlaceEntered() { const g = id => String((document.getElementById(id) || {}).value || '').trim(); return !g('f-city') && !g('f-state'); }\nfunction carryEl0Saved() { const el = document.getElementById('f-carry'); return !!(el && el.dataset && el.dataset.reviewPrefill); }",
@@ -340,6 +344,10 @@ export const UW1_SWAPS = {
 [
 "    // Audit 2026-12-10: a positive stressed profit can still miss the investor's own target — say so in words.\n    ...(stressedProfit >= 0 && stressedProfit < target ? [{ l: 'Under stress: still a profit, but under your target by', v: fmt(target - stressedProfit), color: 'var(--warn)' }] : []),   // FF-07: \"survives a stress test\" and \"$X short\" read as a contradiction; one plain line\n  ]);",
 "    // Audit 2026-12-10: a positive stressed profit can still miss the investor's own target — say so in words.\n    ...(stressedProfit >= 0 && stressedProfit < target ? [{ l: 'Stress test vs your target', v: fmt(target - stressedProfit) + ' short', color: 'var(--warn)' }] : []),\n  ]);"
+],
+[
+"  };\n  showBottomLine('flip', lastFlipResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words\n",
+"  };\n"
 ],
 [
 "  const st = String(v.state || '').trim().toUpperCase();\n  const cityNm = String(v.city || '').trim();\n  const part = (key, d, txt, badTxt) => bad[key] ? badTxt : txt(num(v[key], d, key));",
@@ -820,6 +828,10 @@ export const UW1_SWAPS = {
 "\nimport { fmt, pct, cClass, buildMetrics, buildRows, parseNumOpt, renderInputIssues, inputIsIncomplete } from './format.js';\nimport { computeBrrr, brrrVerdict, mosLabel, validateInputs, plausibilityWarnings, propertyBand, BAND_RULES } from './finance.js';"
 ],
 [
+"import { ltrRegionalFor } from './ltr.js';\nimport { showBottomLine } from './bottomLine.js';\n",
+"import { ltrRegionalFor } from './ltr.js';\n"
+],
+[
 "  const taxEl  = elv('b-tax');\n  // BRR-01 (owner phone audit 2026-12-21): the market's MEDIAN value is no longer written into the ARV box. It looked like a\n  // figure for this property, and left in it put the whole result on a market average. It is shown as a hint instead.\n  const arvHint = elv('b-arv-hint');\n  if (arvHint) { const nm = (ALL_MARKETS.find(x => x.id === slug) || {}).name || 'This market';\n    arvHint.textContent = m.flip?.medianArv ? nm + ' median value: $' + Math.round(m.flip.medianArv).toLocaleString() + '. Enter this property’s own ARV.' : ''; }\n  void arvEl;\n  if (rentEl && m.ltr?.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.ltr.rent2br).toLocaleString();",
 "  const taxEl  = elv('b-tax');\n  if (arvEl && m.flip?.medianArv && !arvEl.dataset.userEdited) arvEl.value = Math.round(m.flip.medianArv).toLocaleString();\n  if (rentEl && m.ltr?.rent2br && !rentEl.dataset.userEdited) rentEl.value = Math.round(m.ltr.rent2br).toLocaleString();"
 ],
@@ -830,6 +842,10 @@ export const UW1_SWAPS = {
 [
 "  const mos = mosLabel(m.marginOfSafety);\n  // BRR-02: ONE colour rule for the cash still in the deal, on the tile and in the breakdown (it was green on one, red on the\n  // other, and praised in the verdict). Less left in is better: a quarter or less = good, half or less = caution, more = poor.\n  const leftCls = m.capitalLeft <= 0.25 * capInvested ? 'good' : m.capitalLeft <= 0.5 * capInvested ? 'warn' : 'bad';\n  const leftColor = { good: 'var(--accent)', warn: 'var(--warn)', bad: 'var(--danger)' }[leftCls];\n  elv('brrr-metrics').innerHTML = buildMetrics([\n    { label: 'DSCR (after refinance)', val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad', est: true },\n    // 3.5.0 (walk-through): \"Cash left in deal −$42\" in green read as a loss; a negative is cash that came back out.\n    m.capitalLeft < 0 ? { label: 'Cash Back Out', val: fmt(-m.capitalLeft), cls: 'good', est: true }\n      : { label: 'Cash Left In Deal',   val: fmt(m.capitalLeft),      cls: leftCls, est: true },\n    { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40), est: true },\n    { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0), est: true },\n    { label: 'Stress test',         val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls, wide: true, sub: insP ? '' : 'ARV −5%, rent −5%' },\n  ]);\n\n  // BRR-04 / GEN-08: costs are plain amounts that add up to the total; a minus sign (one kind, from fmt) only where money\n  // comes off a positive figure.\n  const neg = (n) => fmt(-Math.abs(n));\n  const rows = [\n    { l: '— Buy and renovate —', v: '', tot: true },\n    { l: 'Purchase price',                          v: fmt(m.price) },\n    { l: 'Rehab + contingency (' + cont + '%)',     v: fmt(m.rehabTotal) },\n    { l: 'Purchase costs (' + (input.cc == null ? 2 : input.cc) + '%)', v: fmt(m.purchCosts) },\n    { l: 'Holding costs (' + (input.hold == null ? 6 : input.hold) + ' mo)', v: fmt(m.carryTotal) },\n    ...(m.acqLoan > 0 ? [{ l: 'Purchase loan interest + points', v: fmt(m.acqInterest + m.acqFees) }] : []),\n    { l: 'All-in cost', v: fmt(m.allInCost), tot: true },\n    { l: m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: fmt(m.cashInvested) },\n    { l: '— Refinance —', v: '', tot: true },\n    { l: 'ARV',                                     v: fmt(m.arv) },\n    { l: 'New loan at ' + refiLtvPct + '% of ARV',  v: fmt(m.refiLoan) },\n    { l: 'Refinance costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: neg(m.refiCosts) },\n    ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off', v: neg(m.acqPayoff) }] : []),\n    { l: 'Cash back at refinance',                  v: fmt(m.cashOut) },\n    m.capitalLeft < 0 ? { l: 'Cash back out (more than you put in)', v: fmt(-m.capitalLeft), tot: true, color: leftColor }\n      : { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },\n    { l: 'Cash recovered',                          v: pct(m.cashRecoveredPct) },\n    { l: 'Equity created (ARV − all-in cost)',      v: fmt(m.equityCreated) },\n    { l: '— Rental, after the refinance —', v: '', tot: true },\n    ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: neg(input.util) }] : []),\n    { l: 'Net operating income',                    v: insP ? insP.pendingText : fmt(m.NOI) },\n    { l: 'Annual debt service (refinance, ' + refiRate + ')', v: neg(m.refiDebtYr) },\n    { l: 'CapEx reserve (' + capexPct + '%, after NOI)', v: neg(m.capexRes) },\n    { l: 'Net cash flow (annual)', v: insP ? insP.pendingText : fmt(m.cashFlowYr), tot: true, color: insP ? '' : (m.cashFlowYr >= 0 ? 'var(--accent)' : 'var(--danger)') },\n    { l: 'DSCR (NOI ÷ refinance debt)',             v: insP ? insP.pendingText : dscrText },\n    { l: 'Cap rate (NOI ÷ all-in cost)',            v: insP ? insP.pendingText : pct(m.capRate) },\n    { l: 'Cash-on-cash after refinance',            v: insP ? insP.pendingText : cocText },\n    { l: 'Stress test (ARV −5%, rent −5%)',         v: insP ? insP.pendingText : mos.label },\n  ];",
 "  const mos = mosLabel(m.marginOfSafety);\n  elv('brrr-metrics').innerHTML = buildMetrics([\n    { label: 'DSCR (post-refi)',    val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad' },\n    { label: 'Capital Left In Deal',val: fmt(m.capitalLeft),      cls: m.capitalLeft <= 0.25 * capInvested ? 'good' : m.capitalLeft <= 0.5 * capInvested ? 'warn' : 'bad' },\n    { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40) },\n    { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0) },\n    { label: 'Margin of Safety',    val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls },\n  ]);\n\n  const rows = [\n    { l: '— Acquisition —', v: '', tot: true },\n    { l: 'Purchase price',                          v: fmt(m.price) },\n    { l: 'Rehab + contingency (' + cont + '%)',     v: '–' + fmt(m.rehabTotal) },\n    { l: 'Purchase costs (' + (input.cc == null ? 2 : input.cc) + '%)', v: '–' + fmt(m.purchCosts) },\n    { l: 'Holding costs (' + (input.hold == null ? 6 : input.hold) + ' mo)', v: '–' + fmt(m.carryTotal) },\n    ...(m.acqLoan > 0 ? [{ l: 'Bridge interest + points', v: '–' + fmt(m.acqInterest + m.acqFees) }] : []),\n    { l: 'All-in cost basis', v: fmt(m.allInCost), tot: true },\n    { l: 'Cash invested (all-in − bridge loan)',    v: fmt(m.cashInvested) },\n    { l: '— Refinance —', v: '', tot: true },\n    { l: 'ARV',                                     v: fmt(m.arv) },\n    { l: 'New loan @ ' + refiLtvPct + '% LTV',      v: fmt(m.refiLoan) },\n    { l: 'Refi costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: '–' + fmt(m.refiCosts) },\n    ...(m.acqPayoff > 0 ? [{ l: 'Bridge payoff', v: '–' + fmt(m.acqPayoff) }] : []),\n    { l: 'Cash out at refi',                        v: fmt(m.cashOut) },\n    { l: 'Capital left in deal', v: fmt(m.capitalLeft), tot: true, color: m.capitalLeft <= 0 ? 'var(--accent)' : 'var(--danger)' },\n    { l: 'Cash recovered',                          v: pct(m.cashRecoveredPct) },\n    { l: 'Equity created (ARV − all-in)',           v: fmt(m.equityCreated) },\n    { l: '— Hold (post-refi) —', v: '', tot: true },\n    ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: '–' + fmt(input.util) }] : []),\n    { l: 'Net operating income',                    v: insP ? insP.pendingText : fmt(m.NOI) },\n    { l: 'Annual debt service (refi, ' + refiRate + ')', v: '–' + fmt(m.refiDebtYr) },\n    { l: 'CapEx reserve (' + capexPct + '%, below NOI)', v: '–' + fmt(m.capexRes) },\n    { l: 'Net cash flow (annual)', v: insP ? insP.pendingText : fmt(m.cashFlowYr), tot: true, color: insP ? '' : (m.cashFlowYr >= 0 ? 'var(--accent)' : 'var(--danger)') },\n    { l: 'DSCR (NOI ÷ refi debt)',                  v: insP ? insP.pendingText : dscrText },\n    { l: 'Cap rate (NOI ÷ all-in)',                 v: insP ? insP.pendingText : pct(m.capRate) },\n    { l: 'Post-refi cash-on-cash',                  v: insP ? insP.pendingText : cocText },\n    { l: 'Margin of safety (stress: ARV −5%, rent −5%)', v: insP ? insP.pendingText : mos.label },\n  ];"
+],
+[
+"  };\n  showBottomLine('brrr', lastBrrrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words\n",
+"  };\n"
 ],
 // AUDIT-350 docs/src/js/brrr.js END
 [
@@ -850,6 +866,10 @@ export const UW1_SWAPS = {
 [
 "\nimport { fmt, pct, cClass, buildMetrics, buildRows, parseNumOpt, renderInputIssues, inputIsIncomplete, setVerdictLabel } from './format.js';\nimport { computeLtr, ltrVerdict, mosLabel, validateInputs, plausibilityWarnings, propertyBand, BAND_RULES } from './finance.js';",
 "\nimport { fmt, pct, cClass, buildMetrics, buildRows, parseNumOpt, renderInputIssues, inputIsIncomplete } from './format.js';\nimport { computeLtr, ltrVerdict, mosLabel, validateInputs, plausibilityWarnings, propertyBand, BAND_RULES } from './finance.js';"
+],
+[
+"import { buildCpcUrl } from './funding.js';\nimport { showBottomLine } from './bottomLine.js';\nimport { insuranceStatus, taxStatus, incomePresentation, INS_MISSING, INS_EXPLICIT_ZERO } from './insuranceReadiness.js';",
+"import { buildCpcUrl } from './funding.js';\nimport { insuranceStatus, taxStatus, incomePresentation, INS_MISSING, INS_EXPLICIT_ZERO } from './insuranceReadiness.js';"
 ],
 [
 "    cc:     numOpt('l-cc'),\n    rehab:  moneyOpt('l-rehab'),   // 3.5.0 RF-10: optional one-time repairs, counted in the cash invested\n    target: numOpt('l-target'),",
@@ -878,6 +898,10 @@ export const UW1_SWAPS = {
 [
 "    points: input.points == null ? 1 : input.points, cc: input.cc == null ? 2 : input.cc,\n    rehab: m.rehab || 0,   // 3.5.0 RF-10\n    ptype: input.ptype, target: m.target,",
 "    points: input.points == null ? 1 : input.points, cc: input.cc == null ? 2 : input.cc,\n    ptype: input.ptype, target: m.target,"
+],
+[
+"  };\n  showBottomLine('ltr', lastLtrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words\n",
+"  };\n"
 ],
 // AUDIT-350 docs/src/js/ltr.js END
 [

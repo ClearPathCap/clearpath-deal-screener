@@ -7,6 +7,7 @@ import { suggestMarket } from './dealMarket.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';
 import { updateRepairRangesForMarket, repairEstimateSnapshot, clearRepairNote } from './repair.js';
 import { maybeShowFundingButton } from './clearpath.js';
+import { showBottomLine } from './bottomLine.js';
 import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,
          flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';
 
@@ -421,6 +422,7 @@ export function analyzeFlip() {
     verdict, cls,
     hot: cls === 'hot',
   };
+  showBottomLine('flip', lastFlipResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
 
   // DF-P1: preliminary quick read — the exact values this run used, each with
   // its source. Display only; nothing here feeds the verdict or the record.

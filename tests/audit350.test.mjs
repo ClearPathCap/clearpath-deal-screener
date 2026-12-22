@@ -327,7 +327,34 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.3' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.3 with its release day: ' + v.version + ' ' + v.released);
+  ok(v.version === '3.5.4' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.4 with its release day: ' + v.version + ' ' + v.released);
+}
+
+// ── §BL2 · the bottom line on the analyzer result screens (owner, 2026-12-22: "Yes, add it") ─────────────────────────
+{ const bl = await import(JS + 'bottomLine.js');
+  for (const [file, type, v] of [['flip.js', 'flip', 'lastFlipResult'], ['rental.js', 'rental', 'lastRentalResult'], ['ltr.js', 'ltr', 'lastLtrResult'], ['brrr.js', 'brrr', 'lastBrrrResult']]) {
+    const s = src('docs/src/js/' + file);
+    ok(new RegExp("  \\};\\n  showBottomLine\\('" + type + "', " + v + "\\);").test(s) && (s.match(/showBottomLine\(/g) || []).length === 1 && /import \{ showBottomLine \} from '\.\/bottomLine\.js';/.test(s),
+       'BL2-1 ' + type + ': the block is drawn once, straight after the result is recorded, from that same record');
+  }
+  // A tiny stand-in page: the tiles element, and a document that can make one more element after it.
+  const made = []; const tiles = { insertAdjacentElement: (where, el) => { made.push([where, el]); } };
+  const saveDoc = globalThis.document;
+  const boxes = {};
+  globalThis.document = { getElementById: (id) => (id === 'ltr-metrics' ? tiles : boxes[id] || null), createElement: () => { const el = { innerHTML: '' }; return el; } };
+  try {
+    bl.showBottomLine('ltr', { price: 200000, loan: 160000, cashToClose: 45600, EGI: 24000, cashFlowYr: 3600, debtYr: 12000, cashFlowMo: 300, tax: 2400, ins: 1500 });
+    ok(made.length === 1 && made[0][0] === 'afterend' && made[0][1].id === 'ltr-bottom-line' && /Bottom line/.test(made[0][1].innerHTML) && /\$1,700/.test(made[0][1].innerHTML), 'BL2-2 on first use the block is placed right after the headline tiles and filled in');
+    boxes['ltr-bottom-line'] = made[0][1];
+    bl.showBottomLine('ltr', { price: 250000, loan: 200000 });
+    ok(made.length === 1 && /\$200,000/.test(boxes['ltr-bottom-line'].innerHTML) && !/\$1,700/.test(boxes['ltr-bottom-line'].innerHTML), 'BL2-3 a new analysis rewrites the same block (never a second one)');
+    bl.showBottomLine('flip', { ask: 1, profit: 1 });   // no tiles element for this type on the stand-in page
+    globalThis.document = { getElementById: () => { throw new Error('boom'); } };
+    bl.showBottomLine('ltr', {});
+    ok(made.length === 1, 'BL2-4 a page without the tiles, or one that fails, is left alone: the result screen never breaks because of the block');
+  } finally { globalThis.document = saveDoc; }
+  ok(bl.bottomLinePending('ltr', { price: 1, tax: 2400, ins: 1500 }) === false && bl.bottomLinePending('ltr', { price: 1, taxStatus: 'missing', insStatus: 'missing' }) === true && bl.bottomLinePending('flip', { ask: 1 }) === false,
+     'BL2-5 "Pending" follows the same taxes / insurance rule the result and the card use');
 }
 
 // ── §WS4 · who pays for the repairs (owner ruling 2026-12-22) ────────────────────────────────────────────────────────

@@ -11,6 +11,7 @@ import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
 import { buildCpcUrl } from './funding.js';
 import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';
 import { ltrRegionalFor } from './ltr.js';
+import { showBottomLine } from './bottomLine.js';
 
 const elv = id => document.getElementById(id);
 function numOpt(id) { const el = elv(id); if (!el) return undefined; if (inputIsIncomplete(el)) return NaN; return parseNumOpt(el.value); }
@@ -217,6 +218,7 @@ export function analyzeBrrr() {
     marginOfSafety: m.marginOfSafety,
     verdict, cls, hot: cls === 'hot',
   };
+  showBottomLine('brrr', lastBrrrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
 
   const r = elv('brrr-results');
   r.style.display = 'block';

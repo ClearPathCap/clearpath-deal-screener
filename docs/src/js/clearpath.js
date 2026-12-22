@@ -330,6 +330,9 @@ function buildDealParams(r) {
       gateLtc: cost ? gateLoan / cost : undefined,
       ptype:   optionalPtypeHandoff(r.ptype),      // A4: only when supplied
       units:   optionalUnitsHandoff(r.units),      // A4: only when supplied
+      // 3.5.5: the square footage the investor entered for the repair estimate, a positive whole number, only when entered
+      // (the Clear Path form reads `sqft` since 2026-12-22; anything else is left out, never sent as 0).
+      sqft:    Number.isFinite(+r.sqft) && +r.sqft >= 1 ? Math.round(+r.sqft) : undefined,
       addr:    r.addr || undefined,
       city, state,
       purpose: 'flip',

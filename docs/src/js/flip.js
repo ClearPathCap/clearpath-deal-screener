@@ -446,6 +446,7 @@ export function analyzeFlip() {
     repSource: lastFlipResult.repSource,
     cls,
     addr, state: lastFlipResult.state, ptype,
+    shared: (() => { const b = document.getElementById('flip-review-banner'); return !!(b && b.dataset && b.dataset.shared); })(),   // 3.5.5
   }));
   refreshFlipSummaries();
 
@@ -497,7 +498,9 @@ const FL_SRC = { entry: 'Your entry', adopted: 'DealFit suggestion you adopted',
 // Not counted as assumptions: the user's own entry or adopted choice, and a
 // saved deal's value (its origin is unknown — the lead asks the user to confirm it).
 const FL_NOT_ASSUMED = new Set(['entry', 'adopted', 'saved']);
-export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, legacyZero = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype }) {
+export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, legacyZero = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype, shared = false }) {
+  // 3.5.5: `shared` = the form was filled from a shared link, so a prefilled value is the SENDER's: "the shared deal".
+  const savedDeal = shared ? 'the shared deal' : 'your saved deal';
   const pctTxt = (v) => (Math.round(v * 100) / 100) + '%';
   const sourceOf = (id, { marketDriven = false } = {}) => {
     const r = String(raw[id] ?? '').trim();
@@ -509,7 +512,7 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
     return r === String(defaults[id] ?? '') ? 'default' : 'entry';
   };
   const items = [];
-  const add = (key, label, value, src) => items.push({ key, label, value, src, source: FL_SRC[src], assumed: !FL_NOT_ASSUMED.has(src) });
+  const add = (key, label, value, src) => items.push({ key, label, value, src, source: src === 'saved' && shared ? 'From the shared deal' : FL_SRC[src], assumed: !FL_NOT_ASSUMED.has(src) });
   if (repSource === 'estimator') add('rep', 'Repair budget', fmt(used.rep), 'estimate');
   add('target', 'Min Profit Target', fmt(used.target), sourceOf('f-target', { marketDriven: true }));
   add('hold', 'Hold period', used.hold + ' mo', sourceOf('f-hold'));
@@ -537,12 +540,12 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
   // values came from — the user's entries, the saved deal, or both — and never
   // calls a saved-deal value the user's own entry.
   const noneAssumed = saved === 0 ? 'Every input listed below is your own entry.'
-    : entries > 0 ? 'No input listed below is assumed: each is either your own entry or a value from your saved deal.'
-    : 'No input listed below is assumed: each comes from your saved deal.';
+    : entries > 0 ? 'No input listed below is assumed: each is either your own entry or a value from ' + savedDeal + '.'
+    : 'No input listed below is assumed: each comes from ' + savedDeal + '.';
   parts.push(assumed > 0
     ? 'Preliminary: built from your numbers plus ' + assumed + ' assumed input' + (assumed === 1 ? '' : 's') + ' (marked below). Replace any assumption with your own figure and analyze again.'
     : noneAssumed + ' The result is still an estimate — verify ARV with comps and repairs with bids.');
-  if (saved > 0) parts.push(saved + ' value' + (saved === 1 ? ' comes' : 's come') + ' from your saved deal — confirm ' + (saved === 1 ? 'it still applies' : 'they still apply') + '.');
+  if (saved > 0) parts.push(saved + ' value' + (saved === 1 ? ' comes' : 's come') + ' from ' + savedDeal + ' — confirm ' + (saved === 1 ? 'it still applies' : 'they still apply') + '.');
   if (cls === 'pass') parts.push('Nothing required is missing: this verdict reflects the economics of the numbers shown, not missing information.');
   const missing = [];
   if (!String(addr || '').trim()) missing.push('property address');

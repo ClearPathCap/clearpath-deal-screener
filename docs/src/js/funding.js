@@ -21,6 +21,7 @@ export function buildCpcUrl(deal) {
   const map = { pp:'pp', rehab:'rehab', arv:'arv', loan:'loan', ltv:'ltv', dscr:'dscr',
                 addr:'addr', city:'city', state:'state', ptype:'ptype', purpose:'purpose', exit:'exit',
                 units:'units', band:'band',
+                sqft:'sqft',   // 3.5.5: Fix & Flip only, a positive whole number, present only when the investor entered it
                 // Economics carried so CPC displays the screener's operator-view math
                 // instead of re-deriving a conflicting one. HOA is MONTHLY (CPC ×12).
                 monthlyRent:'monthlyRent', annualTaxes:'annualTaxes',

@@ -22,6 +22,10 @@ export const UW1_SWAPS = {
 "docs/src/js/funding.js": [
 // AUDIT-350 docs/src/js/funding.js BEGIN
 [
+"                units:'units', band:'band',\n                sqft:'sqft',   // 3.5.5: Fix & Flip only, a positive whole number, present only when the investor entered it\n                // Economics carried so CPC displays the screener's operator-view math",
+"                units:'units', band:'band',\n                // Economics carried so CPC displays the screener's operator-view math"
+],
+[
 "                loanRate:'loanRate', amortYears:'amortYears', pointsPct:'pointsPct', closingPct:'closingPct',\n                // BRR-06 (owner ruling 2026-12-21): a BRRRR's purchase (bridge) loan, amount in dollars, rate and points\n                // in whole percents. Present only on a BRRRR with a purchase loan entered.\n                acqLoan:'acqLoan', acqRate:'acqRate', acqPoints:'acqPoints',\n                screenerNoi:'screenerNoi', screenerDscr:'screenerDscr',",
 "                loanRate:'loanRate', amortYears:'amortYears', pointsPct:'pointsPct', closingPct:'closingPct',\n                screenerNoi:'screenerNoi', screenerDscr:'screenerDscr',"
 ],
@@ -29,6 +33,10 @@ export const UW1_SWAPS = {
 ],
 "docs/src/js/clearpath.js": [
 // AUDIT-350 docs/src/js/clearpath.js BEGIN
+[
+"      units:   optionalUnitsHandoff(r.units),      // A4: only when supplied\n      // 3.5.5: the square footage the investor entered for the repair estimate, a positive whole number, only when entered\n      // (the Clear Path form reads `sqft` since 2026-12-22; anything else is left out, never sent as 0).\n      sqft:    Number.isFinite(+r.sqft) && +r.sqft >= 1 ? Math.round(+r.sqft) : undefined,\n      addr:    r.addr || undefined,",
+"      units:   optionalUnitsHandoff(r.units),      // A4: only when supplied\n      addr:    r.addr || undefined,"
+],
 [
 "      loanRate: r.refiRate, amortYears: r.refiAmort, closingPct: r.reficost,\n      // BRR-06 (owner ruling 2026-12-21, \"Yes, both loans\"): a BRRRR request covers the purchase (bridge) loan as well as the\n      // refinance. Three ADDITIVE keys, sent only when the investor entered a purchase loan; `loan` stays the refinance, so\n      // today's CPC form (which reads its own named keys and ignores the rest) behaves exactly as before.\n      ...(r.acqLoan > 0 ? { acqLoan: Math.round(r.acqLoan), acqRate: r.acqRate, acqPoints: r.acqPoints } : {}),\n      addr:    r.addr || undefined,",
 "      loanRate: r.refiRate, amortYears: r.refiAmort, closingPct: r.reficost,\n      addr:    r.addr || undefined,"
@@ -348,6 +356,26 @@ export const UW1_SWAPS = {
 [
 "  };\n  showBottomLine('flip', lastFlipResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words\n",
 "  };\n"
+],
+[
+"    addr, state: lastFlipResult.state, ptype,\n    shared: (() => { const b = document.getElementById('flip-review-banner'); return !!(b && b.dataset && b.dataset.shared); })(),   // 3.5.5\n  }));",
+"    addr, state: lastFlipResult.state, ptype,\n  }));"
+],
+[
+"const FL_NOT_ASSUMED = new Set(['entry', 'adopted', 'saved']);\nexport function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, legacyZero = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype, shared = false }) {\n  // 3.5.5: `shared` = the form was filled from a shared link, so a prefilled value is the SENDER's: \"the shared deal\".\n  const savedDeal = shared ? 'the shared deal' : 'your saved deal';\n  const pctTxt = (v) => (Math.round(v * 100) / 100) + '%';",
+"const FL_NOT_ASSUMED = new Set(['entry', 'adopted', 'saved']);\nexport function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, legacyZero = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype }) {\n  const pctTxt = (v) => (Math.round(v * 100) / 100) + '%';"
+],
+[
+"  const items = [];\n  const add = (key, label, value, src) => items.push({ key, label, value, src, source: src === 'saved' && shared ? 'From the shared deal' : FL_SRC[src], assumed: !FL_NOT_ASSUMED.has(src) });\n  if (repSource === 'estimator') add('rep', 'Repair budget', fmt(used.rep), 'estimate');",
+"  const items = [];\n  const add = (key, label, value, src) => items.push({ key, label, value, src, source: FL_SRC[src], assumed: !FL_NOT_ASSUMED.has(src) });\n  if (repSource === 'estimator') add('rep', 'Repair budget', fmt(used.rep), 'estimate');"
+],
+[
+"  const noneAssumed = saved === 0 ? 'Every input listed below is your own entry.'\n    : entries > 0 ? 'No input listed below is assumed: each is either your own entry or a value from ' + savedDeal + '.'\n    : 'No input listed below is assumed: each comes from ' + savedDeal + '.';\n  parts.push(assumed > 0",
+"  const noneAssumed = saved === 0 ? 'Every input listed below is your own entry.'\n    : entries > 0 ? 'No input listed below is assumed: each is either your own entry or a value from your saved deal.'\n    : 'No input listed below is assumed: each comes from your saved deal.';\n  parts.push(assumed > 0"
+],
+[
+"    : noneAssumed + ' The result is still an estimate — verify ARV with comps and repairs with bids.');\n  if (saved > 0) parts.push(saved + ' value' + (saved === 1 ? ' comes' : 's come') + ' from ' + savedDeal + ' — confirm ' + (saved === 1 ? 'it still applies' : 'they still apply') + '.');\n  if (cls === 'pass') parts.push('Nothing required is missing: this verdict reflects the economics of the numbers shown, not missing information.');",
+"    : noneAssumed + ' The result is still an estimate — verify ARV with comps and repairs with bids.');\n  if (saved > 0) parts.push(saved + ' value' + (saved === 1 ? ' comes' : 's come') + ' from your saved deal — confirm ' + (saved === 1 ? 'it still applies' : 'they still apply') + '.');\n  if (cls === 'pass') parts.push('Nothing required is missing: this verdict reflects the economics of the numbers shown, not missing information.');"
 ],
 [
 "  const st = String(v.state || '').trim().toUpperCase();\n  const cityNm = String(v.city || '').trim();\n  const part = (key, d, txt, badTxt) => bad[key] ? badTxt : txt(num(v[key], d, key));",

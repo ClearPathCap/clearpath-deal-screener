@@ -486,6 +486,8 @@ function reviewDeal(id, shared) {
   const data = deal.data || {};
   // 0. One review at a time: every analyzer leaves review UI, this one restarts clean.
   for (const t of Object.keys(REVIEW_FIELDS)) { exitReviewUI(t); releaseReviewProtection(t); }
+  // 3.5.5: the "Shared with you" mark goes on BEFORE the prefill, because the notes written during it read the mark.
+  if (shared) { const sb = document.getElementById(type + '-review-banner'); if (sb && sb.dataset) sb.dataset.shared = '1'; }
   // 1. Navigate to the right analyzer FIRST — its market presets render here,
   //    so the prefill below is the last writer.
   if (type === 'flip') {
@@ -3503,6 +3505,9 @@ function rentalMarketFor(type) {
 function refreshRentalTax(type) {
   const f = rentalTaxSpec()[type];
   if (!f) return;
+  // 3.5.5: on a form filled from a shared link the prefilled figures are the SENDER's, so the notes say "the shared deal"
+  // (owner phone check 2026-12-22: a visitor with no saved deal read "From your saved deal").
+  const sb = document.getElementById(type + '-review-banner'), fromSaved = 'From ' + (sb && sb.dataset && sb.dataset.shared ? 'the shared deal' : 'your saved deal');
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   const money = (id) => parseComma(val(id)) || 0;
   const value = f.basis.map(money).find(x => x > 0) || 0;
@@ -3512,7 +3517,7 @@ function refreshRentalTax(type) {
     if (!note) return;
     if (!t) { note.textContent = ''; note.classList.remove('hold-flag'); return; }
     const full = owned
-      ? (saved ? 'From your saved deal \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + (est != null ? 'DealFit\u2019s estimate for this property: $' + est.toLocaleString('en-US') + unit + '.' : '')
+      ? (saved ? fromSaved + ' \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + (est != null ? 'DealFit\u2019s estimate for this property: $' + est.toLocaleString('en-US') + unit + '.' : '')
       : 'Estimated' + (est != null ? ' $' + est.toLocaleString('en-US') + unit : '') + ' on the ' + f.basisLabel + '. ' + t.text;
     const noPlace = !val(f.p + '-city') && !val(f.p + '-state');
     foldNote(note, full, owned ? full
@@ -3535,7 +3540,7 @@ function refreshRentalTax(type) {
     const insPct = 1.0, ins = value > 0 ? Math.round(value * insPct / 100) : 0;
     const owned = !!(el && el.dataset.userEdited);
     if (el && !owned && t && t.annual != null && value > 0) { el.value = (t.annual + ins).toLocaleString('en-US'); refreshMask(el); }
-    const lead = owned ? (el.dataset.reviewPrefill ? 'From your saved deal \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + 'DealFit\u2019s estimate: ' : 'Estimated: ';
+    const lead = owned ? (el.dataset.reviewPrefill ? fromSaved + ' \u2014 DealFit does not re-estimate it. ' : 'Your figure \u2014 not verified by DealFit. ') + 'DealFit\u2019s estimate: ' : 'Estimated: ';
     const fullS = t && t.annual != null ? lead
       + 'property tax $' + t.annual.toLocaleString('en-US') + '/yr on the ' + f.basisLabel + ' + insurance $' + ins.toLocaleString('en-US') + '/yr (preliminary, ' + insPct + '% of the price \u2014 get a quote). ' + t.text : '';
     const noPlaceS = !val(f.p + '-city') && !val(f.p + '-state');
@@ -3552,9 +3557,9 @@ function refreshRentalTax(type) {
       if (note) {
         const it = h.items;
         const parts = 'property tax $' + (it.tax || 0).toLocaleString('en-US') + ' + insurance $' + it.ins + ' + utilities $' + it.util + ' + lawn, security & misc. $' + it.misc + ' a month';
-        const fullC = owned ? (el.dataset.reviewPrefill ? 'From your saved deal. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo (' + parts + ').'
+        const fullC = owned ? (el.dataset.reviewPrefill ? fromSaved + '. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo (' + parts + ').'
           : (money('b-price') > 0 ? 'Estimated for this property, excluding the bridge loan: ' + parts + '. Insurance, utilities and upkeep are placeholders \u2014 use your quotes.' : '');
-        foldNote(note, fullC, owned ? (el.dataset.reviewPrefill ? 'From your saved deal. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo.'
+        foldNote(note, fullC, owned ? (el.dataset.reviewPrefill ? fromSaved + '. ' : 'Your figure. ') + 'DealFit\u2019s estimate: $' + h.total.toLocaleString('en-US') + '/mo.'
           : 'Estimated $' + h.total.toLocaleString('en-US') + '/mo for tax, insurance, utilities and upkeep (no loan costs).', fullC);
         note.classList.remove('hold-flag');   // REN-01: an estimate is not a warning; the detail says what is a placeholder
       }

@@ -327,7 +327,34 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.4' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.4 with its release day: ' + v.version + ' ' + v.released);
+  ok(v.version === '3.5.5' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.5 with its release day: ' + v.version + ' ' + v.released);
+}
+
+// ── §355 · two small corrections from the owner's phone check (2026-12-22) ───────────────────────────────────────────
+{ const fl = await import(JS + 'flip.js'), fund = await import(JS + 'funding.js');
+  const mn = src('docs/src/js/main.js'), fls = src('docs/src/js/flip.js'), cps = src('docs/src/js/clearpath.js');
+  // (1) A visitor who opened a shared deal has no saved deal: the prefilled figures are the sender's.
+  const args = { used: { hold: 5, cc1: 2, cc2: 6, carry: 700, target: 38000, rate: 10, points: 3, loan: 0, rep: 60000, self: false, financed: false },
+    raw: { 'f-target': '38000', 'f-hold': '5', 'f-carry': '700', 'f-cc1': '2', 'f-cc2': '6' }, defaults: {}, userEdited: {},
+    prefilled: { 'f-target': true, 'f-hold': true, 'f-carry': true, 'f-cc1': true, 'f-cc2': true }, cls: 'hot', addr: 'a', state: 'NC', ptype: 'SFR' };
+  const mine = fl.flipFirstLookModel(args), theirs = fl.flipFirstLookModel({ ...args, shared: true });
+  ok(mine.items.filter((i) => i.src === 'saved').every((i) => i.source === 'From your saved deal') && /come from your saved deal/.test(mine.lead)
+     && theirs.items.filter((i) => i.src === 'saved').length === 5 && theirs.items.filter((i) => i.src === 'saved').every((i) => i.source === 'From the shared deal')
+     && /come from the shared deal — confirm they still apply\./.test(theirs.lead) && !/your saved deal/.test(theirs.lead + JSON.stringify(theirs.items)),
+     '355-1 Fix & Flip quick read: a value prefilled from a shared link reads "From the shared deal"; a saved-deal review still reads "From your saved deal"');
+  ok(/fromSaved = 'From ' \+ \(sb && sb\.dataset && sb\.dataset\.shared \? 'the shared deal' : 'your saved deal'\);/.test(mn) && (mn.match(/fromSaved \+ '/g) || []).length === 4 && !/'From your saved deal/.test(mn.slice(mn.indexOf('function refreshRentalTax(type) {'), mn.indexOf('function refreshRentalTax(type) {') + 6000))
+     && /shared: \(\(\) => \{ const b = document\.getElementById\('flip-review-banner'\); return !!\(b && b\.dataset && b\.dataset\.shared\); \}\)\(\)/.test(fls),
+     '355-2 the rental taxes and holding notes say the same, read from the form\'s own "Shared with you" mark');
+  ok(/releaseReviewProtection\(t\); \}\n  \/\/ 3\.5\.5[^\n]*\n  if \(shared\) \{ const sb = document\.getElementById\(type \+ '-review-banner'\); if \(sb && sb\.dataset\) sb\.dataset\.shared = '1'; \}/.test(mn),
+     '355-2b the mark is set before the prefill writes those notes (found on a phone-size run: the long-term taxes note was written first)');
+  // (2) Square footage rides on the Fix & Flip funding link (the Clear Path form reads `sqft` since 2026-12-22).
+  const url = fund.buildCpcUrl({ pp: 185000, rehab: 60000, arv: 340000, sqft: 1400, purpose: 'flip', exit: 'sale' });
+  ok(/[?&]sqft=1400(&|#)/.test(url) && !/sqft/.test(fund.buildCpcUrl({ pp: 185000, purpose: 'flip' })) && !/tier|plan=/.test(url), '355-3 the funding link carries sqft only when it is given (and still no plan)');
+  ok(/sqft:    Number\.isFinite\(\+r\.sqft\) && \+r\.sqft >= 1 \? Math\.round\(\+r\.sqft\) : undefined,/.test(cps) && (cps.match(/\bsqft:/g) || []).length === 1, '355-4 only Fix & Flip sends it, as a positive whole number, and never as 0');
+  // The rule itself, lifted from the hand-off builder's own line and run (the builder is not exported).
+  { const m = cps.match(/sqft:    (Number\.isFinite\(\+r\.sqft\) && \+r\.sqft >= 1 \? Math\.round\(\+r\.sqft\) : undefined),/), rule = m ? new Function('r', 'return ' + m[1]) : () => 'missing';
+    ok(rule({ sqft: 1400.4 }) === 1400 && rule({ sqft: 0 }) === undefined && rule({ sqft: 'abc' }) === undefined && rule({}) === undefined && rule({ sqft: -5 }) === undefined && rule({ sqft: '1,400' }) === undefined,
+       '355-5 a flip hands off 1400 for 1,400.4 sq ft and nothing for 0, a negative, text or a blank'); }
 }
 
 // ── §BL2 · the bottom line on the analyzer result screens (owner, 2026-12-22: "Yes, add it") ─────────────────────────

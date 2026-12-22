@@ -327,7 +327,59 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.6' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.6 with its release day: ' + v.version + ' ' + v.released);
+  ok(v.version === '3.5.7' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.7 with its release day: ' + v.version + ' ' + v.released);
+}
+
+// ── §357 · the one-tap insurance planning figure (owner ruling 2026-12-22: "so a beginner can keep moving forward") ─────────────────
+{
+  const ip = await import(pathToFileURL(join(ROOT, 'docs/src/js/insPlan.js')).href);
+  const rf = src('docs/src/js/rapidFire.js'), html = src('docs/index.html'), ltr = src('docs/src/js/ltr.js'), brrr = src('docs/src/js/brrr.js'), mn = src('docs/src/js/main.js');
+  ok(ip.INS_PLAN_PCT === 1 && /key: 'ins',\s+label: 'Insurance \(per year\)',\s+unit: '\$',\s+basis: \{ pct: 1\.0, of: 'price' \}/.test(rf) && /key: 'ins',\s+label: 'Insurance \(per year\)',\s+unit: '\$',\s+basis: \{ pct: 1\.0, of: 'max' \}/.test(rf),
+     '357-1 the planning figure is Rapid Fire\'s own preliminary insurance: 1% a year, of the price (Long-Term) or the higher of price and ARV (BRRRR)');
+  ok(ip.insPlanFigure(['200,000']) === 2000 && ip.insPlanFigure(['150,000', '240,000']) === 2400 && ip.insPlanFigure(['', '']) === 0 && ip.insPlanFigure(['abc']) === 0 && ip.insPlanFigure(['199,950']) === 2000,
+     '357-2 the figure is 1% of the largest basis, rounded to the dollar, and nothing without a price');
+  const st = ip.insPlanState;
+  ok(st('', undefined, 2000).mode === 'offer' && st('', undefined, 0).mode === 'none' && st('  ', '2000', 2000).mode === 'offer',
+     '357-3 a blank box with a price is OFFERED the figure; DealFit never fills Insurance by itself, and a blank box with no price is offered nothing');
+  ok(st('2,000', '2000', 2000).mode === 'using' && st('2,000', '2000', 2500).figure === 2500 && st('1,850', '2000', 2000).mode === 'none' && st('1,850', undefined, 2000).mode === 'none' && st('0', undefined, 2000).mode === 'none',
+     '357-4 after the tap the note says it is DealFit\'s figure; any other figure in the box, an entered $0 included, is the investor\'s and is never replaced or relabelled');
+  ok(st('2,000', '2000', 2000, true).mode === 'none', '357-5 a reviewed saved deal\'s insurance is the saved figure, never treated as a planning figure');
+  ok(ip.insPlanNoteText('ltr', st('', undefined, 2000)) === 'No quote yet? Use $2,000 a year (est.)' && /\(est\.\): 1% of the price a year\. Replace it with your quote/.test(ip.insPlanNoteText('ltr', st('2,000', '2000', 2000)))
+     && /1% of the higher of price and after-repair value a year/.test(ip.insPlanNoteText('brrr', st('2,400', '2400', 2400))) && ip.insPlanNoteText('ltr', st('1,850', undefined, 2000)) === '',
+     '357-6 every wording of the figure carries "(est.)" and says where it comes from; the investor\'s own figure gets no note');
+  // A small stand-in for the two fields, the note and the verdict.
+  const mk = () => ({ value: '', dataset: {}, hidden: false, innerHTML: '', textContent: '', ls: {}, addEventListener(t, fn) { (this.ls[t] = this.ls[t] || []).push(fn); }, removeAttribute() {},
+    insertAdjacentElement(_w, el) { els[el.id] = el; } });
+  const els = { 'l-ins': mk(), 'l-price': mk(), 'l-ins-note': mk(), 'ltr-verdict': mk() };
+  let runs = 0;
+  const g = globalThis, keepD = g.document, keepW = g.window;
+  g.document = { getElementById: (id) => els[id] || null, createElement: () => mk() }; g.window = { analyzeLtr: () => { runs++; } };
+  try {
+    els['l-price'].value = '200,000';
+    ip.refreshInsPlan('ltr');
+    const offered = /class="hold-src-toggle ins-plan-use">No quote yet\? Use \$2,000 a year \(est\.\)<\/button>/.test(els['l-ins-note'].innerHTML) && els['l-ins'].value === '';
+    ip.showInsPlanOffer('ltr', true);
+    const box = els['ltr-ins-plan'];
+    const boxOn = !!box && box.hidden === false && /Use DealFit\u2019s planning figure: \$2,000 a year \(est\.\)/.test(box.innerHTML);
+    box.ls.click[0]({ target: { closest: () => ({}) } });
+    ok(offered && boxOn && els['l-ins'].value === '2,000' && els['l-ins'].dataset.planFigure === '2000' && runs === 1 && box.hidden === true && ip.usingInsPlan('ltr')
+       && /DealFit\u2019s planning figure \(est\.\)/.test(els['l-ins-note'].textContent),
+       '357-7 the offer sits under the box and under a Pending verdict; one tap writes the figure, re-runs the analysis and takes the offer away');
+    els['l-price'].value = '250,000'; ip.refreshInsPlan('ltr');
+    const follows = els['l-ins'].value === '2,500';
+    els['l-ins'].value = '1,850'; ip.refreshInsPlan('ltr');
+    ok(follows && els['l-ins'].dataset.planFigure === undefined && !ip.usingInsPlan('ltr') && els['l-ins-note'].textContent === '' && ip.useInsPlan('ltr') === false && els['l-ins'].value === '1,850',
+       '357-8 the planning figure follows the price while it is DealFit\'s; once the investor types a figure it is theirs and a tap can never write over it');
+    els['l-ins'].value = ''; els['l-ins'].dataset.planFigure = '2500'; els['l-price'].value = ''; ip.refreshInsPlan('ltr');
+    ok(els['l-ins'].dataset.planFigure === undefined && els['l-ins'].value === '' && els['l-ins-note'].textContent === '' && ip.useInsPlan('ltr') === false, '357-9 a cleared form drops the figure, the note and the offer');
+  } finally { g.document = keepD; g.window = keepW; }
+  ok(/id="l-ins-note" aria-live="polite"/.test(html) && /id="b-ins-note" aria-live="polite"/.test(html)
+     && /showInsPlanOffer\('ltr', insStatus === INS_MISSING\);/.test(ltr) && /showInsPlanOffer\('brrr', insStatus === 'missing'\);/.test(brrr) && /usingInsPlan\('ltr'\) \? ' \(planning figure, est\.\)'/.test(ltr)
+     && /try \{ initInsPlan\(\); \}/.test(mn) && /if \(typeof refreshInsPlan === 'function'\) refreshInsPlan\(type\);/.test(mn) && /refreshInsPlan\('ltr'\);/.test(ltr) && /refreshInsPlan\('brrr'\);/.test(brrr),
+     '357-10 both forms carry the note line, both result screens make the offer, and the Long-Term breakdown labels the figure as a planning figure');
+  const ir = src('docs/src/js/insuranceReadiness.js');
+  ok(/if \(ins == null\) return INS_MISSING;/.test(ir) && /label: 'Add Insurance to Complete the DSCR'/.test(ir) && !/insPlan/.test(ir),
+     '357-11 a blank Insurance box is still unknown and still Pending: the readiness rules are untouched');
 }
 
 // ── §356 · the banked list, reviewed with a beginner's eye (owner, 2026-12-22: "less is more") ───────────────────────

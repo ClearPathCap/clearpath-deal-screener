@@ -73,6 +73,7 @@ import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1
 import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty, addressGuess, nearPlace } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { savedDealFor, wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo } from './pipeline.js';   // 3.5.0: update-in-place label and wholesaler sharing (kept off the first import block, which dealparity D5 measures)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
+import { initInsPlan, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure (Long-Term, BRRRR)
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
@@ -3505,6 +3506,7 @@ function rentalMarketFor(type) {
 function refreshRentalTax(type) {
   const f = rentalTaxSpec()[type];
   if (!f) return;
+  if (typeof refreshInsPlan === 'function') refreshInsPlan(type);   // 3.5.7: the insurance offer follows the same events as the tax note (typeof: sliced test pages)
   // 3.5.5: on a form filled from a shared link the prefilled figures are the SENDER's, so the notes say "the shared deal"
   // (owner phone check 2026-12-22: a visitor with no saved deal read "From your saved deal").
   const sb = document.getElementById(type + '-review-banner'), fromSaved = 'From ' + (sb && sb.dataset && sb.dataset.shared ? 'the shared deal' : 'your saved deal');
@@ -3566,6 +3568,7 @@ function refreshRentalTax(type) {
     }
   }
 }
+try { initInsPlan(); } catch (e) { console.warn('Insurance planning figure unavailable:', e); }
 for (const [type, f] of Object.entries(rentalTaxSpec())) {
   const ids = [f.p + '-addr', f.p + '-city', f.p + '-state', f.p + '-units', ...f.basis, ...(f.carry ? ['b-price'] : []), ...(f.tax ? [f.tax] : []), ...(f.carry ? [f.carry] : []), ...(f.noteOnly ? [f.noteOnly] : [])];
   for (const id of new Set(ids)) {

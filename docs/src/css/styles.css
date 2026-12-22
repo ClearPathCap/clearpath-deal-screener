@@ -1437,3 +1437,4 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .redeem-label .sign-out-link{display:block;margin-top:6px}
 /* RF-05 (owner phone audit 2026-12-21): both Rapid Fire checkboxes use the app's green, at one size. */
 .rf-fin input{width:20px;height:20px;accent-color:var(--accent);vertical-align:middle;margin-right:6px}
+.ins-plan-offer{margin:10px 0}.ins-plan-use{text-align:left}.ins-plan-offer[hidden]{display:none}.ins-plan-btn{width:100%;height:auto;min-height:44px;padding:10px 12px;line-height:1.35;white-space:normal}

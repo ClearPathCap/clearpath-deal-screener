@@ -12,6 +12,7 @@ import { buildCpcUrl } from './funding.js';
 import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';
 import { ltrRegionalFor } from './ltr.js';
 import { showBottomLine } from './bottomLine.js';
+import { showInsPlanOffer, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure
 
 const elv = id => document.getElementById(id);
 function numOpt(id) { const el = elv(id); if (!el) return undefined; if (inputIsIncomplete(el)) return NaN; return parseNumOpt(el.value); }
@@ -219,6 +220,7 @@ export function analyzeBrrr() {
     verdict, cls, hot: cls === 'hot',
   };
   showBottomLine('brrr', lastBrrrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
+  showInsPlanOffer('brrr', insStatus === 'missing');   // 3.5.7: Pending on a blank Insurance box → one tap to keep going
 
   const r = elv('brrr-results');
   r.style.display = 'block';
@@ -274,4 +276,5 @@ export function resetBrrr() {
   const btn = elv('brrr-funding-btn'); if (btn) btn.innerHTML = '';
   const notice = elv('b-band-notice'); if (notice) { notice.style.display = 'none'; notice.innerHTML = ''; }
   lastBrrrResult = null;
+  refreshInsPlan('brrr');   // 3.5.7: a cleared form drops the planning-figure note
 }

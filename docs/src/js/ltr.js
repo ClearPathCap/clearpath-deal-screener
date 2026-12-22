@@ -10,6 +10,7 @@ import { LTR_MARKETS, ALL_MARKETS } from './markets.js';
 import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
 import { buildCpcUrl } from './funding.js';
 import { showBottomLine } from './bottomLine.js';
+import { showInsPlanOffer, usingInsPlan, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure
 import { insuranceStatus, taxStatus, incomePresentation, INS_MISSING, INS_EXPLICIT_ZERO } from './insuranceReadiness.js';
 
 // Regional rent/vacancy fallback when a slug has no city-level LTR row.
@@ -180,7 +181,7 @@ export function analyzeLtr() {
     { l: 'Property management' + (pm > 0 ? ' (' + pm + '% of collected rent)' : ' (you manage it)'), v: pm > 0 ? neg(m.EGI * (pm / 100)) : '$0' },   // LTR-05: the basis is named
     { l: 'Maintenance reserve (' + maintPct + '% of scheduled rent)', v: neg(m.rentYr * (maintPct / 100)) },
     { l: 'Property taxes' + (tStat === INS_MISSING ? ' (not entered)' : ''),     v: tStat === INS_MISSING ? '— pending' : neg(input.tax || 0) },
-    { l: 'Insurance' + (insStatus === INS_MISSING ? ' (not entered)' : insStatus === INS_EXPLICIT_ZERO ? ' (entered $0 — confirm)' : ''), v: insStatus === INS_MISSING ? '— pending' : neg(input.ins || 0) },
+    { l: 'Insurance' + (insStatus === INS_MISSING ? ' (not entered)' : insStatus === INS_EXPLICIT_ZERO ? ' (entered $0 — confirm)' : usingInsPlan('ltr') ? ' (planning figure, est.)' : ''), v: insStatus === INS_MISSING ? '— pending' : neg(input.ins || 0) },
     ...((input.hoa || 0) > 0 ? [{ l: 'HOA', v: neg((input.hoa || 0) * 12) }] : []),
     ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: neg(input.util) }] : []),
     { l: 'Net operating income',                                                 v: insP ? insP.pendingText : fmt(m.NOI) },
@@ -216,6 +217,7 @@ export function analyzeLtr() {
     verdict, cls, hot: cls === 'hot',
   };
   showBottomLine('ltr', lastLtrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
+  showInsPlanOffer('ltr', insStatus === INS_MISSING);   // 3.5.7: Pending on a blank Insurance box → one tap to keep going
 
   const r = elv('ltr-results');
   r.style.display = 'block';
@@ -271,4 +273,5 @@ export function resetLtr() {
   const btn = elv('ltr-funding-btn'); if (btn) btn.innerHTML = '';
   const notice = elv('l-band-notice'); if (notice) { notice.style.display = 'none'; notice.innerHTML = ''; }
   lastLtrResult = null;
+  refreshInsPlan('ltr');   // 3.5.7: a cleared form drops the planning-figure note
 }

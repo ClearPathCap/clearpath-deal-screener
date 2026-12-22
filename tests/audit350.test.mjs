@@ -219,7 +219,9 @@ const strf = await import(JS + 'strFinance.js');
      'WS-12 the buyer\'s page: no address, one line saying so, "Price to you", and the likely profit in dollars and percent');
   const open = sv.buildSharedDealHTML(Object.fromEntries(FIELDS.map((k) => [k, shown[k]])));
   ok(/412 Test Oak St, Charlotte, NC 28205/.test(open) && !/has not shared the street address/.test(open) && /Asking price/.test(open), 'WS-13 after the reveal the same link shows the address');
-  ok(/if \(!hidden && tier !== 'pro'\)/.test(pl) && !/Hide the address on your shared link · Pro/.test(pl) && /if \(getActiveTier\(\) !== 'pro'\) \{ window\.openUpgrade/.test(pl) && /btn\.dataset\.armed !== '1'/.test(pl) && /Wholesaler sharing: send the numbers first, reveal the address when you choose/.test(html),
+  // 3.5.1 re-pin: the Pro test reads `!pro` since the card gained its "Share as a wholesaler" button (same rule: a member who is
+  // not on Pro sees nothing unless the deal is already hidden, and then only the Reveal button).
+  ok(/if \(!hidden && !pro\) \{\n    return '';/.test(pl) && !/Hide the address on your shared link · Pro/.test(pl) && /if \(getActiveTier\(\) !== 'pro'\) \{ window\.openUpgrade/.test(pl) && /btn\.dataset\.armed !== '1'/.test(pl) && /Wholesaler sharing: send the numbers first, reveal the address when you choose/.test(html),
      'WS-14 hiding is a Pro feature (a hidden deal can always be revealed, on any plan); revealing takes two taps; the Pro plan names the feature');
 }
 
@@ -313,7 +315,10 @@ const strf = await import(JS + 'strFinance.js');
 { const st = src('docs/src/js/storage.js'), pl = src('docs/src/js/pipeline.js'), shs = src('docs/src/js/share.js');
   ok(/async function keepServerHidden\(list, revealId\)/.test(st) && /const guarded = Date\.now\(\) - _syncedAt > FRESH_MS \? await keepServerHidden\(list, opts && opts\.revealId\) : list;/.test(st) && /const FRESH_MS = 15000;/.test(st)
      && /if \(!s \|\| d\.id === revealId \|\| isAddressHidden\(d\)\) return d;/.test(st), 'RV-14 before a save from a copy older than 15 seconds the server\'s pipeline is read, and a deal hidden there stays hidden unless this save is the owner\'s own reveal');
-  ok(/return wsSave\(id, revealAddress, 'Address is now shown on your shared link', \{ revealId: id \}\);/.test(pl) && (pl.match(/revealId/g) || []).length === 1, 'RV-15 only the Reveal button passes the reveal');
+  // 3.5.1 re-pin: the reveal is passed in exactly two places, both the owner's own deliberate act on a deal that is hidden:
+  // the card's two-tap Reveal button, and the sheet's Save after "Show it" was picked (the sheet warns first, `p.reveal`).
+  ok(/'Address is now shown on your shared link', \{ revealId: id \}\);/.test(pl) && /'', p\.reveal \? \{ revealId: id \} : undefined\);/.test(pl) && (pl.match(/revealId/g) || []).length === 2
+     && /reveal: hidden && !f\.hide/.test(src('docs/src/js/wholesale.js')), 'RV-15 only the Reveal button and the sheet\'s own "Show it" pass the reveal, and only for a deal that is hidden');
   ok(/if \(pipelineSaveInFlight\(\)\) \{ window\.showToast && window\.showToast\('Still saving your last change\. Tap Share again in a moment\.'/.test(shs), 'RV-16 Share waits while a change (a hide above all) is still on its way to the server');
   ok(/setTimeout\(\(\) => \{ if \(btn\.dataset\.armed === '1'\) \{ delete btn\.dataset\.armed;/.test(pl), 'RV-17 an armed Reveal button disarms itself after a few seconds');
   ok(/\.shared-card \.detail-row \.dv\{white-space:nowrap\}/.test(src('docs/shared.html')), 'RV-18 on the shared page a figure is never split from its minus sign');
@@ -321,7 +326,50 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.0' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.0 with its release day: ' + v.version + ' ' + v.released);
+  ok(v.version === '3.5.1' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.1 with its release day: ' + v.version + ' ' + v.released);
+}
+
+// ── §WS2 · "Share as a wholesaler" (owner ruling after the 3.5.0 phone check, 2026-12-21) ────────────────────────────
+{ const ws = await import(JS + 'wholesale.js');
+  const FIELDS = ['name', 'type', 'verdict', 'cls', 'date', 'updated', 'marketLabel', 'stats', 'data'];
+  const ltr = { id: 9, name: '300 Test Greenwood Ave — Memphis TN', type: 'ltr', verdict: 'Strong Rental', cls: 'hot', date: 'Dec 21, 2026', stats: [],
+    data: { addr: '300 Test Greenwood Ave, Memphis, Tennessee', city: 'Memphis', state: 'TN', zip: '38104', price: 200000, rent: 2300, down: 20 } };
+  const flip = { id: 8, type: 'flip', name: 'A', data: { ask: 185000, price: 1 } };
+  ok(ws.buyerPrice(ltr) === 200000 && ws.buyerPrice(flip) === 185000 && ws.buyerPrice({ type: 'brrr', data: {} }) === 0 && ws.buyerPrice(null) === 0,
+     'WS2-1 the price on a link is the price the saved analysis used (asking price for a flip, price for the rest)');
+  ok(ws.sheetStartsHidden(ltr) === true, 'WS2-2 the sheet opens on "Hide it" for a deal never shared this way (hiding can be undone, showing cannot)');
+  const p0 = ws.sheetPending(ltr, { hide: true, buyer: 200000, contract: 0 });
+  ok(p0.save === true && p0.rerun === false && p0.reveal === false && p0.profit === null && p0.buyer === 200000, 'WS2-3 first use: the hide is waiting to be saved, nothing is re-run, no profit without a contract price');
+  const hid = ws.applyWholesaleChoice(ltr, { hide: true, contract: 180000 }), stored = ws.toStored(hid);
+  const link = JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, stored[k]])));
+  ok(ws.isAddressHidden(hid) && hid.priv.contract === 180000 && hid.priv.shown === undefined && stored.name === 'Long-term rental · Memphis, TN' && !/greenwood/i.test(link) && !/38104/.test(link) && !/180000/.test(link) && !/priv|shown/.test(link) && /"price":200000/.test(link),
+     'WS2-4 one save hides the address and records the private contract price; neither the street, the ZIP nor the contract price can reach a link');
+  const p1 = ws.sheetPending(hid, { hide: true, buyer: 200000, contract: 180000 });
+  ok(p1.save === false && p1.rerun === false && p1.profit === 20000 && ws.sheetStartsHidden(hid) === true, 'WS2-5 nothing waiting: the button shares; profit is the buyer\'s price less the contract price');
+  const p2 = ws.sheetPending(hid, { hide: true, buyer: 215000, contract: 180000 });
+  ok(p2.rerun === true && p2.buyer === 215000 && p2.profit === 35000 && ws.sheetPending(hid, { hide: true, buyer: 0, contract: 180000 }).rerun === false && ws.sheetPending(hid, { hide: true, buyer: 0, contract: 180000 }).buyer === 200000,
+     'WS2-6 a different buyer\'s price means the deal is run again at that price; a blank price keeps the saved one');
+  const p3 = ws.sheetPending(hid, { hide: false, buyer: 200000, contract: 180000 }), p4 = ws.sheetPending(ltr, { hide: false, buyer: 200000, contract: 0 });
+  ok(p3.reveal === true && p3.save === true && p4.reveal === false && p4.save === true, 'WS2-7 "Show it" on a hidden deal is a reveal (warned, then saved); on a deal that was never hidden it is only a remembered choice');
+  const shown = ws.applyWholesaleChoice(ws.toOwner(stored), { hide: false, contract: 180000 });
+  ok(!ws.isAddressHidden(shown) && shown.priv.shown === true && shown.priv.contract === 180000 && shown.priv.addr === undefined && shown.name === ltr.name && shown.data.addr === ltr.data.addr && ws.toStored(shown) === shown
+     && ws.sheetStartsHidden(shown) === false && ws.sheetPending(shown, { hide: false, buyer: 200000, contract: 180000 }).save === false,
+     'WS2-8 showing the address stores the deal like any other and is remembered, so the sheet does not quietly hide it again');
+  const again = ws.applyWholesaleChoice(shown, { hide: true, contract: 0 });
+  ok(ws.isAddressHidden(again) && again.priv.shown === undefined && again.priv.contract === undefined, 'WS2-9 hiding again clears the remembered "show"; a blank contract price removes it');
+  const pl = src('docs/src/js/pipeline.js'), mn = src('docs/src/js/main.js');
+  ok(/class="btn-action ws-open" onclick="event\.stopPropagation\(\);wsOpen\(\$\{d\.id\}\)">Share as a wholesaler<\/button>/.test(pl) && !/Wholesaling\?/.test(pl) && !/ws-link/.test(pl + src('docs/src/css/styles.css'))
+     && /const open = pro\n    \? /.test(pl), 'WS2-10 the card has one separate "Share as a wholesaler" button for a Pro member; the green text link is gone');
+  ok(/opt\(true, 'Hide it', /.test(pl) && /opt\(false, 'Show it', /.test(pl) && /<label for="ws-buyer">Price for your buyer<\/label>/.test(pl) && /Your contract price <span>\(private, never on the link\)<\/span>/.test(pl)
+     && /Everyone who already has this link will see the address\. That cannot be taken back\./.test(pl), 'WS2-11 the sheet asks hide or show, the price for the buyer and the private contract price, and warns before a reveal');
+  ok(/wsSet\(go, 'textContent', p\.rerun \? 'Update the numbers' : \(p\.save \? 'Save' : 'Share link'\)\);/.test(pl) && /if \(!p\.rerun && !p\.save\) \{ wsClose\(\); return window\.shareDeal \? window\.shareDeal\(id\) : false; \}/.test(pl)
+     && (pl.match(/window\.shareDeal\(id\)/g) || []).length === 1, 'WS2-12 the link is shared only when nothing is waiting to be saved or re-run, and always from its own tap');
+  ok(/if \(getActiveTier\(\) !== 'pro'\) \{ wsClose\(\); window\.openUpgrade/.test(pl) && /if \(getActiveTier\(\) !== 'pro'\) \{ window\.openUpgrade && window\.openUpgrade\('general'\); return false; \}/.test(pl), 'WS2-13 the sheet and its button are Pro only');
+  ok(/async function wsRerunDeal\(id, price\) \{\n  const r = reviewDeal\(id\);\n  if \(!r \|\| r\.status !== 'reviewing'\) return/.test(mn) && /\(\{ flip: analyzeFlipValidated, rental: analyzeRentalValidated, ltr: analyzeLtrValidated, brrr: analyzeBrrrValidated \}\)\[r\.type\]\(\);\n  if \(!currentResultFor\(r\.type\)\) return \{ ok: false, at: 'analyzer' \};\n  const s = await saveDeal\(r\.type\);/.test(mn)
+     && /wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo, wsRerunDeal,/.test(mn), 'WS2-14 a new buyer\'s price is run through the same steps as Review & Re-analyze, Analyze and Update Saved Deal; nothing is recalculated off-screen');
+  ok(/now && isAddressHidden\(now\) \? 'Saved\. The street address is hidden on your link\.'/.test(pl), 'WS2-15 the confirmation states what is on record after the save');
+  ok(/onblur="\$\{WS_TIDY\}"/.test(pl) && !/onblur="wsRecalc/.test(pl) && /const wsSet = \(el, prop, v\) => \{ if \(el && el\[prop\] !== v\) el\[prop\] = v; \};/.test(pl),
+     'WS2-16 leaving a price box rewrites nothing else on the sheet (found on a phone-size run: a button rewritten mid-tap lost the tap)');
 }
 
 console.log(`audit350: ${pass} passed, ${fail} failed`);

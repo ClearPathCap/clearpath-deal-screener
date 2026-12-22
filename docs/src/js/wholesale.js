@@ -71,7 +71,7 @@ export function toOwner(deal) {
 }
 
 // The two buttons. Both return a NEW owner-view deal; the caller saves it.
-export function hideAddress(deal) { return { ...deal, priv: { ...(deal.priv || {}), hidden: true } }; }
+export function hideAddress(deal) { const priv = { ...(deal.priv || {}), hidden: true }; delete priv.shown; return { ...deal, priv }; }
 export function revealAddress(deal) {
   const priv = { ...(deal.priv || {}) }; delete priv.hidden; delete priv.name; delete priv.addr; delete priv.zip; delete priv.extra;
   const out = { ...deal }; if (Object.keys(priv).length) out.priv = priv; else delete out.priv;
@@ -90,4 +90,31 @@ export function setContractPrice(deal, amount) {
   if (n > 0) priv.contract = Math.round(n); else delete priv.contract;
   const out = { ...deal }; if (Object.keys(priv).length) out.priv = priv; else delete out.priv;
   return out;
+}
+
+// ─── "Share as a wholesaler" sheet (owner ruling after the 3.5.0 phone check, 2026-12-21) ────────────────────────────
+// The price a link holder sees is the price the saved analysis was run at.
+export function buyerPrice(deal) {
+  const x = (deal && deal.data) || {}, n = Number(deal && deal.type === 'flip' ? x.ask : x.price);
+  return n > 0 ? n : 0;
+}
+// One save for the whole sheet: the address choice and the private contract price. Showing the address is remembered
+// (`priv.shown`, never sent to a link) so the sheet opens on the member's last choice instead of quietly hiding it again.
+export function applyWholesaleChoice(deal, choice) {
+  const c = choice || {}, priced = setContractPrice(deal, c.contract);
+  if (c.hide) return hideAddress(priced);
+  const shown = revealAddress(priced);
+  return { ...shown, priv: { ...(shown.priv || {}), shown: true } };
+}
+// What the sheet opens on: a hidden deal stays hidden; a deal never shared this way starts hidden (the safe side: hiding
+// can be undone, showing cannot); only a deal the member chose to show opens on "show".
+export function sheetStartsHidden(deal) { return isAddressHidden(deal) || !(deal && deal.priv && deal.priv.shown === true); }
+// What the sheet's one button does next. `buyer` and `contract` are what is typed (0 = blank).
+export function sheetPending(deal, form) {
+  const f = form || {}, price = buyerPrice(deal), had = Number(deal && deal.priv && deal.priv.contract) || 0;
+  const buyer = Number(f.buyer) > 0 ? Math.round(Number(f.buyer)) : 0, contract = Number(f.contract) > 0 ? Math.round(Number(f.contract)) : 0;
+  const rerun = buyer > 0 && price > 0 && buyer !== Math.round(price);
+  const hidden = isAddressHidden(deal), shown = !!(deal && deal.priv && deal.priv.shown === true);
+  const save = !!f.hide !== hidden || contract !== Math.round(had) || (!f.hide && !shown);
+  return { rerun, save, reveal: hidden && !f.hide, buyer: buyer || Math.round(price), contract, profit: contract > 0 && (buyer || price) > 0 ? (buyer || Math.round(price)) - contract : null };
 }

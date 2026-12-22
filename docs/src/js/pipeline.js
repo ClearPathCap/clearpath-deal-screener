@@ -2,7 +2,7 @@
 
 import { fmt, pct, escapeHtml, parseComma } from './format.js';
 import { buildDealStats as dealStats, freshDealStats, cashLeftStat } from './dealStats.js';
-import { isAddressHidden, neutralDealName, hideAddress, revealAddress, wholesaleFee, setContractPrice } from './wholesale.js';
+import { isAddressHidden, neutralDealName, wholesaleFee, buyerPrice, applyWholesaleChoice, sheetStartsHidden, sheetPending } from './wholesale.js';
 import { getDeals, saveDeals, hydratePipeline, pipelineLoadState, pipelineLoadFailure, PIPELINE_ALLOWANCE } from './storage.js';
 import { serverUnreachable } from './connectivity.js';
 import { stateHtml, skeletonHtml } from './states.js';   // design-system wave: one empty/loading/error component
@@ -1188,30 +1188,31 @@ function buildRentalDetail(d) {
   // governed guidance model, so the correct surface is none, not a dead button.
 }
 
-// ─── Wholesaler sharing (owner ruling 2026-12-21; wholesale.js holds the rules) ──────────────────────────────────────
-// One line on a Pro member's card: "Hide the address on your shared link". Once hidden, the card says so, offers the one
-// button that reveals it, and takes an optional PRIVATE contract price so the wholesaler sees their own fee. Nothing else.
-// The block is shown to anyone whose deal is already hidden (so a deal can always be revealed, whatever the plan).
+// ─── Wholesaler sharing (owner rulings 2026-12-21; wholesale.js holds the rules) ─────────────────────────────────────
+// Second ruling, after the owner's phone check of 3.5.0: "a whole separate button that says share as a wholesaler. When
+// sharing users should get a pop-up to share or hide the address. And include a field to enter a price for the buyer that
+// will show the wholesaler estimated profits." So Share stays the ordinary share, and a Pro member's card has ONE more
+// button, "Share as a wholesaler". It opens one sheet: hide or show the street address, the price for the buyer, the
+// member's own contract price (private) and the profit between the two. A deal whose address is hidden says so on the
+// card and keeps its one "Reveal the address" button (shown whatever the plan, so a hidden deal can always be revealed).
 function wholesaleBlockHTML(d) {
-  const tier = getActiveTier(), hidden = isAddressHidden(d);
-  if (!hidden && tier !== 'pro') {
+  const pro = getActiveTier() === 'pro', hidden = isAddressHidden(d);
+  if (!hidden && !pro) {
     return '';   // no upsell line: for an Investor member the plans sheet offers no way to change plan yet, so it was a dead end
   }
-  if (!hidden) {
-    return `<div class="ws-box"><button type="button" class="ws-link" onclick="event.stopPropagation();wsHide(${d.id})">Wholesaling? Hide the address on your shared link</button></div>`;
-  }
-  const fee = wholesaleFee(d), contract = d.priv && d.priv.contract > 0 ? Math.round(d.priv.contract).toLocaleString('en-US') : '';
+  const fee = wholesaleFee(d);
   const feeLine = fee
-    ? `<div class="ws-fee${fee.fee < 0 ? ' neg' : ''}">Your fee (est.): <strong>${fmt(fee.fee)}</strong> · buyer’s price ${fmt(fee.buyer)} less your contract ${fmt(fee.contract)}${fee.fee < 0 ? '. Your contract price is above the buyer’s price: check it.' : ''}</div>`
+    ? `<div class="ws-fee${fee.fee < 0 ? ' neg' : ''}">Your profit (est.): <strong>${fmt(fee.fee)}</strong> · buyer’s price ${fmt(fee.buyer)} less your contract ${fmt(fee.contract)}. Only you see this.</div>`
     : '';
+  const open = pro
+    ? `<button type="button" class="btn-action ws-open" onclick="event.stopPropagation();wsOpen(${d.id})">Share as a wholesaler</button>`
+    : '';
+  if (!hidden) return `<div class="ws-box" onclick="event.stopPropagation()">${feeLine}${open}</div>`;
   return `<div class="ws-box on" onclick="event.stopPropagation()">
       <div class="ws-title">Wholesale share</div>
       <div class="ws-line">Anyone with your link sees <strong>${escapeHtml(neutralDealName(d))}</strong> and the numbers. The address stays hidden until you reveal it.</div>
-      <div class="ws-row">
-        <label for="ws-contract-${d.id}">Your contract price <span>(private, optional)</span></label>
-        <input type="text" id="ws-contract-${d.id}" inputmode="numeric" autocomplete="off" placeholder="e.g. 175,000" value="${contract}" onchange="wsContract(${d.id}, this)">
-      </div>
       ${feeLine}
+      ${open}
       <button type="button" class="btn-action ws-reveal" onclick="wsReveal(${d.id}, this)">Reveal the address</button>
     </div>`;
 }
@@ -1219,16 +1220,9 @@ async function wsSave(id, change, okMsg, opts) {
   const deals = getDeals(), cur = deals.find(x => x.id === id);
   if (!cur) return false;
   const res = await saveDeals(deals.map(x => x.id === id ? change(x) : x), opts);
-  if (res.ok) { window.showToast && window.showToast(okMsg); renderPipeline(); const c = document.querySelector('.deal-card[data-id="' + id + '"]'); if (c) c.classList.add('expanded'); return true; }
+  if (res.ok) { if (okMsg) window.showToast && window.showToast(okMsg); renderPipeline(); const c = document.querySelector('.deal-card[data-id="' + id + '"]'); if (c) c.classList.add('expanded'); return true; }
   window.showToast && window.showToast(res.reason === 'busy' ? 'Another pipeline update is in progress.' : "Couldn't save that change — nothing was changed. Try again.", 4200);
   return false;
-}
-export function wsHide(id) {
-  if (getActiveTier() !== 'pro') { window.openUpgrade && window.openUpgrade('general'); return Promise.resolve(false); }
-  // Immediate feedback: the line says what is happening until the save lands (Share waits for it: share.js).
-  const link = document.querySelector('.deal-card[data-id="' + id + '"] .ws-link');
-  if (link) { link.textContent = 'Hiding the address…'; link.disabled = true; }
-  return wsSave(id, hideAddress, 'Address hidden on your shared link');
 }
 // Two taps: revealing shows the address to everyone who already holds the link, and that cannot be taken back.
 export function wsReveal(id, btn) {
@@ -1238,9 +1232,122 @@ export function wsReveal(id, btn) {
     setTimeout(() => { if (btn.dataset.armed === '1') { delete btn.dataset.armed; btn.textContent = 'Reveal the address'; btn.classList.remove('armed'); } }, 6000);
     return Promise.resolve(false);
   }
-  return wsSave(id, revealAddress, 'Address is now shown on your shared link', { revealId: id });
+  return wsSave(id, (x) => applyWholesaleChoice(x, { hide: false, contract: x.priv && x.priv.contract }), 'Address is now shown on your shared link', { revealId: id });
 }
-export function wsContract(id, el) {
-  const n = parseComma(String((el && el.value) || ''));
-  return wsSave(id, (x) => setContractPrice(x, Number.isFinite(n) ? n : 0), n > 0 ? 'Contract price saved (private)' : 'Contract price removed');
+
+// The sheet. Built here (not in index.html) and closed through the same lock-aware helpers as every other sheet.
+const wsModal = { open: (i) => (window.openModal || ((x) => document.getElementById(x).classList.add('active')))(i),
+                  close: (i) => (window.closeModal || ((x) => document.getElementById(x).classList.remove('active')))(i) };
+const wsNum = (v) => { const n = parseComma(String(v == null ? '' : v)); return Number.isFinite(n) && n > 0 ? n : 0; };
+const wsFmtIn = (n) => (n > 0 ? Math.round(n).toLocaleString('en-US') : '');
+// A figure reads with its commas once its box is left. Self-contained on purpose: leaving a box must change nothing else on
+// the sheet, because the tap that takes the focus away is usually the tap on the sheet's button (a rewritten button loses it).
+const WS_TIDY = "var n=parseFloat(String(this.value).replace(/[^0-9.]/g,''));if(n>0)this.value=Math.round(n).toLocaleString('en-US')";
+const wsSet = (el, prop, v) => { if (el && el[prop] !== v) el[prop] = v; };
+function wsSheetEl() {
+  let el = document.getElementById('modal-ws-share');
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'modal-backdrop'; el.id = 'modal-ws-share';
+  el.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-ws-share-title"><h3 id="modal-ws-share-title">Share as a wholesaler</h3><div id="ws-share-body"></div></div>';
+  el.addEventListener('click', (e) => { if (e.target === el) wsClose(); });
+  document.body.appendChild(el);
+  return el;
+}
+export function wsSheetHTML(d, note) {
+  const hide = sheetStartsHidden(d), price = buyerPrice(d), contract = d.priv && d.priv.contract > 0 ? d.priv.contract : 0;
+  const opt = (h, title, sub) => `<button type="button" role="radio" class="ws-opt${h === hide ? ' on' : ''}" aria-checked="${h === hide}" data-ws-hide="${h ? 1 : 0}" onclick="wsPick(this)"><strong>${title}</strong><span>${sub}</span></button>`;
+  return `${note ? `<div class="ws-note" role="status">${escapeHtml(note)}</div>` : ''}
+    <div class="ws-q" id="ws-q">Street address on your link</div>
+    <div class="ws-choice" role="radiogroup" aria-labelledby="ws-q">
+      ${opt(true, 'Hide it', 'Buyers see “' + escapeHtml(neutralDealName(d)) + '”')}
+      ${opt(false, 'Show it', 'Buyers see the full address')}
+    </div>
+    <div class="ws-warn" id="ws-warn" role="note" style="display:none"></div>
+    <div class="ws-row">
+      <label for="ws-buyer">Price for your buyer</label>
+      <input type="text" id="ws-buyer" inputmode="numeric" autocomplete="off" placeholder="e.g. 215,000" value="${wsFmtIn(price)}" oninput="wsRecalc()" onblur="${WS_TIDY}">
+    </div>
+    <div class="ws-hint" id="ws-hint"></div>
+    <div class="ws-row">
+      <label for="ws-contract">Your contract price <span>(private, never on the link)</span></label>
+      <input type="text" id="ws-contract" inputmode="numeric" autocomplete="off" placeholder="e.g. 200,000" value="${wsFmtIn(contract)}" oninput="wsRecalc(true)" onblur="${WS_TIDY}">
+    </div>
+    <div class="ws-fee" id="ws-profit"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" onclick="wsClose()">Close</button>
+      <button type="button" class="btn-confirm accent" id="ws-go" onclick="wsGo(${d.id})">Share link</button>
+    </div>`;
+}
+let wsOpenId = null;
+export function wsOpen(id, note) {
+  if (getActiveTier() !== 'pro') { window.openUpgrade && window.openUpgrade('general'); return false; }
+  const d = getDeals().find(x => x.id === id);
+  if (!d) return false;
+  wsSheetEl();
+  wsOpenId = id;
+  const body = document.getElementById('ws-share-body');
+  body.innerHTML = wsSheetHTML(d, note);
+  delete body.dataset.contractTyped; delete body.dataset.contractAuto;
+  wsModal.open('modal-ws-share');
+  wsRecalc();
+  return true;
+}
+export function wsClose() { wsOpenId = null; if (document.getElementById('modal-ws-share')) wsModal.close('modal-ws-share'); }
+export function wsPick(btn) {
+  const group = btn && btn.parentNode; if (!group) return;
+  for (const b of group.querySelectorAll('.ws-opt')) { const on = b === btn; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); }
+  wsRecalc();
+}
+function wsForm() {
+  const on = document.querySelector('#ws-share-body .ws-opt.on');
+  return { hide: !on || on.dataset.wsHide === '1', buyer: wsNum((document.getElementById('ws-buyer') || {}).value), contract: wsNum((document.getElementById('ws-contract') || {}).value) };
+}
+// Live: the profit line, the plain-words note on what the button will do, and the button's own label.
+export function wsRecalc(contractTyped) {
+  const d = wsOpenId != null ? getDeals().find(x => x.id === wsOpenId) : null, body = document.getElementById('ws-share-body');
+  if (!d || !body) return;
+  if (contractTyped) body.dataset.contractTyped = '1';
+  const cEl = document.getElementById('ws-contract');
+  let f = wsForm(), p = sheetPending(d, f);
+  // The deal was run at the member's own price and they are now marking it up: that price is their contract price, unless
+  // they have typed one themselves.
+  if (p.rerun && !f.contract && !body.dataset.contractTyped && cEl) { cEl.value = wsFmtIn(buyerPrice(d)); body.dataset.contractAuto = '1'; f = wsForm(); p = sheetPending(d, f); }
+  else if (!p.rerun && body.dataset.contractAuto && !body.dataset.contractTyped && cEl) { cEl.value = wsFmtIn(d.priv && d.priv.contract); delete body.dataset.contractAuto; f = wsForm(); p = sheetPending(d, f); }
+  const profit = document.getElementById('ws-profit'), hint = document.getElementById('ws-hint'), warn = document.getElementById('ws-warn'), go = document.getElementById('ws-go');
+  if (profit) {
+    wsSet(profit, 'className', 'ws-fee' + (p.profit != null && p.profit < 0 ? ' neg' : ''));
+    const html = p.profit == null ? 'Enter your contract price to see your profit. It stays private.'
+      : 'Your profit (est.): <strong>' + fmt(p.profit) + '</strong>' + (p.profit < 0 ? '. Your contract price is above the buyer’s price: check it.' : ' · only you see this.');
+    if (profit.dataset.html !== html) { profit.dataset.html = html; profit.innerHTML = html; }
+  }
+  wsSet(hint, 'textContent', p.rerun ? 'DealFit will run this deal again at ' + fmt(p.buyer) + ', so your buyer sees their own numbers. Check the result before you share.' : 'This is the price on the link. The numbers your buyer sees are run at this price.');
+  if (warn) { wsSet(warn.style, 'display', p.reveal ? '' : 'none'); wsSet(warn, 'textContent', p.reveal ? 'Everyone who already has this link will see the address. That cannot be taken back.' : ''); }
+  if (go) { wsSet(go, 'disabled', false); wsSet(go, 'textContent', p.rerun ? 'Update the numbers' : (p.save ? 'Save' : 'Share link')); }
+}
+// The one button: save what changed; run the deal again when the buyer's price changed; share when nothing is waiting.
+// A share is always its own tap, so the phone's share sheet opens straight from that tap.
+export async function wsGo(id) {
+  const d = getDeals().find(x => x.id === id), go = document.getElementById('ws-go');
+  if (!d) { wsClose(); return false; }
+  if (getActiveTier() !== 'pro') { wsClose(); window.openUpgrade && window.openUpgrade('general'); return false; }
+  const f = wsForm(), p = sheetPending(d, f);
+  if (!p.rerun && !p.save) { wsClose(); return window.shareDeal ? window.shareDeal(id) : false; }
+  if (go) { go.disabled = true; go.textContent = 'Saving…'; }
+  if (p.save) {
+    const ok = await wsSave(id, (x) => applyWholesaleChoice(x, { hide: f.hide, contract: p.contract }), '', p.reveal ? { revealId: id } : undefined);
+    if (!ok) { if (wsOpenId === id) wsRecalc(); return false; }
+  }
+  // The note states what is now on record (a save from an out-of-date copy keeps a deal hidden: storage.js), never the wish.
+  if (!p.rerun) { const now = getDeals().find(x => x.id === id); if (wsOpenId === id) wsOpen(id, now && isAddressHidden(now) ? 'Saved. The street address is hidden on your link.' : 'Saved. The street address is shown on your link.'); return true; }
+  wsClose();
+  const r = window.wsRerunDeal ? await window.wsRerunDeal(id, p.buyer) : { ok: false };
+  if (r && r.ok) {
+    const now = getDeals().find(x => x.id === id), c = document.querySelector('.deal-card[data-id="' + id + '"]');
+    if (c) c.classList.add('expanded');
+    wsOpen(id, 'Numbers updated at ' + fmt(p.buyer) + (now && now.verdict ? '. Result: ' + now.verdict + '.' : '.') + ' This is what your buyer will see.');
+    return true;
+  }
+  window.showToast && window.showToast('Check the marked fields, tap Analyze, then Update Saved Deal. Then share it from your Pipeline.', 6000);
+  return false;
 }

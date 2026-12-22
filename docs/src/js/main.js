@@ -71,7 +71,7 @@ import { peSwitchFinMode, pctConsistent } from './pipeline.js';
 import { estimateInvestmentTax, holdingEstimate } from './propertyTax.js';
 import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1 (kept below the engine imports: dealparity D5 reads the first 2,600 characters)
 import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty, addressGuess, nearPlace } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
-import { savedDealFor, wsHide, wsReveal, wsContract } from './pipeline.js';   // 3.5.0: update-in-place label and wholesaler sharing (kept off the first import block, which dealparity D5 measures)
+import { savedDealFor, wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo } from './pipeline.js';   // 3.5.0: update-in-place label and wholesaler sharing (kept off the first import block, which dealparity D5 measures)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -628,6 +628,24 @@ function releaseReviewProtection(type) {
   }
   reviewPrefilledIds[type] = [];
   if (type === 'flip') { const s = document.getElementById('self-reno'); if (s && s.dataset) delete s.dataset.reviewPrefill; }   // DF-P1
+}
+// 3.5.1 "Share as a wholesaler": the buyer's price was changed in the sheet, so the saved deal is run again at that price
+// through the SAME steps a person takes by hand (Review & Re-analyze, Analyze, Update Saved Deal). Nothing is recalculated
+// off-screen. If the analyzer refuses the inputs, the person is left on it, in review, to finish by hand.
+const WS_PRICE_FIELD = { flip: 'f-ask', rental: 'v-price', ltr: 'l-price', brrr: 'b-price' };
+async function wsRerunDeal(id, price) {
+  const r = reviewDeal(id);
+  if (!r || r.status !== 'reviewing') return { ok: false, at: 'pipeline' };
+  const el = document.getElementById(WS_PRICE_FIELD[r.type]);
+  if (!el || !(price > 0)) return { ok: false, at: 'analyzer' };
+  el.value = Math.round(price).toLocaleString('en-US');
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  ({ flip: analyzeFlipValidated, rental: analyzeRentalValidated, ltr: analyzeLtrValidated, brrr: analyzeBrrrValidated })[r.type]();
+  if (!currentResultFor(r.type)) return { ok: false, at: 'analyzer' };
+  const s = await saveDeal(r.type);
+  if (!s || s.status !== 'saved') return { ok: false, at: 'analyzer' };
+  showPage('pipeline', document.querySelector('.nav-btn[data-tab="pipeline"]'));
+  return { ok: true };
 }
 // Deleting the deal under review ends the review (pipeline.js owns the delete).
 onDealReviewEnded((type) => { if (type) { exitReviewUI(type); releaseReviewProtection(type); } });
@@ -2859,7 +2877,7 @@ Object.assign(window, {
   renderPipeline,
   filterPipeline,
   toggleDeal,
-  wsHide, wsReveal, wsContract,
+  wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo, wsRerunDeal,
   requestDelete,
   confirmDelete,
   // pipeline edit-in-place (UX wave) — canonical-engine recompute lives in pipeline.js

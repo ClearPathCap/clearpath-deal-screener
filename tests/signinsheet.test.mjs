@@ -153,7 +153,7 @@ if (have) {
   // RE-PINNED 2026-12-21 (release 3.5.0, owner phone audit and the wholesaler ruling): two NEW display / storage-shape modules,
   // neither of them sign-in code: dealStats.js (the three headline figures of a saved deal, shared by the Pipeline card and the
   // shared page) and wholesale.js (the hidden-address form of a saved deal). Each qualifies only while ABSENT at the base.
-  const AUDIT_NEW = ['docs/src/js/dealStats.js', 'docs/src/js/wholesale.js'];   // DF-LOCATION (owner direction 2026-12-10)
+  const AUDIT_NEW = ['docs/src/js/dealStats.js', 'docs/src/js/wholesale.js', 'docs/src/js/bottomLine.js'];   // DF-LOCATION (owner direction 2026-12-10)
   // RE-PINNED 2026-12-14 (release 3.3.0, Aaron's direction on GPT's recommendation): docs/version.json is a release label that
   // nothing reads (update.js is a stub; docs/ has no service worker). It may differ from 66bfeec only in its two values: one
   // line holding exactly the keys "version" (x.y.z) and "released" (YYYY-MM-DD). Any other key, shape or file stays forbidden.

@@ -1387,6 +1387,16 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .ws-box .ws-reveal{width:100%;flex:none;margin-top:12px;height:auto;min-height:44px;padding:8px 12px;white-space:normal;line-height:1.35}
 .ws-box .ws-reveal.armed{border-color:var(--warn);color:var(--warn)}
 .deal-address.ws-chip{color:var(--accent);font-weight:600}
+/* 3.5.2 the bottom line of a saved deal (Pipeline card and shared page) */
+.bl-box{margin:4px 0 14px;padding:12px 14px;border:1px solid var(--accent);border-radius:10px;background:var(--surface2)}
+.bl-title{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.bl-row{padding:8px 0;border-top:1px solid var(--border)}
+.bl-row:first-of-type{border-top:0}
+.bl-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.bl-l{font-size:13px;color:var(--text)}
+.bl-v{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--text);white-space:nowrap}
+.bl-sub{margin-top:2px;font-size:var(--fs-footnote,12px);line-height:1.4;color:var(--muted)}
+.bl-foot{margin-top:6px;padding-top:8px;border-top:1px solid var(--border);font-size:11px;line-height:1.4;color:var(--muted)}
 /* 3.5.1 "Share as a wholesaler": the card's one extra button and its sheet */
 .ws-box .ws-open{width:100%;flex:none;min-height:44px}
 .ws-box.on .ws-open{margin-top:12px}

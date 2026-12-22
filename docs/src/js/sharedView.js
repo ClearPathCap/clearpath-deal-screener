@@ -10,6 +10,7 @@ import { isNetworkFailure } from './connectivity.js';
 import { fmt, pct, escapeHtml } from './format.js';
 import { flipProfitClass, flipNegotiationGuidance } from './finance.js';
 import { freshDealStats } from './dealStats.js';
+import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the same plain-words bottom line as the Pipeline card
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 import { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too
 import { AUTH_LINK_PARAMS } from './signinCode.js';
@@ -66,12 +67,13 @@ export function buildSharedDealHTML(deal) {
       ${hidden ? hiddenLine : `<div class="shared-sub">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${placeLine(d, deal)}</div>`}
       <div class="deal-badge ${badgeCls}" style="display:inline-block">${escapeHtml(String(deal.verdict ?? ''))}</div>
       ${stats}
+      ${bottomLineHTML(deal.type, d, sharedPending(deal.type, d))}
       <div class="detail-section" style="margin-top:12px">
         ${rows.map(([l, v]) => `<div class="detail-row"><span class="dl">${l}</span><span class="dv">${v}</span></div>`).join('')}
       </div>
       <div class="shared-sub" style="margin:10px 0 0">Saved ${escapeHtml(String(deal.date ?? ''))}${deal.updated ? ' · Updated ' + escapeHtml(String(deal.updated)) : ''}</div>
     </div>
-    <a class="shared-cta" href="index.html">Analyze your own deals free with DealFit</a>
+    <a class="shared-cta" href="index.html" data-open-deal="1">Run this deal yourself in DealFit, free</a>
   `;
 }
 
@@ -150,6 +152,11 @@ async function load() {
     if (error && isNetworkFailure(error, status)) { offline(); return; }
     if (error || !data || !data.ok || !data.deal) { fail(); return; }
     content.innerHTML = buildSharedDealHTML(data.deal);
+    // 3.5.2 (owner phone check): the button opens the analyzer with THIS deal's inputs filled in, not a blank form. Only
+    // what this page already received is handed over (type and saved inputs), through this tab's session storage; the app
+    // reads it once (main.js openSharedDeal). If the browser refuses the storage, the app simply opens blank as before.
+    const cta = content.querySelector('[data-open-deal]');
+    if (cta) cta.addEventListener('click', () => { try { window.sessionStorage.setItem('dealfit.openShared', JSON.stringify({ type: data.deal.type, data: data.deal.data || {} })); } catch { /* opens blank */ } });
     loading.style.display = 'none';
     content.style.display = 'block';
   } catch (e) { if (isNetworkFailure(e)) offline(); else fail(); }

@@ -1,0 +1,67 @@
+// ─── The bottom line of a saved deal (Pipeline card and shared page) ─────────────────────────────────────────────────
+// 3.5.2 (owner phone check 2026-12-22): "I cannot plainly see how much this deal would cost me ... there needs to be an
+// easy to understand bottom line. total funding requested, total cash to close, monthly cost ... what this will cost me
+// and what my profit range would look like." One short block, the same four answers for every strategy, in plain words:
+// the loan, the cash, the monthly cost, and what is left. Presentation only: every figure is re-read from the saved
+// analysis or is simple arithmetic on figures saved with it (never a new estimate), and every one is marked "(est.)".
+// A record that lacks a figure leaves that row out. Pure: no DOM, no network.
+import { fmt, escapeHtml } from './format.js';
+
+const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+const r0 = (v) => Math.round(v);
+
+// `pending`: the analysis is waiting on taxes or insurance (the card prints "Pending" for the figures that depend on them).
+export function bottomLine(type, data, pending) {
+  const d = data || {}, rows = [], P = !!pending;
+  const add = (l, v, sub) => rows.push(sub ? { l, v, sub } : { l, v });
+  if (type === 'flip') {
+    if (!fin(d.ask) || !fin(d.profit)) return [];
+    add('Loan needed (est.)', d.loan > 0 ? fmt(d.loan) : 'None, all cash');
+    if (fin(d.cashIn)) add('Cash you need (est.)', fmt(d.cashIn), d.loan > 0 ? 'your part of the purchase and repairs, plus costs until it sells' : 'the purchase, the repairs and the costs until it sells');
+    if (fin(d.carry) && d.hold > 0) {
+      const int = fin(d.loanInt) && d.loanInt > 0 ? d.loanInt / d.hold : 0;
+      add('Monthly cost while you hold it (est.)', fmt(r0(d.carry + int)), (int > 0 ? 'holding costs ' + fmt(r0(d.carry)) + ' + loan interest ' + fmt(r0(int)) + ', for ' : 'holding costs, for ') + r0(d.hold) + ' months');
+    }
+    add('Profit when it sells (est.)', fmt(d.profit), fin(d.stressedProfit) && d.stressedProfit !== d.profit ? fmt(d.stressedProfit) + ' if things go worse' : '');
+    return rows;
+  }
+  if (type === 'ltr') {
+    if (!fin(d.price) || !fin(d.loan)) return [];
+    add('Loan needed (est.)', d.loan > 0 ? fmt(d.loan) : 'None, all cash');
+    if (fin(d.cashToClose)) add('Cash to close (est.)', fmt(d.cashToClose), 'down payment, loan and closing costs' + (d.rehab > 0 ? ', repairs' : ''));
+    if (fin(d.EGI) && fin(d.cashFlowYr) && fin(d.debtYr)) {
+      const out = (d.EGI - d.cashFlowYr) / 12, pay = d.debtYr / 12;
+      add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(out)), P ? 'waiting on taxes or insurance' : 'loan payment ' + fmt(r0(pay)) + ' + taxes, insurance, upkeep and reserves ' + fmt(r0(out - pay)));
+    }
+    if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? '' : fmt(r0(d.cashFlowMo * 12)) + ' a year, after every cost above');
+    return rows;
+  }
+  if (type === 'brrr') {
+    if (!fin(d.price) || !fin(d.refiLoan)) return [];
+    add('Loan to buy and repair (est.)', d.acqLoan > 0 ? fmt(d.acqLoan) : 'None, all cash');
+    if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', fmt(d.cashInvested));
+    add('Refinance loan (est.)', fmt(d.refiLoan), fin(d.capitalLeft) ? (d.capitalLeft < 0 ? fmt(-d.capitalLeft) + ' comes back to you beyond what you put in' : fmt(d.capitalLeft) + ' of your cash stays in the deal') : '');
+    if (fin(d.refiDebtYr)) add('Loan payment after the refinance (est.)', fmt(r0(d.refiDebtYr / 12)) + ' a month');
+    if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? 'waiting on taxes or insurance' : 'after the loan payment, taxes, insurance, upkeep and reserves');
+    return rows;
+  }
+  // Short-term rental
+  if (!fin(d.price) || !fin(d.down)) return [];
+  const loan = d.price * (1 - d.down / 100);
+  add('Loan needed (est.)', loan > 0 ? fmt(r0(loan)) : 'None, all cash');
+  if (fin(d.downAmt)) add('Cash you need (est.)', fmt(d.downAmt), 'down payment' + (d.furnish > 0 ? ', furnishing' : '') + (d.rehab > 0 ? ', repairs' : '') + ' and any loan and closing costs');
+  if (fin(d.rent) && fin(d.occ) && fin(d.noi) && fin(d.debt)) {
+    const run = (d.rent * d.occ / 100 - d.noi) / 12, pay = d.debt / 12;
+    add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(run + pay)), P ? 'waiting on taxes' : 'loan payment ' + fmt(r0(pay)) + ' + fees, taxes, upkeep and other running costs ' + fmt(r0(run)));
+  }
+  if (fin(d.cashflow)) add('Left over each year (est.)', P ? 'Pending' : fmt(r0(d.cashflow)), P ? '' : 'about ' + fmt(r0(d.cashflow / 12)) + ' a month' + (fin(d.stressedCashflow) ? '; ' + fmt(r0(d.stressedCashflow)) + ' a year if things go worse' : ''));
+  return rows;
+}
+
+export function bottomLineHTML(type, data, pending) {
+  let rows; try { rows = bottomLine(type, data, pending); } catch { rows = []; }
+  if (!rows.length) return '';
+  return `<div class="bl-box"><div class="bl-title">Bottom line</div>${rows.map((r) =>
+    `<div class="bl-row"><div class="bl-top"><span class="bl-l">${escapeHtml(String(r.l))}</span><span class="bl-v">${escapeHtml(String(r.v))}</span></div>${r.sub ? `<div class="bl-sub">${escapeHtml(String(r.sub))}</div>` : ''}</div>`).join('')}
+    <div class="bl-foot">Estimates from this analysis, not a loan offer. Final terms come from the lender.</div></div>`;
+}

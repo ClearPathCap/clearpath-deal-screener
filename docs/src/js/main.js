@@ -474,8 +474,11 @@ function reviewPendingFor(type) {
   return !!d && d.type === type;
 }
 
-function reviewDeal(id) {
-  const deal = beginDealReview(id);
+// 3.5.2: `shared` is a deal opened from a shared link (openSharedDeal below). It takes the same prefill, with no saved deal
+// behind it: nothing is under review, the name and notes start blank, and Save saves a NEW deal for the person looking at it.
+function reviewDeal(id, shared) {
+  if (shared) endDealReview();
+  const deal = shared || beginDealReview(id);
   if (!deal) return { status: 'not-found' };
   const type = deal.type;
   if (!REVIEW_FIELDS[type]) { endDealReview(); return { status: 'unsupported' }; }
@@ -577,20 +580,21 @@ function reviewDeal(id) {
   }
   // 4. Carry identity — name and notes stay the saved ones unless the user edits them.
   const nameEl = document.getElementById(type + '-deal-name');
-  if (nameEl) { nameEl.value = deal.name || ''; nameEl.dataset.autoName = ''; }
+  if (nameEl) { nameEl.value = shared ? '' : (deal.name || ''); nameEl.dataset.autoName = ''; }
   const notesEl = document.getElementById(type + '-notes');
-  if (notesEl) notesEl.value = deal.notes || '';
+  if (notesEl) notesEl.value = shared ? '' : (deal.notes || '');
   // 5. Banner + Save → "Update Saved Deal".  6. Wait for the user.
   const banner = document.getElementById(type + '-review-banner');
   if (banner) {
     banner.innerHTML = `<strong>Reviewing “${escapeHtml(deal.name || '')}”</strong> — review the saved inputs, then analyze with current DealFit. Your saved deal will not change until you tap <strong>Update Saved Deal</strong>. <button type="button" class="review-cancel" onclick="cancelDealReview('${type}')">Cancel review</button>`;
+    if (shared) banner.innerHTML = '<strong>Shared with you.</strong> These are the sender’s numbers. Change anything, then tap Analyze. Nothing here is saved unless you save it.';
     banner.style.display = 'block';
   }
   const btn = document.getElementById(type + '-save-btn');
-  if (btn) { btn.textContent = 'Update Saved Deal'; btn.classList.remove('saved'); }
+  if (btn && !shared) { btn.textContent = 'Update Saved Deal'; btn.classList.remove('saved'); }
   window.scrollTo(0, 0);
   try { refreshLocation({ flip: 'f', rental: 'v', ltr: 'l', brrr: 'b' }[type]); } catch { /* sliced test pages */ }   // DF-LOCATION: the note follows the prefilled location
-  return { status: 'reviewing', id, type, filled: filled.length };
+  return shared ? { status: 'shared', type, filled: filled.length } : { status: 'reviewing', id, type, filled: filled.length };
 }
 
 // Leave review mode on one analyzer. The snapshot was never touched; the form
@@ -2818,6 +2822,7 @@ function initOnboarding() {
   // the first-launch picker would cover it before any value. The inline "Pick Market" chip stays,
   // and the picker simply reappears on the next plain visit (nothing is stored).
   if (toolLink) return;
+  if (sharedOpen) return;   // 3.5.2: a visitor who opened a shared deal asked to see that deal; the picker waits for a plain visit
   if (localStorage.getItem('primaryMarket') || localStorage.getItem('onboardingSkipped')) return;
   openMarketPicker(0, true /* isFirstLaunch */);
 }
@@ -3035,6 +3040,29 @@ if (typeof MutationObserver !== 'undefined') {
       .observe(lab, { childList: true, characterData: true, subtree: true });
   });
 }
+// 3.5.2 (owner phone check 2026-12-22: "we should allow the sharee to analyze the deal. It should not come through blank"):
+// the shared page's button leaves the deal's saved inputs in this tab's session storage (sharedView.js); they are read ONCE
+// here, put into the right analyzer through the same prefill a saved-deal review uses, and analyzed. Inputs only: a shared
+// link carries no owner notes, and a deal shared with its address hidden carries no street or ZIP. Nothing is saved.
+const SHARED_KEY = 'dealfit.openShared';
+function takeSharedDeal() {
+  let raw = null;
+  try { raw = window.sessionStorage.getItem(SHARED_KEY); if (raw != null) window.sessionStorage.removeItem(SHARED_KEY); } catch { return null; }
+  if (!raw || raw.length > 20000) return null;
+  let o; try { o = JSON.parse(raw); } catch { return null; }
+  if (!o || !REVIEW_FIELDS[o.type] || !o.data || typeof o.data !== 'object' || Array.isArray(o.data)) return null;
+  return { type: o.type, data: o.data };
+}
+function openSharedDeal(o) {
+  const r = reviewDeal(null, { id: null, type: o.type, name: '', notes: '', data: o.data });
+  if (!r || r.status !== 'shared') return false;
+  try { ({ flip: analyzeFlipValidated, rental: analyzeRentalValidated, ltr: analyzeLtrValidated, brrr: analyzeBrrrValidated })[o.type](); } catch (e) { console.warn('Shared deal could not be analyzed:', e); }
+  try { window.scrollTo(0, 0); } catch {}
+  return true;
+}
+// Taken here, before the first-launch picker decides; opened at the very end of this file, once every form is fully set up
+// (the State pickers are filled last, and a form touched after Analyze would mark the result out of date).
+const sharedOpen = toolLink ? null : (() => { try { return takeSharedDeal(); } catch { return null; } })();
 initOnboarding();
 openInstallFromLink();      // business-card QR: open "Get the App" after load
 
@@ -3888,3 +3916,5 @@ function attachLocationExtras(type) {
   if (county) r.county = county; else delete r.county;
   if (zip) r.zip = zip; else delete r.zip;
 }
+// 3.5.2: the shared deal taken above opens now that every form is ready (see takeSharedDeal).
+if (sharedOpen) setTimeout(() => { try { openSharedDeal(sharedOpen); } catch (e) { console.warn('Shared deal unavailable:', e); } }, 0);

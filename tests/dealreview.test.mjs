@@ -350,7 +350,9 @@ ok(/const reviewing = reviewingDealId != null \? deals\.find/.test(plSrc) && /ca
 ok(/\.\.\.reviewing, name, notes,/.test(plSrc) && /updatedAt: now\.toISOString\(\)/.test(plSrc), 'H2 provenance spread + updated stamps');
 ok(/id:      Date\.now\(\),/.test(plSrc) && /candidate = \[deal, \.\.\.deals\]/.test(plSrc), 'H3 new-deal path unchanged');
 ok(/reviewDeal\(\$\{d\.id\}\)/.test(plSrc) && /Review &amp; Re-analyze/.test(plSrc) && /savedInputsLine\(d\)/.test(plSrc), 'H4 card carries the action + saved-inputs line');
-ok(/function reviewDeal\(id\)/.test(mainSrc) && !/analyzeLtr\(\)|analyzeFlip\(\)|analyzeRental\(\)|analyzeBrrr\(\)/.test(mainSrc.slice(mainSrc.indexOf('function reviewDeal(id)'), mainSrc.indexOf('function exitReviewUI'))), 'H5 reviewDeal never calls an analyzer');
+// 3.5.2 re-pin: reviewDeal gained an optional second argument (a deal opened from a shared link takes the same prefill with
+// no saved deal behind it). The law is unchanged and still tested on the whole function: it never calls an analyzer.
+ok(/function reviewDeal\(id, shared\)/.test(mainSrc) && !/analyzeLtr\(\)|analyzeFlip\(\)|analyzeRental\(\)|analyzeBrrr\(\)|Validated\(\)/.test(mainSrc.slice(mainSrc.indexOf('function reviewDeal(id, shared)'), mainSrc.indexOf('function exitReviewUI'))), 'H5 reviewDeal never calls an analyzer');
 ok(/el\.dataset\.userEdited = '1';\s*\n\s*el\.dataset\.reviewPrefill = '1';\s*\n\s*delete el\.dataset\.autoFilled;/.test(mainSrc), 'H6 prefill marks every value user-edited (and as a PREFILL protection, pass-4 corrective)');
 const htmlText = html.replace(/<!--[\s\S]*?-->/g, '');
 ok(/switchRentalView\('brrr',this\)">BRRRR<\/button>/.test(htmlText) && /BRRRR Breakdown/.test(htmlText) && /e\.g\. BRRRR 77 Birch St/.test(htmlText) && !/BRRR[^R]/.test(htmlText.replace(/[a-z-]*brrr[a-z-]*/g, '')), 'H7 index.html user-visible copy says BRRRR (tab, breakdown, placeholder)');

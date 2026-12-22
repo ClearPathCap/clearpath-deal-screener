@@ -115,6 +115,11 @@ export function sheetPending(deal, form) {
   const buyer = Number(f.buyer) > 0 ? Math.round(Number(f.buyer)) : 0, contract = Number(f.contract) > 0 ? Math.round(Number(f.contract)) : 0;
   const rerun = buyer > 0 && price > 0 && buyer !== Math.round(price);
   const hidden = isAddressHidden(deal), shown = !!(deal && deal.priv && deal.priv.shown === true);
-  const save = !!f.hide !== hidden || contract !== Math.round(had) || (!f.hide && !shown);
-  return { rerun, save, reveal: hidden && !f.hide, buyer: buyer || Math.round(price), contract, profit: contract > 0 && (buyer || price) > 0 ? (buyer || Math.round(price)) - contract : null };
+  // `contractAuto`: the contract box still shows its starting figure (the deal's own price), which the member has not typed.
+  // It is shown, and it counts in the profit line, but by itself it is nothing to save; it is saved when a re-run makes it true
+  // (the deal moves to the buyer's price and the old price is what the member is paying).
+  const auto = !!f.contractAuto && !(had > 0), keep = auto && !rerun ? Math.round(had) : contract;   // `keep` is what a save records
+  const save = !!f.hide !== hidden || keep !== Math.round(had) || (!f.hide && !shown);
+  return { rerun, save, reveal: hidden && !f.hide, buyer: buyer || Math.round(price), contract: keep,
+           profit: contract > 0 && (buyer || price) > 0 ? (buyer || Math.round(price)) - contract : null };
 }

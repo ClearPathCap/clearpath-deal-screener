@@ -1150,6 +1150,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 .rf-warnings li{font-size:var(--fs-label);line-height:var(--lh-snug);padding-left:var(--sp-4);position:relative;color:var(--text)}
 .rf-warnings li::before{content:'';position:absolute;left:2px;top:.45em;width:7px;height:7px;border-radius:50%;background:var(--warn)}
 .rf-warnings li.rf-flag::before{background:var(--text-2)}
+.rf-warnings li.rf-ok::before{background:var(--accent)}
 .rf-disclosure{font-size:var(--fs-caption);color:var(--text-2);line-height:var(--lh-body);margin:var(--sp-4) 0 var(--sp-3)}
 .rf-full{width:100%;min-height:var(--control-h)}
 .rf-full:disabled{opacity:.5;cursor:default}

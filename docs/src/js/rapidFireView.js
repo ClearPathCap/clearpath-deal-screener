@@ -9,6 +9,9 @@ import {
   rfSetMarket, rfExpenseCarry, rfAssumptionCarry, RF_FULL_NOTE_END, rfSetStrMode, rfAssumptions, rfStrHint,
 } from './rapidFire.js';
 
+// 3.5.6: said when the quick screen raised no warning (see the warnings list below). An estimate, never a recommendation.
+const RF_ALL_CLEAR = 'No warning signs in this quick screen (est.). Open the full analyzer to check the details.';
+
 let _state = rfInitialState();
 let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null, clearDeal: null,
               reviewing: null, openModal: null, closeModal: null };
@@ -299,7 +302,9 @@ function renderResults() {
   }
   const warn = $('rf-warnings');
   if (warn) {
-    const items = m.ready ? [...m.warnings.map((w) => ['warn', w]), ...m.flags.map((f) => ['flag', f])] : [];
+    // 3.5.6 (banked RF-08, amateur check 2026-12-22): a screen with no warning used to say nothing at all, so a first-timer could
+    // not tell good from bad. One plain line says the quick checks found nothing, and where to look next. Never a recommendation.
+    const items = m.ready ? [...(m.warnings.length ? [] : [['ok', RF_ALL_CLEAR]]), ...m.warnings.map((w) => ['warn', w]), ...m.flags.map((f) => ['flag', f])] : [];
     warn.innerHTML = items.map(([k, t]) => '<li class="rf-' + k + '">' + escapeHtml(t) + '</li>').join('');
     warn.hidden = items.length === 0;
   }

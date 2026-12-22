@@ -181,7 +181,7 @@ export function analyzeRental() {
     ...(util > 0 ? [{ l: 'Owner-paid utilities', v: neg(util) }] : []),
     ...(hoa > 0 ? [{ l: 'HOA (' + fmt(hoa) + '/mo)', v: neg(hoa * 12) }] : []),   // Wave A · A2: annualized once, shown when positive (LTR law)
     { l: 'Net operating income',                                           v: strP ? strP.pendingText : fmt(noi) },
-    { l: 'Annual debt service (' + rateDisplay + ', 30-year loan)',        v: neg(debt) },
+    { l: 'Annual debt service (est., ' + rateDisplay + ', 30-year loan)',        v: neg(debt) },
     { l: 'Net cash flow (annual)', v: strP ? strP.pendingText : fmt(cashflow), tot: true, color: strP ? '' : (cashflow >= 0 ? 'var(--accent)' : 'var(--danger)') },
     { l: 'Net cash flow (monthly)',                                        v: strP ? strP.pendingText : fmt(cashflow / 12) },
     { l: 'DSCR (NOI ÷ debt service)',                                      v: strP ? strP.pendingText : (debt > 0 ? dscr.toFixed(2) : 'n/a') },

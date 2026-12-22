@@ -327,7 +327,21 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.5' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.5 with its release day: ' + v.version + ' ' + v.released);
+  ok(v.version === '3.5.6' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.6 with its release day: ' + v.version + ' ' + v.released);
+}
+
+// ── §356 · the banked list, reviewed with a beginner's eye (owner, 2026-12-22: "less is more") ───────────────────────
+// Most banked rows were already fixed. Four small things survived the review and are pinned here.
+{ const rfv = src('docs/src/js/rapidFireView.js'), mn = src('docs/src/js/main.js'), sh = src('docs/shared.html'), css = src('docs/src/css/styles.css');
+  ok(/const RF_ALL_CLEAR = 'No warning signs in this quick screen \(est\.\)\. Open the full analyzer to check the details\.';/.test(rfv)
+     && /\.\.\.\(m\.warnings\.length \? \[\] : \[\['ok', RF_ALL_CLEAR\]\]\), \.\.\.m\.warnings\.map/.test(rfv) && /\.rf-warnings li\.rf-ok::before\{background:var\(--accent\)\}/.test(css),
+     '356-1 Rapid Fire: a screen with no warning says so in one plain line (it used to say nothing); with any warning the line is absent');
+  ok((mn.match(/'Where do you invest\?'/g) || []).length === 4 && !/Choose Your Primary Market/.test(mn), '356-2 the first-launch sheet asks "Where do you invest?" in place of "Choose Your Primary Market"');
+  ok(/<link rel="apple-touch-icon" href="icons\/icon-192\.png">/.test(sh) && /<meta name="robots" content="noindex, nofollow">/.test(sh), '356-3 the shared page has a touch icon for the phone\'s share sheet, and is still not indexed');
+  const labels = [['rental.js', /'Annual debt service \(est\., ' \+ rateDisplay \+ ', 30-year loan\)'/], ['ltr.js', /'Annual debt service \(est\., ' \+ rateDisp \+ '\)'/],
+    ['brrr.js', /'Purchase loan interest \+ points \(est\.\)'/], ['brrr.js', /'New loan at ' \+ refiLtvPct \+ '% of ARV \(est\.\)'/], ['brrr.js', /'Annual debt service \(est\., refinance, ' \+ refiRate \+ '\)'/],
+    ['flip.js', /'Loan interest \(est\., ' \+ hold \+ ' mo @ ' \+ ratePct \+ '%\)'/], ['flip.js', /'Points \(est\., ' \+ pointsPct \+ '%\)'/]];
+  ok(labels.every(([f, re]) => re.test(src('docs/src/js/' + f))), '356-4 the seven loan rows of the result breakdowns are marked (est.), like every other loan figure');
 }
 
 // ── §355 · two small corrections from the owner's phone check (2026-12-22) ───────────────────────────────────────────

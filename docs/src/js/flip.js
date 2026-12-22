@@ -370,8 +370,8 @@ export function analyzeFlip() {
     { l: 'Carrying costs (' + hold + ' mo, non-loan)',        v: fmt(holdCost) },
     ...(financed ? [
       { l: pctMode ? 'Loan (est.) — ' + levPurchase + '% of purchase + ' + levRehab + '% of rehab' : 'Loan (est.) — fixed amount', v: fmt(Math.round(loan)) },
-      { l: 'Loan interest (' + hold + ' mo @ ' + ratePct + '%)', v: fmt(loanInt) },
-      { l: 'Points (' + pointsPct + '%)',                       v: fmt(loanFees) },
+      { l: 'Loan interest (est., ' + hold + ' mo @ ' + ratePct + '%)', v: fmt(loanInt) },
+      { l: 'Points (est., ' + pointsPct + '%)',                 v: fmt(loanFees) },
     ] : []),
     { l: 'Selling costs (' + Math.round(cc2 * 100) + '%)',    v: fmt(sellCost) },
     ...(financed ? [{ l: 'LTC (loan ÷ cost)', v: (Math.round(ltc * 10) / 10) + '%' }] : []),

@@ -184,7 +184,7 @@ export function analyzeLtr() {
     ...((input.hoa || 0) > 0 ? [{ l: 'HOA', v: neg((input.hoa || 0) * 12) }] : []),
     ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: neg(input.util) }] : []),
     { l: 'Net operating income',                                                 v: insP ? insP.pendingText : fmt(m.NOI) },
-    { l: 'Annual debt service (' + rateDisp + ')',                               v: neg(m.debtYr) },
+    { l: 'Annual debt service (est., ' + rateDisp + ')',                               v: neg(m.debtYr) },
     { l: 'CapEx reserve (' + capexPct + '% of scheduled rent, after NOI)', v: neg(m.capexRes) },
     { l: 'Net cash flow (annual)', v: insP ? insP.pendingText : fmt(m.cashFlowYr), tot: true, color: insP ? '' : (m.cashFlowYr >= 0 ? 'var(--accent)' : 'var(--danger)') },
     { l: 'Net cash flow (monthly)',                                             v: insP ? insP.pendingText : fmt(m.cashFlowMo) },

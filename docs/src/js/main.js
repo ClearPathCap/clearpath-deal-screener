@@ -1202,7 +1202,7 @@ function openMarketPicker(slotIndex, isFirstLaunch, isChange = false) {
     backdrop.dataset.required = 'true';
     if (cancelRow) cancelRow.style.display = 'flex';   // always escapable — never brick the app
     if (cancelBtn) cancelBtn.textContent = 'Skip for now — pick a market later';
-    _pickerSetTitle('Choose Your Primary Market');
+    _pickerSetTitle('Where do you invest?');
   } else {
     delete backdrop.dataset.required;
     if (cancelRow) cancelRow.style.display = 'flex';
@@ -1299,7 +1299,7 @@ function pickerSearch(query) {
   const map = getPickerStateMap();
 
   if (!q) {
-    _pickerSetTitle(_pickerIsFirst ? 'Choose Your Primary Market' : 'Choose a State');
+    _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State');
     _pickerRenderStateList(Object.keys(map).sort());
     return;
   }
@@ -1328,7 +1328,7 @@ function pickerSearch(query) {
   // 3. State code prefix — narrows state list, no flat market dump
   const stateMatches = Object.keys(map).filter(s => s.startsWith(q)).sort();
   if (stateMatches.length > 0) {
-    _pickerSetTitle(_pickerIsFirst ? 'Choose Your Primary Market' : 'Choose a State');
+    _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State');
     _pickerRenderStateList(stateMatches);
     return;
   }
@@ -1402,7 +1402,7 @@ function pickerBack() {
   _pickerState = null;
   const search = document.getElementById('picker-search');
   if (search) search.value = '';
-  _pickerSetTitle(_pickerIsFirst ? 'Choose Your Primary Market' : 'Choose a State');
+  _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State');
   _pickerRenderStateList(Object.keys(getPickerStateMap()).sort());
 }
 

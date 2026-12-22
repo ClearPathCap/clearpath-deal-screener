@@ -83,8 +83,19 @@ export function revealAddress(deal) {
 export function wholesaleFee(deal) {
   const x = (deal && deal.data) || {}, buyer = Number(x.ask != null ? x.ask : x.price), contract = Number(deal && deal.priv && deal.priv.contract);
   if (!(buyer > 0) || !(contract > 0)) return null;
-  return { buyer, contract, fee: buyer - contract };
+  const repairs = ownsRepairs(deal) ? repairsOf(deal) : 0;
+  return { buyer, contract, repairs, fee: buyer - contract - repairs };
 }
+// 3.5.3 (owner ruling 2026-12-22): "if the wholesaler plans to repair it then it would count against the wholesaler. if the
+// next buyer will be repairing to fix and flip it, then it would not count against the wholesaler ... its typically not the
+// wholesaler that does the repairs." So repairs are the buyer's cost unless the member says they are paying for them
+// (`priv.ownRepairs`, private like the contract price); then the deal's own repair budget comes out of the profit.
+export function repairsOf(deal) {
+  const x = (deal && deal.data) || {}, t = deal && deal.type;
+  const n = Number(t === 'flip' ? x.rep : t === 'brrr' ? (x.rehabTotal != null ? x.rehabTotal : x.rehab) : x.rehab);
+  return n > 0 ? Math.round(n) : 0;
+}
+export function ownsRepairs(deal) { return !!(deal && deal.priv && deal.priv.ownRepairs === true) && repairsOf(deal) > 0; }
 export function setContractPrice(deal, amount) {
   const n = Number(amount), priv = { ...(deal.priv || {}) };
   if (n > 0) priv.contract = Math.round(n); else delete priv.contract;
@@ -101,7 +112,12 @@ export function buyerPrice(deal) {
 // One save for the whole sheet: the address choice and the private contract price. Showing the address is remembered
 // (`priv.shown`, never sent to a link) so the sheet opens on the member's last choice instead of quietly hiding it again.
 export function applyWholesaleChoice(deal, choice) {
-  const c = choice || {}, priced = setContractPrice(deal, c.contract);
+  const c = choice || {};
+  let priced = setContractPrice(deal, c.contract);
+  if ('ownRepairs' in c) {   // only the sheet states it; the card's own Reveal leaves it as it is
+    const priv = { ...(priced.priv || {}) }; if (c.ownRepairs) priv.ownRepairs = true; else delete priv.ownRepairs;
+    priced = { ...priced }; if (Object.keys(priv).length) priced.priv = priv; else delete priced.priv;
+  }
   if (c.hide) return hideAddress(priced);
   const shown = revealAddress(priced);
   return { ...shown, priv: { ...(shown.priv || {}), shown: true } };
@@ -118,8 +134,13 @@ export function sheetPending(deal, form) {
   // `contractAuto`: the contract box still shows its starting figure (the deal's own price), which the member has not typed.
   // It is shown, and it counts in the profit line, but by itself it is nothing to save; it is saved when a re-run makes it true
   // (the deal moves to the buyer's price and the old price is what the member is paying).
-  const auto = !!f.contractAuto && !(had > 0), keep = auto && !rerun ? Math.round(had) : contract;   // `keep` is what a save records
-  const save = !!f.hide !== hidden || keep !== Math.round(had) || (!f.hide && !shown);
-  return { rerun, save, reveal: hidden && !f.hide, buyer: buyer || Math.round(price), contract: keep,
-           profit: contract > 0 && (buyer || price) > 0 ? (buyer || Math.round(price)) - contract : null };
+  // Repairs count against the profit only when the member says they are paying for them (a deal with no repairs has no box).
+  const rep = repairsOf(deal), hadOwn = ownsRepairs(deal), own = rep > 0 ? !!f.ownRepairs : hadOwn;
+  // `keep` is what a save records. The untouched starting figure is not saved by itself; it is saved once it matters: with a
+  // re-run, or when the member ticks the repairs box (the card then shows the same profit the sheet does).
+  const auto = !!f.contractAuto && !(had > 0), keep = auto && !rerun && !own ? Math.round(had) : contract;
+  const save = !!f.hide !== hidden || keep !== Math.round(had) || (!f.hide && !shown) || own !== hadOwn;
+  const spread = contract > 0 && (buyer || price) > 0 ? (buyer || Math.round(price)) - contract : null;
+  return { rerun, save, reveal: hidden && !f.hide, buyer: buyer || Math.round(price), contract: keep, ownRepairs: own, repairs: own ? rep : 0,
+           spread, profit: spread == null ? null : spread - (own ? rep : 0) };
 }

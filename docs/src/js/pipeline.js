@@ -2,7 +2,7 @@
 
 import { fmt, pct, escapeHtml, parseComma } from './format.js';
 import { buildDealStats as dealStats, freshDealStats, cashLeftStat } from './dealStats.js';
-import { isAddressHidden, neutralDealName, wholesaleFee, buyerPrice, applyWholesaleChoice, sheetStartsHidden, sheetPending } from './wholesale.js';
+import { isAddressHidden, neutralDealName, wholesaleFee, buyerPrice, applyWholesaleChoice, sheetStartsHidden, sheetPending, repairsOf, ownsRepairs } from './wholesale.js';
 import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the plain-words bottom line (loan, cash, monthly cost, what is left)
 import { getDeals, saveDeals, hydratePipeline, pipelineLoadState, pipelineLoadFailure, PIPELINE_ALLOWANCE } from './storage.js';
 import { serverUnreachable } from './connectivity.js';
@@ -1209,7 +1209,7 @@ function wholesaleBlockHTML(d) {
   }
   const fee = wholesaleFee(d);
   const feeLine = fee
-    ? `<div class="ws-fee${fee.fee < 0 ? ' neg' : ''}">Your profit (est.): <strong>${fmt(fee.fee)}</strong> · buyer’s price ${fmt(fee.buyer)} less your contract ${fmt(fee.contract)}. Only you see this.</div>`
+    ? `<div class="ws-fee${fee.fee < 0 ? ' neg' : ''}">Your profit (est.): <strong>${fmt(fee.fee)}</strong> · buyer’s price ${fmt(fee.buyer)} less your contract ${fmt(fee.contract)}${fee.repairs > 0 ? ' and repairs ' + fmt(fee.repairs) : ''}. Only you see this.</div>`
     : '';
   const open = pro
     ? `<button type="button" class="btn-action ws-open" onclick="event.stopPropagation();wsOpen(${d.id})">Share as a wholesaler</button>`
@@ -1284,6 +1284,7 @@ export function wsSheetHTML(d, note) {
       <label for="ws-contract">Your contract price <span>(private, never on the link)</span></label>
       <input type="text" id="ws-contract" inputmode="numeric" autocomplete="off" placeholder="e.g. 200,000" value="${wsFmtIn(contract)}" oninput="wsRecalc(true)" onblur="${WS_TIDY}">
     </div>
+    ${repairsOf(d) > 0 ? `<label class="ws-check" for="ws-own-repairs"><input type="checkbox" id="ws-own-repairs"${ownsRepairs(d) ? ' checked' : ''} onchange="wsRecalc()"><span>I am paying for the repairs (${fmt(repairsOf(d))})</span></label>` : ''}
     <div class="ws-fee" id="ws-profit"></div>
     <div class="modal-actions">
       <button type="button" class="btn-cancel" onclick="wsClose()">Close</button>
@@ -1315,7 +1316,7 @@ export function wsPick(btn) {
 function wsForm() {
   const on = document.querySelector('#ws-share-body .ws-opt.on'), body = document.getElementById('ws-share-body');
   return { hide: !on || on.dataset.wsHide === '1', buyer: wsNum((document.getElementById('ws-buyer') || {}).value), contract: wsNum((document.getElementById('ws-contract') || {}).value),
-           contractAuto: !!(body && body.dataset.contractAuto && !body.dataset.contractTyped) };
+           contractAuto: !!(body && body.dataset.contractAuto && !body.dataset.contractTyped), ownRepairs: !!(document.getElementById('ws-own-repairs') || {}).checked };
 }
 // Live: the profit line, the plain-words note on what the button will do, and the button's own label.
 export function wsRecalc(contractTyped) {
@@ -1329,7 +1330,8 @@ export function wsRecalc(contractTyped) {
   if (profit) {
     wsSet(profit, 'className', 'ws-fee' + (p.profit != null && p.profit < 0 ? ' neg' : ''));
     const html = p.profit == null ? 'Enter your contract price to see your profit. It stays private.'
-      : 'Your profit (est.): <strong>' + fmt(p.profit) + '</strong>' + (p.profit < 0 ? '. Your contract price is above the buyer’s price: check it.'
+      : 'Your profit (est.): <strong>' + fmt(p.profit) + '</strong>' + (p.spread < 0 ? '. Your contract price is above the buyer’s price: check it.'
+        : p.repairs > 0 ? ' · the buyer’s price less your contract price and ' + fmt(p.repairs) + ' of repairs. The link still shows the repairs as the buyer’s cost.'
         : p.profit === 0 ? '. Raise the price for your buyer to add your fee.' : ' · the buyer’s price less your contract price. Only you see this.');
     if (profit.dataset.html !== html) { profit.dataset.html = html; profit.innerHTML = html; }
   }
@@ -1348,7 +1350,7 @@ export async function wsGo(id) {
   if (!p.rerun && !p.save) { wsClose(); return window.shareDeal ? window.shareDeal(id) : false; }
   if (go) { go.disabled = true; go.textContent = 'Saving…'; }
   if (p.save) {
-    const ok = await wsSave(id, (x) => applyWholesaleChoice(x, { hide: f.hide, contract: p.contract }), '', p.reveal ? { revealId: id } : undefined);
+    const ok = await wsSave(id, (x) => applyWholesaleChoice(x, { hide: f.hide, contract: p.contract, ownRepairs: p.ownRepairs }), '', p.reveal ? { revealId: id } : undefined);
     if (!ok) { if (wsOpenId === id) wsRecalc(); return false; }
   }
   if (wsOpenId !== id) return false;   // the sheet was closed, or another deal's was opened, while the save was on its way: stop here

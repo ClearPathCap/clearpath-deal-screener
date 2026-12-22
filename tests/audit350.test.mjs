@@ -327,7 +327,33 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.2' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.2 with its release day: ' + v.version + ' ' + v.released);
+  ok(v.version === '3.5.3' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.3 with its release day: ' + v.version + ' ' + v.released);
+}
+
+// ── §WS4 · who pays for the repairs (owner ruling 2026-12-22) ────────────────────────────────────────────────────────
+// "if the wholesaler plans to repair it then it would count against the wholesaler. if the next buyer will be repairing to fix
+// and flip it, then it would not count against the wholesaler ... its typically not the wholesaler that does the repairs."
+{ const ws = await import(JS + 'wholesale.js'), pl = src('docs/src/js/pipeline.js');
+  const FIELDS = ['name', 'type', 'verdict', 'cls', 'date', 'updated', 'marketLabel', 'stats', 'data'];
+  const flip = { id: 5, name: 'F', type: 'flip', data: { addr: '412 Test Oak St', city: 'Charlotte', state: 'NC', ask: 200000, rep: 100000 } };
+  ok(ws.repairsOf(flip) === 100000 && ws.repairsOf({ type: 'ltr', data: { rehab: 12000 } }) === 12000 && ws.repairsOf({ type: 'rental', data: {} }) === 0 && ws.repairsOf({ type: 'brrr', data: { rehab: 30000, rehabTotal: 33000 } }) === 33000,
+     'WS4-1 the repairs are the deal\'s own repair budget, whatever the strategy calls it');
+  const off = ws.sheetPending(flip, { hide: true, buyer: 200000, contract: 200000 });
+  ok(off.profit === 0 && off.repairs === 0 && off.ownRepairs === false, 'WS4-2 by default the repairs are the buyer\'s cost: $200,000 to the buyer on a $200,000 contract is a profit of $0, whatever the rehab');
+  const on = ws.sheetPending(flip, { hide: true, buyer: 200000, contract: 200000, ownRepairs: true });
+  ok(ws.sheetPending(flip, { hide: true, buyer: 200000, contract: 200000, contractAuto: true, ownRepairs: true }).contract === 200000 && ws.sheetPending(flip, { hide: true, buyer: 200000, contract: 200000, contractAuto: true }).contract === 0,
+     'WS4-3b ticking the box saves the starting contract figure with it, so the card shows the same profit as the sheet');
+  ok(on.profit === -100000 && on.repairs === 100000 && on.spread === 0 && on.save === true, 'WS4-3 when the member is paying for them, the repairs come out of the profit: the same deal reads -$100,000');
+  const saved = ws.applyWholesaleChoice(flip, { hide: true, contract: 200000, ownRepairs: true }), fee = ws.wholesaleFee(saved);
+  const link = JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, ws.toStored(saved)[k]])));
+  ok(saved.priv.ownRepairs === true && fee.fee === -100000 && fee.repairs === 100000 && !/ownRepairs|priv/.test(link) && ws.sheetPending(saved, { hide: true, buyer: 200000, contract: 200000, ownRepairs: true }).save === false,
+     'WS4-4 the choice is saved with the private part of the deal (never on a link) and the card\'s profit line uses it');
+  const back = ws.applyWholesaleChoice(saved, { hide: true, contract: 200000, ownRepairs: false }), kept = ws.applyWholesaleChoice(saved, { hide: false, contract: 200000 });
+  ok(back.priv.ownRepairs === undefined && ws.wholesaleFee(back).fee === 0 && kept.priv.ownRepairs === true, 'WS4-5 unticking it puts the repairs back with the buyer; the card\'s own Reveal leaves the choice as it is');
+  const none = { id: 6, type: 'ltr', data: { price: 200000 }, priv: { ownRepairs: true, contract: 180000 } };
+  ok(ws.ownsRepairs(none) === false && ws.wholesaleFee(none).fee === 20000, 'WS4-6 a deal with no repair budget has nothing to count');
+  ok(/\$\{repairsOf\(d\) > 0 \? `<label class="ws-check" for="ws-own-repairs"><input type="checkbox" id="ws-own-repairs"\$\{ownsRepairs\(d\) \? ' checked' : ''\} onchange="wsRecalc\(\)"><span>I am paying for the repairs \(\$\{fmt\(repairsOf\(d\)\)\}\)<\/span><\/label>` : ''\}/.test(pl)
+     && /The link still shows the repairs as the buyer’s cost\./.test(pl) && /contract: p\.contract, ownRepairs: p\.ownRepairs \}\)/.test(pl), 'WS4-7 the sheet asks with one tick box, shown only when the deal has repairs, and says the link still shows them as the buyer\'s cost');
 }
 
 // ── §BL · the bottom line (owner phone check of 3.5.1, 2026-12-22) ───────────────────────────────────────────────────

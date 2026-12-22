@@ -129,6 +129,7 @@ const CONTROLS = [
   'docs/index.html | radio | id=rf-str-mode-nightly | on', 'docs/index.html | radio | id=rf-str-mode-monthly | off',   // 3.4.0 Rapid Fire Short-Term: how the rent is entered, a nightly rate or a monthly figure
   'docs/index.html | radio | name=f-fin-method value=amount | off', 'docs/index.html | radio | name=f-fin-method value=cash | off', 'docs/index.html | radio | name=f-fin-method value=pct | off',
   'docs/src/js/pipeline.js | checkbox | data-pe=self | computed',           // the saved deal's own self-renovate / self-manage answer
+  'docs/src/js/pipeline.js | checkbox | id=ws-own-repairs | computed',      // 3.5.3 wholesaler sheet: "I am paying for the repairs" (a private profit figure; reviewed: not a consent, nothing is sent)
   'docs/src/js/rapidFireView.js | checkbox | id=rf-financed | computed',    // "Model with financing"
 ];
 const served = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === 'vendor' ? [] : served(p)) : /\.(html?|js|mjs)$/.test(n) ? [p] : []; });

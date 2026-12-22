@@ -1408,6 +1408,8 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .ws-opt span{display:block;margin-top:2px;font-size:var(--fs-footnote,12px);line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
 .ws-opt.on{border-color:var(--accent);background:var(--surface2)}
 .ws-opt.on strong{color:var(--accent)}
+.ws-check{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;font-size:13px;color:var(--text);cursor:pointer}
+.ws-check input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
 .ws-hint{margin-top:6px;font-size:var(--fs-footnote,12px);line-height:1.45;color:var(--muted)}
 .ws-warn{margin-top:8px;font-size:var(--fs-footnote,12px);line-height:1.45;color:var(--warn)}
 .ws-note{margin-bottom:12px;padding:10px 12px;border:1px solid var(--accent);border-radius:10px;font-size:var(--fs-footnote,12px);line-height:1.45;color:var(--text)}

@@ -1,4 +1,4 @@
-// accountDeletion.js — in-app account deletion (NATIVE_READINESS §9.1). INACTIVE: nothing imports this module.
+// accountDeletion.js — in-app account deletion (NATIVE_READINESS §9.1). SWITCHED OFF: imported only by accountDeletionView.js, its sheet.
 //
 // Native-on-330 (2026-12-14), unapplied local code. The activation sequence (NATIVE_READINESS §9.4) wires it into the
 // Account sheet (a sign-in-owner change to index.html / main.js) only after migrations 0018 and 0025, the delete-account Edge
@@ -33,15 +33,17 @@ export function deletionCopy({ email, plan = null, storePlan = null, crmRelayAct
       ? { name: 'Google Play', where: 'Google Play → Payments & subscriptions' }
       : null;
   const keep = ['What we keep: payment records our payment processor must keep for tax and accounting.'];
-  if (crmRelayActive) keep.push('A record that this account was deleted, without your email, so Clear Path Capital’s systems remove your email too.');
+  // Review round 3 (2026-12-22), B4, and Clear Path's own account of what it keeps: a one-way fingerprint of the address, never the address.
+  if (crmRelayActive) keep.push('A record that this account was deleted, with a scrambled fingerprint of your email instead of the address, so Clear Path Capital removes your contact details and never emails that address again.');
   keep.push('A funding request you already sent to Clear Path Capital stays part of their records; ask them to delete it.');
   return {
     title: 'Delete your DealFit account?',
     intro: 'This permanently deletes your account and everything saved to it: your saved deals and notes, your market choices, '
       + 'and your share links (people you shared a deal with won’t be able to open it). This can’t be undone.',
     // Owner ruling (Aaron, 2026-12-22): no refund on deletion; a member who only cancels keeps access through the period they paid for.
-    plan: planName ? 'Your ' + planName + ' plan ends now and you won’t be charged again. There is no refund for the time left. '
-      + 'To keep using your plan through the end of the period you paid for, cancel the plan instead of deleting your account.' : '',
+    // Review round 3, B4: true for a paid plan and for a complimentary one (the app cannot tell which), and it keeps the refunds the law requires.
+    plan: planName ? 'Your ' + planName + ' plan ends now. If you pay for it, you won’t be charged again, and no refund is given for the time left except where the law requires one. '
+      + 'To keep a paid plan through the end of the period you paid for, cancel it instead of deleting your account.' : '',
     store: store ? 'Deleting your account doesn’t cancel a subscription bought through ' + store.name + '. Cancel it in ' + store.where + ' first.' : '',
     keep: keep.join(' '),
     code: 'To confirm, we’ll email a code to ' + maskEmail(email) + '.',
@@ -56,11 +58,13 @@ export function deletionCopy({ email, plan = null, storePlan = null, crmRelayAct
 // it stopped at and whether billing had already changed; with no answer at all, nothing is claimed either way.
 export const DELETION_ERRORS = Object.freeze({
   disabled: 'Account deletion isn\u2019t available yet. Nothing was changed.',
-  send: 'We couldn\u2019t send a code. Check your connection and try again.',
+  // Review round 3, B2: after a deletion whose answer was lost, no code can be sent (the account is gone); say so.
+  send: 'We couldn\u2019t send a code. If you already deleted this account, it is gone and there is nothing more to do. Otherwise check your connection and try again.',
   code: 'That code didn\u2019t work. Check the email and try again, or send a new code.',
   mismatch: 'That code is for a different account. Nothing was deleted.',
   freshCode: 'That code is no longer valid for deleting your account. Send a new code and try again. Nothing was changed.',
-  refused: 'Your account wasn\u2019t deleted. Nothing was changed. Try again.',
+  // Review round 3, B2: this answer also arrives when the account is already gone, so it claims nothing about the account.
+  refused: 'This request didn\u2019t change anything. If you already deleted this account, it is gone. Otherwise try again.',
   unchanged: 'Your account wasn\u2019t deleted. Your plan and saved deals weren\u2019t changed. Try again in a few minutes.',
   needsSupport: 'Your billing needs a check by our team before this account can be deleted, so it wasn\u2019t deleted '
     + 'and nothing was changed. Please contact support@clearpathcapfunding.com.',

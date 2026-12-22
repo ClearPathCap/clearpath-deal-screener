@@ -4,34 +4,46 @@
 //
 // The flow is accountDeletion.js's: confirm → a fresh email code → delete on the server → local sign-out → the app's own
 // sign-out path. This file only shows what that flow says; it decides nothing.
+//
+// One request at a time, and its answer is always read (independent review 2026-12-22, finding B1): from the tap on
+// "Send code" or "Delete account permanently" until the server has answered, the sheet says it is working, every control
+// in it is disabled, Cancel does nothing, and the sheet is marked required, so a backdrop tap, Back and Escape leave it
+// open (the app's own rule for a required sheet). A second request cannot start beside the first.
 import { ACCOUNT_DELETION_ENABLED, createDeletionFlow, deletionCopy } from './accountDeletion.js';
 
 const SHEET = 'modal-delete-account';
 const INTENT_KEY = 'dealfit.deleteIntent';   // set by "?delete=1" (the web deletion page's link) until the sheet opens once
-let deps = null, flow = null;
+let deps = null, flow = null, working = null;   // working: null | 'sending' | 'deleting'
 const $ = (id) => document.getElementById(id);
 const show = (id, on) => { const el = $(id); if (el) el.hidden = !on; };
 const text = (id, t) => { const el = $(id); if (el) { el.textContent = t || ''; el.hidden = !t; } };
 
 // What the sheet shows for a flow state. Pure, so the tests read it without a browser.
-export function deletionSheetView(state, message) {
+//   work: null, 'sending' (a code is being sent) or 'deleting' (from the tap on Delete until the server answered).
+export function deletionSheetView(state, message, work = null) {
+  const busy = !!work || state === 'deleting';
   return {
     confirm: state === 'confirm',
     code: state === 'code' || state === 'deleting',
-    busy: state === 'deleting',
+    busy,
     done: state === 'done',
-    closeOnly: state === 'done' || state === 'error',
-    message: message || (state === 'deleting' ? 'Deleting your account…' : ''),
+    closeOnly: !busy && (state === 'done' || state === 'error'),
+    message: work === 'sending' ? 'Sending your code…' : busy ? 'Deleting your account…' : (message || ''),
   };
+}
+
+function setRequired(on) {
+  const m = $(SHEET); if (!m || !m.dataset) return;
+  if (on) m.dataset.required = 'true'; else delete m.dataset.required;
 }
 
 function render() {
   if (!deps || !flow) return;
   const c = deletionCopy({ email: deps.email(), plan: deps.paidPlan(), crmRelayActive: true });
   text('del-title', c.title); text('del-intro', c.intro); text('del-plan', c.plan); text('del-keep', c.keep); text('del-code-note', c.code);
-  const v = deletionSheetView(flow.state, flow.message);
+  const v = deletionSheetView(flow.state, flow.message, working);
   show('del-step-confirm', v.confirm); show('del-step-code', v.code); show('del-step-close', v.closeOnly);
-  for (const id of ['del-send-btn', 'del-confirm-btn']) { const b = $(id); if (b) b.disabled = v.busy; }
+  for (const id of ['del-send-btn', 'del-confirm-btn', 'del-cancel-1', 'del-cancel-2', 'del-code']) { const b = $(id); if (b) b.disabled = v.busy; }
   const msg = $('del-msg'); if (msg) msg.textContent = v.message;
 }
 
@@ -42,6 +54,7 @@ function takeIntent(clear) {
 export function openDeleteAccount(enabled = ACCOUNT_DELETION_ENABLED) {
   if (!enabled || !deps || !deps.signedIn()) return false;
   takeIntent(true);
+  if (working) return true;                       // a request is running: the same sheet is still open and stays as it is
   flow = createDeletionFlow({ supabase: deps.supabase, email: deps.email(), userId: deps.userId(), afterDeleted: deps.afterDeleted, enabled });
   const code = $('del-code'); if (code) code.value = '';
   render();
@@ -50,23 +63,31 @@ export function openDeleteAccount(enabled = ACCOUNT_DELETION_ENABLED) {
 }
 
 export function closeDeleteAccount() {
-  if (flow && flow.state === 'deleting') return;   // never dismissed mid-deletion: the result must be read
+  if (working) return false;                      // never dismissed while a request is running: its answer must be read
   flow = null;
+  setRequired(false);
   if (deps) deps.closeModal(SHEET);
+  return true;
 }
 
-export async function deleteAccountSendCode() {
-  if (!flow) return;
-  await flow.sendCode(); render();
-  if (flow && flow.state === 'code') { const code = $('del-code'); if (code) code.focus(); }
+async function run(kind, fn) {
+  if (!flow || working) return false;             // one request at a time
+  working = kind; setRequired(true); render();    // drawn BEFORE the request starts
+  try { await fn(); } catch { /* the flow reports its own failures; nothing is claimed here */ }
+  working = null; setRequired(false); render();
+  return true;
 }
 
-export async function deleteAccountConfirm() {
-  if (!flow) return;
+export function deleteAccountSendCode() {
+  return run('sending', async () => {
+    await flow.sendCode();
+    if (flow && flow.state === 'code') { const code = $('del-code'); if (code && typeof code.focus === 'function') code.focus(); }
+  });
+}
+
+export function deleteAccountConfirm() {
   const code = $('del-code');
-  const pending = flow.submit(code ? code.value : '');
-  render();                       // shows "Deleting your account…" while the server works
-  await pending; render();
+  return run('deleting', () => flow.submit(code ? code.value : ''));
 }
 
 // deps: { supabase, email(), userId(), signedIn(), paidPlan(), openModal(id), closeModal(id), afterDeleted() }
@@ -84,3 +105,6 @@ export function initAccountDeletion(d, enabled = ACCOUNT_DELETION_ENABLED) {
   tryIntent();
   return true;
 }
+
+// Tests only: forget the module's state between cases.
+export function _resetDeletionViewForTests() { deps = null; flow = null; working = null; }

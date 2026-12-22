@@ -5,7 +5,7 @@
 // the activation sequence (NATIVE_READINESS §9.4): migrations 0018 and 0025 first, then the privacy text, then this secret.
 // All decisions live in ./deletion.mjs (pure, tested in Node); this file only wires Stripe and Supabase to it.
 import Stripe from 'npm:stripe@22.5.0';
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.117.2';   // one exact version, like the billing functions (review round 3, A1)
 import { loadConfig } from '../_shared/stripe_config.mjs';
 import {
   corsHeaders, deletionEnabled, checkRequest, runDeletion, collectPages, subscriptionSearchQuery, stripeKeyMode, STRIPE_PAGE_LIMIT,
@@ -102,6 +102,19 @@ Deno.serve(async (req) => {
       },
       // REFUND_POLICY 'none' (owner decision, Aaron 2026-12-22): end the plan now, no proration credit, no final invoice.
       cancelSubscription: async (id: string) => { await stripe.subscriptions.cancel(id, { prorate: false, invoice_now: false }); },
+      // Review round 3, B3: pending invoice items would be billed on the customer's next invoice; remove them (every page).
+      clearPendingInvoiceItems: async (customer: string) => {
+        const items = await collectPages((after?: string) => stripe.invoiceItems.list(
+          { customer, pending: true, limit: STRIPE_PAGE_LIMIT, ...(after ? { starting_after: after } : {}) }));
+        for (const it of items) await stripe.invoiceItems.del((it as { id: string }).id);
+        return items.length;
+      },
+      // Review round 3, B2: true only when the account is known to be gone (a request beside this one deleted it).
+      userGone: async (uid: string) => {
+        const { data, error } = await service.auth.admin.getUserById(uid);
+        if (data?.user) return false;
+        return !!error && (error as { status?: number }).status === 404;
+      },
       prepare: async (uid: string) => {
         const { error } = await service.rpc('prepare_account_deletion', { p_user: uid });
         if (error) throw error;

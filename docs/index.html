@@ -1480,7 +1480,7 @@
     <div id="del-step-confirm">
       <p id="del-code-note"></p>
       <div class="modal-actions">
-        <button class="btn-cancel" type="button" onclick="closeDeleteAccount()">Cancel</button>
+        <button class="btn-cancel" type="button" id="del-cancel-1" onclick="closeDeleteAccount()">Cancel</button>
         <button class="btn-confirm" type="button" id="del-send-btn" onclick="deleteAccountSendCode()">Send code</button>
       </div>
     </div>
@@ -1488,7 +1488,7 @@
       <label class="sheet-field-label" for="del-code">Code from your email</label>
       <input type="text" id="del-code" class="del-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
       <div class="modal-actions">
-        <button class="btn-cancel" type="button" onclick="closeDeleteAccount()">Cancel</button>
+        <button class="btn-cancel" type="button" id="del-cancel-2" onclick="closeDeleteAccount()">Cancel</button>
         <button class="btn-confirm" type="button" id="del-confirm-btn" onclick="deleteAccountConfirm()">Delete account permanently</button>
       </div>
     </div>

@@ -199,8 +199,8 @@ const refuse = (status, stage, done, extra = {}) => ({ status, body: { ok: false
 //   deps.expireCheckout(id); deps.cancelSubscription(id); deps.prepare(userId); deps.deleteUser(userId).
 // nowMs is the clock for the age of a "creating" checkout attempt and for the two recent windows. Returns
 // { status, body } for the HTTP answer.
-export async function runDeletion({ userId, deps, nowMs = Date.now() }) {
-  const done = { checkouts_expired: 0, subscriptions_cancelled: 0 };
+async function runDeletionOnce({ userId, deps, nowMs = Date.now() }) {
+  const done = { checkouts_expired: 0, subscriptions_cancelled: 0, invoice_items_removed: 0 };
   // 2. the payment mode, fail closed; the Stripe key must be of that mode (re-check r3 R3-1)
   let mode = null;
   try { mode = resolvePaymentMode(await deps.paymentConfig()); } catch { mode = null; }
@@ -211,7 +211,7 @@ export async function runDeletion({ userId, deps, nowMs = Date.now() }) {
   const live = mode === 'live';
   const nowS = Math.floor(nowMs / 1000);
   // 3. read everything first; refuse, changing nothing, on any doubt
-  const checkouts = [], subs = [], sessions = [];
+  const checkouts = [], subs = [], sessions = [], customers = [];
   let grants, found, recent, recentCheckouts;
   try {
     const rows = (await deps.customers(userId)) || [];
@@ -231,6 +231,7 @@ export async function runDeletion({ userId, deps, nowMs = Date.now() }) {
       }
     }
     for (const r of rows.filter(r => r.mode === mode)) {
+      customers.push(r.stripe_customer_id);
       for (const s of (await deps.openCheckouts(r.stripe_customer_id)) || []) checkouts.push(s);
       for (const sub of (await deps.subscriptions(r.stripe_customer_id)) || []) if (sub && sub.id) subs.push(sub);
     }
@@ -268,6 +269,13 @@ export async function runDeletion({ userId, deps, nowMs = Date.now() }) {
   try {
     for (const s of checkouts) { await deps.expireCheckout(s); done.checkouts_expired++; }
     for (const sub of subs) if (isCancellable(sub.status)) { await deps.cancelSubscription(sub.id); done.subscriptions_cancelled++; }
+    // Review round 3 (2026-12-22), B3. After an immediate cancel Stripe stops collecting that subscription's open and draft
+    // invoices by itself, but a pending invoice item stays on the customer and "can be billed on another invoice" (Stripe's
+    // words). Remove them for each of the member's customers in this mode, AFTER the cancels. Idempotent; a failure
+    // keeps the account, and trying again is safe.
+    if (typeof deps.clearPendingInvoiceItems === 'function') {
+      for (const c of customers) done.invoice_items_removed += Number(await deps.clearPendingInvoiceItems(c)) || 0;
+    }
   } catch {
     return refuse(502, 'billing_cancel', done);
   }
@@ -275,6 +283,18 @@ export async function runDeletion({ userId, deps, nowMs = Date.now() }) {
   try { await deps.prepare(userId); } catch { return refuse(500, 'prepare', done); }
   try { await deps.deleteUser(userId); } catch { return refuse(500, 'delete', done); }
   return { status: 200, body: { ok: true, ...done } };
+}
+
+// Review round 3 (2026-12-22), B2: two requests at once. Billing stays safe either way, but the request that loses must not
+// answer "your account wasn't deleted" when the other one deleted it. After ANY refusal, ask whether the account still
+// exists (deps.userGone(userId) → true only when the user is known to be gone); if it is gone, the truthful answer is success.
+// A failure of that check changes nothing: the refusal stands.
+export async function runDeletion(args) {
+  const r = await runDeletionOnce(args);
+  if (r.status === 200) return r;
+  let gone = false;
+  try { gone = !!args && !!args.deps && typeof args.deps.userGone === 'function' && (await args.deps.userGone(args.userId)) === true; } catch { gone = false; }
+  return gone ? { status: 200, body: { ok: true, already_deleted: true } } : r;
 }
 
 // The whole request after CORS, method and the enable switch: who is calling, is the code fresh, is the intent explicit.

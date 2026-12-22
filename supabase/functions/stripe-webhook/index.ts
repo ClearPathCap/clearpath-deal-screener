@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     // never succeed, so three days of retries are only noise. The DATABASE decides (finish_deleted_user_event: only a user
     // absent from auth.users) and records the event as finished. It gets STRIPE'S OWN status: only canceled and
     // incomplete_expired are final; with any other, the subscription can still charge and someone must end it in Stripe
-    // (the owner's weekly query in migration 0019 lists those events). Any other failure, or a user who still exists,
+    // (the owner's weekly query in migration 0028 lists those events). Any other failure, or a user who still exists,
     // stays a retryable failure exactly as before. No user id is logged.
     const finishedForDeletedUser = async (err: { code?: string }, providerStatus: string): Promise<boolean> => {
       if (err.code !== '23503') return false;

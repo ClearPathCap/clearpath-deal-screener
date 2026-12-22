@@ -87,8 +87,29 @@ const mk = (over = {}) => {
   };
   return { log, deps };
 };
-const WRITES = ['expire', 'cancel', 'prepare', 'delete'];
+const WRITES = ['expire', 'cancel', 'prepare', 'delete', 'items'];
 const wrote = (log) => log.some(x => WRITES.includes(x[0]));
+// Review round 3 (2026-12-22): B3 pending invoice items, B2 the duplicate request.
+{
+  const a = mk({ customers: [{ stripe_customer_id: 'cus_1', mode: 'live' }, { stripe_customer_id: 'cus_2', mode: 'live' }, { stripe_customer_id: 'cus_t', mode: 'test' }] });
+  a.deps.clearPendingInvoiceItems = async (c) => { a.log.push(['items', c]); return c === 'cus_1' ? 2 : 0; };
+  const r = await D.runDeletion({ userId: UID, deps: a.deps });
+  const tail = a.log.map(x => x[0] + (x[0] === 'items' ? ':' + x[1] : '')).join('>');
+  ok(r.status === 200 && r.body.invoice_items_removed === 2 && /cancel>items:cus_1>items:cus_2>prepare>delete$/.test(tail) && !/items:cus_t/.test(tail),
+    'A6b pending invoice items are removed for each of the member\'s customers in the payment mode, after the cancels and before the account is touched (' + tail.split('>').slice(-6).join('>') + ')');
+  const b = mk(); b.deps.clearPendingInvoiceItems = async () => { b.log.push(['items']); throw new Error('stripe'); };
+  const rb = await D.runDeletion({ userId: UID, deps: b.deps });
+  ok(rb.status === 502 && rb.body.stage === 'billing_cancel' && !b.log.some(x => x[0] === 'prepare' || x[0] === 'delete'), 'A6c if removing them fails the account is kept (billing_cancel; trying again is safe)');
+  const c = mk({ cancelFails: 'sub_a' }); let asked = 0; c.deps.userGone = async (u) => { asked++; return u === UID; };
+  const rc = await D.runDeletion({ userId: UID, deps: c.deps });
+  ok(rc.status === 200 && JSON.stringify(rc.body) === JSON.stringify({ ok: true, already_deleted: true }) && asked === 1, 'A6d B2: a request that fails while the account is already gone (another request deleted it) answers success, not "wasn\'t deleted"');
+  const d = mk({ cancelFails: 'sub_a' }); d.deps.userGone = async () => false;
+  const e = mk({ cancelFails: 'sub_a' }); e.deps.userGone = async () => { throw new Error('auth'); };
+  const f = mk(); let askedOk = 0; f.deps.userGone = async () => { askedOk++; return true; };
+  ok((await D.runDeletion({ userId: UID, deps: d.deps })).body.stage === 'billing_cancel' && (await D.runDeletion({ userId: UID, deps: e.deps })).body.stage === 'billing_cancel'
+     && (await D.runDeletion({ userId: UID, deps: f.deps })).body.already_deleted === undefined && askedOk === 0,
+    'A6e the refusal stands while the account still exists or the check itself fails, and a successful deletion never asks');
+}
 {
   const { log, deps } = mk();
   const r = await D.runDeletion({ userId: UID, deps });
@@ -98,7 +119,7 @@ const wrote = (log) => log.some(x => WRITES.includes(x[0]));
   // between the search and the grants; still every read before the first write.
   ok(order === 'mode>customers>attempts>openCheckouts>subs>search>recentSubs>recentCheckouts>grants>expire>cancel>cancel>prepare>delete', 'A6 the order is fixed: mode, every billing READ, then the billing changes, then prepare, then the user (' + order + ')');
   ok(!log.some(x => x[0] === 'cancel' && x[1] === 'sub_old'), 'A6 an already-cancelled subscription is left alone');
-  ok(!JSON.stringify(r.body).includes('@') && Object.keys(r.body).sort().join() === 'checkouts_expired,ok,subscriptions_cancelled', 'A6 the answer carries counts only (no email, no ids)');
+  ok(!JSON.stringify(r.body).includes('@') && Object.keys(r.body).sort().join() === 'checkouts_expired,invoice_items_removed,ok,subscriptions_cancelled' && r.body.invoice_items_removed === 0, 'A6 the answer carries counts only (no email, no ids); re-pinned 2026-12-22: it gained invoice_items_removed (review round 3, B3)');
 }
 // Review R1 F1 — the payment mode must be read cleanly; any doubt refuses and touches nothing (these fail on aae6409,
 // which took a `mode` argument and fell back to "test").
@@ -428,10 +449,13 @@ ok(/from\('checkout_attempts'\)\.select\('state, stripe_session_id, livemode, cr
   'B10 N1/N2: the creating / open checkout attempts are read, and an open attempt\'s session is read directly');
 // Re-pinned (re-check r3): four lists now — the mapped customers' sessions and subscriptions, and the two account-wide
 // recent lists (R3-1, R3-2) — each through collectPages with starting_after.
-ok((ixCode.match(/collectPages\(\(after\?: string\) => stripe\.(checkout\.sessions|subscriptions)\.list\(/g) || []).length === 4
-  && (ixCode.match(/limit: STRIPE_PAGE_LIMIT, \.\.\.\(after \? \{ starting_after: after \} : \{\}\)/g) || []).length === 4
+// Re-pinned 2026-12-22 (review round 3, B3): a fifth paged list, the customer's pending invoice items.
+ok((ixCode.match(/collectPages\(\(after\?: string\) => stripe\.(checkout\.sessions|subscriptions|invoiceItems)\.list\(/g) || []).length === 5
+  && (ixCode.match(/limit: STRIPE_PAGE_LIMIT, \.\.\.\(after \? \{ starting_after: after \} : \{\}\)/g) || []).length === 5
   && !/limit: 100\b/.test(ixCode) && !/\.list\([^)]*\)\)\.data/.test(ixCode),
   'B10 N4: every Stripe list is read page by page (starting_after) through collectPages; no single-page read remains');
+ok(/clearPendingInvoiceItems: async \(customer: string\) => \{/.test(ixCode) && /stripe\.invoiceItems\.del\(/.test(ixCode) && /userGone: async \(uid: string\) => \{\s+const \{ data, error \} = await service\.auth\.admin\.getUserById\(uid\);\s+if \(data\?\.user\) return false;\s+return !!error && \(error as \{ status\?: number \}\)\.status === 404;/.test(ixCode)
+     && /from 'npm:@supabase\/supabase-js@2\.117\.2'/.test(ixCode), 'A6f the function supplies both steps, treats only a 404 as "gone", and names one exact Supabase library version (review A1)');
 // Re-check r3 R3-1 / R3-2 wiring.
 ok(/stripeKeyMode: \(\) => stripeKeyMode\(cfg\.stripeSecretKey\),/.test(ixCode) && (ixCode.match(/stripeSecretKey/g) || []).length === 2
   && !/console\./.test(ixCode),
@@ -479,8 +503,12 @@ if (haveBase) {
   const changed = execFileSync('git', ['-C', root, 'diff', '--name-status', '21c8325', '--', 'supabase'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   const untracked = execFileSync('git', ['-C', root, 'ls-files', '--others', '--exclude-standard', '--', 'supabase'], { encoding: 'utf8' }).split('\n').filter(Boolean).map(f => 'A\t' + f);
   const all = changed.concat(untracked);
-  ok(all.length > 0 && all.every(l => /^A\t(supabase\/migrations\/0025_account_deletion\.sql|supabase\/functions\/delete-account\/(index\.ts|deletion\.mjs))$/.test(l)),
-    'C5 against release 3.5.8 plus the database fixes and the deleted-account events change (21c8325) supabase/ only GAINS the three new files; every migration and function of that release is byte-identical (' + all.join(' | ') + ')');
+  // Re-pinned 2026-12-22 (review round 3, A2): the webhook's comment names migration 0028 (it said 0019). That one word is the
+  // only difference from the base; tests/webhookdeleted and the byte guards pin the rest of the file.
+  const hookNow = src('supabase/functions/stripe-webhook/index.ts'), hookBase = execFileSync('git', ['-C', root, 'show', '21c8325:supabase/functions/stripe-webhook/index.ts'], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
+  const hookOnlyComment = hookNow.split('migration 0028 lists those events').length === 2 && hookNow.replace('migration 0028 lists those events', () => 'migration 0019 lists those events') === hookBase;
+  ok(all.length > 0 && all.every(l => /^A\t(supabase\/migrations\/0025_account_deletion\.sql|supabase\/functions\/delete-account\/(index\.ts|deletion\.mjs))$/.test(l) || (l === 'M\tsupabase/functions/stripe-webhook/index.ts' && hookOnlyComment)),
+    'C5 against release 3.5.8 plus the database fixes and the deleted-account events change (21c8325) supabase/ only GAINS the three new files, and the webhook differs by one comment word; every migration and other function is byte-identical (' + all.join(' | ') + ')');
 } else ok(true, 'C5 skipped: 21c8325 not in this clone');
 
 // ─── §D the client flow ──────────────────────────────────────────────────────
@@ -493,7 +521,7 @@ ok(AD.ACCOUNT_DELETION_ENABLED === false && /^export const ACCOUNT_DELETION_ENAB
 const importers = [...readdirSync(join(root, 'docs/src/js')).filter(f => f.endsWith('.js') && f !== 'accountDeletion.js').map(f => 'docs/src/js/' + f), 'docs/index.html', 'docs/shared.html']
   .filter(f => /accountDeletion\.js/.test(src(f)));
 ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionView.js']), 'D1b only the sheet module imports accountDeletion.js (' + importers.join(', ') + ')');
-{ const viewUsers = [...readdirSync(join(root, 'docs/src/js')).filter(f => f.endsWith('.js') && f !== 'accountDeletionView.js').map(f => 'docs/src/js/' + f), 'docs/index.html', 'docs/shared.html'].filter(f => /accountDeletionView\.js/.test(src(f)));
+{ const viewUsers = [...readdirSync(join(root, 'docs/src/js')).filter(f => f.endsWith('.js') && f !== 'accountDeletionView.js').map(f => 'docs/src/js/' + f), 'docs/index.html', 'docs/shared.html'].filter(f => /from '\.\/accountDeletionView\.js'/.test(src(f)) || /src="[^"]*accountDeletionView\.js/.test(src(f)));
   const html = src('docs/index.html'), view = src('docs/src/js/accountDeletionView.js'), mainJs = src('docs/src/js/main.js');
   ok(JSON.stringify(viewUsers) === JSON.stringify(['docs/src/js/main.js']), 'D1b2 only main.js imports the sheet module (' + viewUsers.join(', ') + ')');
   ok(/<div id="delete-account-row" class="del-entry" hidden>/.test(html) && html.indexOf('id="delete-account-row"') > html.indexOf('<div id="account-row" style="display:none">') && html.indexOf('id="delete-account-row"') < html.indexOf('id="redeem-block"'),
@@ -502,12 +530,63 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
     'D1d switched off, start-up returns before it shows the entry or reads the link, and the sheet refuses to open');
   const V = await import('../docs/src/js/accountDeletionView.js');
   ok(V.initAccountDeletion({ signedIn: () => true }) === false && V.openDeleteAccount() === false, 'D1e run for real with the switch off: start-up does nothing and the sheet does not open, even for a signed-in account');
+  // RE-WRITTEN 2026-12-22 (independent review round 3, finding B1: the earlier D1f and D1g read the source and passed while the sheet
+  // misbehaved). The sheet module now runs for real against a small fake page: what it shows, what can be pressed, and how many
+  // requests can be in flight.
   ok(JSON.stringify(V.deletionSheetView('confirm', '')) === JSON.stringify({ confirm: true, code: false, busy: false, done: false, closeOnly: false, message: '' })
-     && V.deletionSheetView('deleting', '').busy === true && V.deletionSheetView('deleting', '').code === true && V.deletionSheetView('deleting', '').message === 'Deleting your account…'
-     && V.deletionSheetView('error', 'x').closeOnly === true && V.deletionSheetView('error', 'x').confirm === false && V.deletionSheetView('done', 'ok').closeOnly === true,
-    'D1f the sheet shows one step at a time: confirm, then the code, then only Close after a result; nothing can be pressed while the server works');
-  ok(/if \(flow && flow\.state === 'deleting'\) return;/.test(view) && /afterDeleted: async \(\) => \{ try \{ purgeForeignMarketSlots\(''\); \} catch \(e\) \{ console\.warn\(e\); \} cancelResumeAndPlan\(\); updateAccountUI\(\); location\.reload\(\); \},/.test(mainJs),
-    'D1g the sheet cannot be dismissed mid-deletion, and after a deletion the app takes its own sign-out steps (market slots, pending plan, reload)');
+     && V.deletionSheetView('code', '', 'deleting').busy === true && V.deletionSheetView('code', '', 'deleting').message === 'Deleting your account…' && V.deletionSheetView('code', 'x', 'deleting').closeOnly === false
+     && V.deletionSheetView('confirm', '', 'sending').message === 'Sending your code…' && V.deletionSheetView('error', 'x').closeOnly === true && V.deletionSheetView('error', 'x', 'deleting').closeOnly === false,
+    'D1f the sheet shows one step at a time, and while a request runs it says so and offers no Close');
+  ok(/afterDeleted: async \(\) => \{ try \{ purgeForeignMarketSlots\(''\); \} catch \(e\) \{ console\.warn\(e\); \} cancelResumeAndPlan\(\); updateAccountUI\(\); location\.reload\(\); \},/.test(mainJs),
+    'D1g after a deletion the app takes its own sign-out steps (market slots, pending plan, reload)');
+  { const SHEET = 'modal-delete-account', realDoc = globalThis.document, els = {};
+    const el = (id) => (els[id] ||= { hidden: false, textContent: '', disabled: false, value: '', dataset: {}, focus() {} });
+    globalThis.document = { getElementById: el };
+    const tick = () => new Promise(r => setTimeout(r, 0));
+    const world = (answer) => { const w = { opened: [], closed: [], invokes: 0, after: 0, release: null };
+      w.supabase = { auth: { signInWithOtp: async () => ({ error: null }), verifyOtp: async () => ({ data: { user: { id: 'u1' } }, error: null }), signOut: async () => ({}) },
+        functions: { invoke: () => { w.invokes++; return new Promise(r => { w.release = () => r(answer); }); } } };
+      w.deps = { supabase: w.supabase, email: () => 'aaron@example.com', userId: () => 'u1', signedIn: () => true, paidPlan: () => null,
+        openModal: (id) => w.opened.push(id), closeModal: (id) => w.closed.push(id), afterDeleted: async () => { w.after++; } };
+      return w; };
+    try {
+      // a deletion that succeeds
+      let w = world({ data: { ok: true, checkouts_expired: 0, subscriptions_cancelled: 0, invoice_items_removed: 0 }, error: null });
+      V._resetDeletionViewForTests(); for (const k of Object.keys(els)) delete els[k];
+      ok(V.initAccountDeletion(w.deps, true) === true && el('delete-account-row').hidden === false && V.openDeleteAccount(true) === true && w.opened.join() === SHEET
+         && el('del-step-confirm').hidden === false && el('del-step-code').hidden === true && el('del-step-close').hidden === true && /a•••@example\.com/.test(el('del-code-note').textContent),
+        'D1h switched on, the entry shows and the sheet opens on its confirm step');
+      await V.deleteAccountSendCode();
+      ok(el('del-step-code').hidden === false && el('del-step-confirm').hidden === true && el('del-confirm-btn').disabled === false && !el(SHEET).dataset.required, 'D1i after the code is sent the sheet shows the code step, and nothing is locked');
+      el('del-code').value = '123456';
+      const pending = V.deleteAccountConfirm();
+      ok(el('del-msg').textContent === 'Deleting your account…' && el('del-confirm-btn').disabled === true && el('del-cancel-2').disabled === true && el('del-code').disabled === true && el(SHEET).dataset.required === 'true',
+        'D1j B1 case 1: from the tap on Delete the sheet says it is working, every control is disabled and the sheet is marked required (no backdrop, Back or Escape dismissal)');
+      ok(V.closeDeleteAccount() === false && w.closed.length === 0, 'D1k B1 case 2: Cancel during a deletion does nothing');
+      await tick(); await tick();
+      ok(w.invokes === 1 && V.openDeleteAccount(true) === true && w.opened.length === 1 && (await V.deleteAccountConfirm()) === false && (await V.deleteAccountSendCode()) === false && w.invokes === 1,
+        'D1l B1 case 3: while a request runs, opening the sheet again or tapping again starts nothing (one request in flight)');
+      ok(el('del-msg').textContent === 'Deleting your account…' && el(SHEET).dataset.required === 'true', 'D1l2 and the sheet is still working and still required');
+      w.release(); await pending;
+      ok(w.after === 1 && el('del-msg').textContent === 'Your account was deleted.' && !el(SHEET).dataset.required && el('del-step-close').hidden === false && el('del-step-code').hidden === true,
+        'D1m when the server answers, the result is shown, the app takes its sign-out path, and the sheet can be closed');
+      // a deletion that stops half-way: its message must be seen
+      w = world({ data: { ok: false, stage: 'prepare', subscriptions_cancelled: 1, checkouts_expired: 0 }, error: null });
+      V._resetDeletionViewForTests(); for (const k of Object.keys(els)) delete els[k];
+      V.initAccountDeletion(w.deps, true); V.openDeleteAccount(true); await V.deleteAccountSendCode(); el('del-code').value = '123456';
+      const p2 = V.deleteAccountConfirm(); await tick(); await tick();
+      ok(V.closeDeleteAccount() === false, 'D1n a half-way stop cannot be dismissed before its answer arrives');
+      w.release(); await p2;
+      ok(el('del-msg').textContent === AD.DELETION_ERRORS.planCancelled && w.after === 0 && el('del-step-close').hidden === false && el('del-step-code').hidden === true && V.closeDeleteAccount() === true && w.closed.join() === SHEET,
+        'D1o a half-way stop is shown ("Your plan was cancelled, but your account wasn\u2019t deleted"), nothing signs out, and only then can the sheet be closed');
+      // already deleted by another request: the server answers ok with already_deleted
+      w = world({ data: { ok: true, already_deleted: true }, error: null });
+      V._resetDeletionViewForTests(); for (const k of Object.keys(els)) delete els[k];
+      V.initAccountDeletion(w.deps, true); V.openDeleteAccount(true); await V.deleteAccountSendCode(); el('del-code').value = '1';
+      const p3 = V.deleteAccountConfirm(); await tick(); await tick(); w.release(); await p3;
+      ok(el('del-msg').textContent === 'Your account was deleted.' && w.after === 1, 'D1p B2: when another request already deleted the account, this one says it was deleted');
+    } finally { globalThis.document = realDoc; V._resetDeletionViewForTests(); }
+  }
   ok((html.match(/id="modal-delete-account"/g) || []).length === 1 && /<div class="modal" role="dialog" aria-modal="true" aria-labelledby="del-title">/.test(html) && /id="del-code"[^>]*autocomplete="one-time-code"/.test(html)
      && /<div id="del-msg" class="redeem-msg" role="status" aria-live="polite"><\/div>/.test(html), 'D1h the sheet is a titled modal dialog with a one-time-code field and a spoken status line'); }
 ok(AD.maskEmail('aaron@example.com') === 'a•••@example.com' && AD.maskEmail('x') === '' && AD.maskEmail('') === '' && AD.maskEmail('@x.com') === '', 'D2 the code line shows only a masked email');
@@ -515,11 +594,16 @@ const c0 = AD.deletionCopy({ email: 'aaron@example.com' }), cP = AD.deletionCopy
 ok(c0.plan === '' && c0.store === '' && /saved deals and notes, your market choices/.test(c0.intro) && /can’t be undone/.test(c0.intro) && /a•••@example\.com/.test(c0.code),
   'D3 the confirm copy says what is deleted, that it is permanent, and where the code goes');
 // Re-pinned 2026-12-22 (owner ruling: no refund on deletion; cancelling instead keeps access through the paid period): the plan line now says both.
-ok(cP.plan === 'Your Pro plan ends now and you won’t be charged again. There is no refund for the time left. To keep using your plan through the end of the period you paid for, cancel the plan instead of deleting your account.' && /doesn’t cancel a subscription bought through the App Store/.test(cP.store), 'D3 a web plan ends now; a store subscription is NOT cancelled by deletion and the copy says where to cancel it');
-ok(!/without your email/.test(c0.keep) && /without your email/.test(cC.keep) && /payment processor must keep/.test(c0.keep) && /ask them to delete it/.test(c0.keep),
-  'D3 the "record without your email" sentence appears only when the CRM relay is live (otherwise it would be untrue)');
+// Re-pinned 2026-12-22 (review round 3, B4): the plan line is true for a paid plan and for a complimentary one, and it keeps the refunds the law requires.
+ok(cP.plan === 'Your Pro plan ends now. If you pay for it, you won’t be charged again, and no refund is given for the time left except where the law requires one. To keep a paid plan through the end of the period you paid for, cancel it instead of deleting your account.' && /doesn’t cancel a subscription bought through the App Store/.test(cP.store), 'D3 a web plan ends now; a store subscription is NOT cancelled by deletion and the copy says where to cancel it');
+// Re-pinned 2026-12-22 (review round 3, B4; Clear Path keeps a one-way fingerprint of the address, never the address).
+ok(!/fingerprint/.test(c0.keep) && /with a scrambled fingerprint of your email instead of the address, so Clear Path Capital removes your contact details and never emails that address again\./.test(cC.keep) && /payment processor must keep/.test(c0.keep) && /ask them to delete it/.test(c0.keep),
+  'D3 the Clear Path sentence appears only when the CRM relay is live, and says a fingerprint is kept, not the address');
 const allCopy = JSON.stringify([c0, cP, cC, AD.DELETION_ERRORS]);
-ok(!/anonym|approv|qualif|lend(er|ing)|guarantee/i.test(allCopy) && (allCopy.match(/refund/gi) || []).length === 1 && /There is no refund for the time left\./.test(allCopy), 'D3 no "anonymous" claim (a hashed email is not anonymous), no lending or approval words; the only mention of a refund is that there is none (owner ruling 2026-12-22)');
+ok(!/anonym|approv|qualif|lend(er|ing)|guarantee/i.test(allCopy) && (allCopy.match(/refund/gi) || []).length === 1 && /no refund is given for the time left except where the law requires one/.test(allCopy), 'D3 no "anonymous" claim (a hashed email is not anonymous), no lending or approval words; the only mention of a refund is that none is given except where the law requires one (owner ruling 2026-12-22; review round 3, B4)');
+ok(/If you already deleted this account, it is gone/.test(AD.DELETION_ERRORS.send) && /If you already deleted this account, it is gone/.test(AD.DELETION_ERRORS.refused) && !/wasn\u2019t deleted/.test(AD.DELETION_ERRORS.refused)
+  && AD.deletionFailureMessage({ ok: false, error: 'sign_in_required' }) === AD.DELETION_ERRORS.refused,
+  'D3b review round 3, B2: the two answers that also arrive once the account is gone no longer say it was not deleted');
 
 // Inert while disabled: not one request.
 const reqs = [];

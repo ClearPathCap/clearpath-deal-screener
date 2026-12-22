@@ -76,8 +76,10 @@ ok(iLock > 0 && iLock < iRat && iRat < iGate, 'R6 the ratchet is still decided i
 // ── R7: 0017 is the last definition in this tree ──────────────────────────────────────────────────────────────────
 const migs = readdirSync(join(root, 'supabase', 'migrations')).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
 const definers = migs.filter(f => rd('supabase/migrations/' + f).includes(CREATE));
-ok(definers[definers.length - 1] === '0017_stripe_ratchet_terminal_only.sql' && migs.filter(f => f.startsWith('0017')).length === 1,
-  'R7 0017 is the last migration that defines apply_stripe_grant here (' + definers.join(', ') + '); any later redefinition must carry this rule');
+// RE-PINNED 2026-12-22 (DF-REVOKE-STICKS): 0026 redefines apply_stripe_grant and carries this rule whole. tests/revokesticks RS-1 pins that 0026's
+// function is 0017's plus exactly the revoked guard, so every R-check above, read from 0017, holds for the live definition too.
+ok(JSON.stringify(definers.slice(-2)) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0026_revoke_sticks.sql']) && migs.filter(f => f.startsWith('0017')).length === 1,
+  'R7 0017, then 0026 (the same function plus the revoked guard), are the last migrations that define apply_stripe_grant here (' + definers.join(', ') + '); any later redefinition must carry this rule');
 
 // ── R10: Stripe rows only — complimentary access is never read or written (owner direction 2026-12-14) ─────────────
 const code17 = f17.split('\n').map(l => l.replace(/--.*$/, '')).join('\n');   // SQL without comments

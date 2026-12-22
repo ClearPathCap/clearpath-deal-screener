@@ -85,6 +85,11 @@ const MIGRATIONS = {
   // 2026-12-21: 0024 re-creates the read-only share function (get_shared_deal) so a deal marked hidden never returns its address.
   // Reviewed for marketing consent: it reads the saved pipeline and writes nothing, so it records no consent.
   '0024_shared_deal_hidden_guard.sql': '41720f932ab7c1fd56c0450ffda3ed69e61a73ff7807b0eb59df8243e808cd61',
+  // 2026-12-22: 0026 (a revoked plan stays revoked: apply_stripe_grant skips a revoked row; restore_grant) and 0027 (hidden-address sharing
+  // needs Pro in create_deal_share and get_shared_deal). Reviewed for marketing consent: billing and share-link rules only; neither reads or
+  // writes an account event, an email preference or a consent, so neither records one.
+  '0026_revoke_sticks.sql': '31ad78cc060501dfbad69b31625fc2d913604e281b392a454c590fb325f08126',
+  '0027_share_hidden_pro.sql': '1ceed892fe52d286100b857ed5870ccaa8920f948011d3f9620cfaaa37a118bd',
 };
 const filesNow = readdirSync(join(root, 'supabase', 'migrations')).sort();
 const shaOf = (f) => createHash('sha256').update(read(`supabase/migrations/${f}`), 'utf8').digest('hex');

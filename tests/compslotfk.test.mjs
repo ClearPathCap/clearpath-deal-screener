@@ -52,7 +52,10 @@ ok(!/apply_stripe_grant|effective_tier_for|current_tier|redeem_comp_code|issue_c
   'K4 0018 names no function and no table but campaign_slots and entitlement_grants: independent of the ratchet (0017), the native deletion work and the CRM event');
 // RE-PINNED 2026-12-21: the list gains 0024 (the shared-deal hidden-address guard), pinned byte for byte. It re-creates one read-only
 // function and names nothing this migration (0018) touches, so K4's independence holds unchanged.
-ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql', '0022_account_deleted_events.sql', '0024_shared_deal_hidden_guard.sql'])
+// RE-PINNED 2026-12-22: the list gains 0026 (a revoked plan stays revoked) and 0027 (hidden-address sharing is Pro on the server). 0026 re-creates
+// apply_stripe_grant with one guard and adds restore_grant; 0027 re-creates the two share functions. Neither names the campaign slot, the comp
+// codes or the foreign key this migration (0018) changes (pinned by tests/revokesticks.test.mjs), so K4's independence holds unchanged.
+ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql', '0022_account_deleted_events.sql', '0024_shared_deal_hidden_guard.sql', '0026_revoke_sticks.sql', '0027_share_hidden_pro.sql'])
   && r32Only(root, 'supabase/migrations/0022_account_deleted_events.sql') && guard0024Only(root, 'supabase/migrations/0024_shared_deal_hidden_guard.sql'),
   'K4b after 0016 come exactly 0017 (the ratchet), 0018, and since release 3.4.2 the pinned, unapplied 0022 (0019 to 0021 belong to other, unreleased work)');
 

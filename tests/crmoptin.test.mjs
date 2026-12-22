@@ -82,6 +82,9 @@ const MIGRATIONS = {
   '0017_stripe_ratchet_terminal_only.sql': '7fba91560cf6d1abbdd85837357f081557fa31016d40897379d09dca49d169b5',
   '0018_campaign_slot_grant_fk.sql': '42f35211ed77da157417ef43df13505df808de1eb93520a6b300b4b53beffe1d',
   '0022_account_deleted_events.sql': '85de0afa670b3da83a03e1905376b2019ac5e766e7809c9660b13e62b1e85d1d',
+  // 2026-12-21: 0024 re-creates the read-only share function (get_shared_deal) so a deal marked hidden never returns its address.
+  // Reviewed for marketing consent: it reads the saved pipeline and writes nothing, so it records no consent.
+  '0024_shared_deal_hidden_guard.sql': '41720f932ab7c1fd56c0450ffda3ed69e61a73ff7807b0eb59df8243e808cd61',
 };
 const filesNow = readdirSync(join(root, 'supabase', 'migrations')).sort();
 const shaOf = (f) => createHash('sha256').update(read(`supabase/migrations/${f}`), 'utf8').digest('hex');

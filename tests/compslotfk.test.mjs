@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
-import { R32_FILES, r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
+import { R32_FILES, r32Only } from './_r32_pins.mjs';
+import { guard0024Only } from './_guard0024.mjs';   // migration 0024: pinned, applied only by the owner   // release 3.4.2: the CRM relay / migration byte pins
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (p) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
@@ -49,8 +50,10 @@ ok(JSON.stringify(touching) === JSON.stringify(['0008_wave5_entitlement_grants.s
 // ── K4: independent of every other pending migration ────────────────────────────────────────────────────────────────
 ok(!/apply_stripe_grant|effective_tier_for|current_tier|redeem_comp_code|issue_comp_code|prepare_account_deletion|account_deleted|comp_codes_v2|redemptions_v2|checkout_attempts|payment_config/.test(code),
   'K4 0018 names no function and no table but campaign_slots and entitlement_grants: independent of the ratchet (0017), the native deletion work and the CRM event');
-ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql', '0022_account_deleted_events.sql'])
-  && r32Only(root, 'supabase/migrations/0022_account_deleted_events.sql'),
+// RE-PINNED 2026-12-21: the list gains 0024 (the shared-deal hidden-address guard), pinned byte for byte. It re-creates one read-only
+// function and names nothing this migration (0018) touches, so K4's independence holds unchanged.
+ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql', '0022_account_deleted_events.sql', '0024_shared_deal_hidden_guard.sql'])
+  && r32Only(root, 'supabase/migrations/0022_account_deleted_events.sql') && guard0024Only(root, 'supabase/migrations/0024_shared_deal_hidden_guard.sql'),
   'K4b after 0016 come exactly 0017 (the ratchet), 0018, and since release 3.4.2 the pinned, unapplied 0022 (0019 to 0021 belong to other, unreleased work)');
 
 // ── K5: the SQL proof asserts the behaviour (condition and label pinned) ────────────────────────────────────────────

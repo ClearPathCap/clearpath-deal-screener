@@ -14,7 +14,8 @@
 import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
-import { privacyOnly } from './_privacy342.mjs';   // release 3.4.2: the new privacy text, pinned whole
+import { privacyOnly } from './_privacy342.mjs';
+import { guard0024Only } from './_guard0024.mjs';   // migration 0024: the two pinned new supabase files   // release 3.4.2: the new privacy text, pinned whole
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -519,7 +520,9 @@ if (base) {
   const reuseOnly = (f) => checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => execFileSync('git', ['-C', root, 'show', base + ':' + f], { encoding: 'utf8' }).replace(/\r\n/g, '\n'));
   // RE-PINNED 2026-12-15 (release 3.4.2): the privacy page may differ by exactly the new pinned text (tests/_privacy342.mjs), and
   // the three CRM relay / migration files only while byte-identical to their pins (tests/_r32_pins.mjs). Neither is switched on here.
-  const forbiddenNow = forbidden.filter(f => !r32Only(root, f) && !privacyOnly(root, f) && !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f) && !(BILLING_SUPABASE.includes(f) && newAtBase(f)) && !reuseOnly(f));
+  // RE-PINNED 2026-12-21 (migration 0024, the shared-deal hidden-address guard; LOCAL, not applied by anything here): supabase/ may
+  // also hold that migration and its local-only SQL proof, each only while byte-identical to its pin (tests/_guard0024.mjs).
+  const forbiddenNow = forbidden.filter(f => !guard0024Only(root, f) && !r32Only(root, f) && !privacyOnly(root, f) && !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f) && !(BILLING_SUPABASE.includes(f) && newAtBase(f)) && !reuseOnly(f));
   ok(forbiddenNow.length === 0, 'E1 engines, sign-in, Supabase, vendor, tier/storage and legal files are byte-identical to production (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', base + ':docs/index.html'], { encoding: 'utf8' });

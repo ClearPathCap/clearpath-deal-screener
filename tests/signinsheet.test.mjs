@@ -271,7 +271,7 @@ if (have) {
 } else {
   ok(true, 'F1–F8 skipped: 66bfeec not in this clone');
 }
-ok(/funding stays free on every tier/.test(mj) && /const PAID_PLANS_LEAD =/.test(mj), 'F9 the funding sentence still travels with the plans');
+ok(/Request financing on any DealFit plan/.test(mj) && /const PAID_PLANS_LEAD =/.test(mj), 'F9 the funding sentence still travels with the plans');
 
 console.log(`\nsigninsheet: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

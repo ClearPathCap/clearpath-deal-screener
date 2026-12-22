@@ -521,7 +521,7 @@ function buildLtrSummary(r, tag) {
     'Down Payment: ' + r.down + '%   |   LTV (est.): ' + (Math.round(r.ltv * 10) / 10) + '%',
     'Estimated Loan Request: $' + Math.round(r.loan).toLocaleString(),
     'Assumed Rate / Amortization: ' + r.rate + '% / ' + r.amort + ' yr',
-    'Property Taxes (annual): ' + (tStat === INS_MISSING ? 'Pending' : '$' + Math.round(r.tax).toLocaleString()) + '   Insurance (annual): ' + (insStatus === INS_MISSING ? 'Pending' : insStatus === INS_EXPLICIT_ZERO ? '$0 — confirm' : '$' + Math.round(r.ins).toLocaleString()),
+    'Property Taxes (annual): ' + (tStat === INS_MISSING ? 'Pending' : '$' + Math.round(r.tax).toLocaleString()) + '   Insurance (annual' + (r.insPlan ? ', planning figure, est.' : '') + '): ' + (insStatus === INS_MISSING ? 'Pending' : insStatus === INS_EXPLICIT_ZERO ? '$0 — confirm' : '$' + Math.round(r.ins).toLocaleString()),
     (r.util > 0 ? 'Owner-Paid Utilities (annual): $' + Math.round(r.util).toLocaleString() : null),
     '---',
     'Estimate only — not a loan offer, approval, or guarantee of terms. DSCR and final terms are set by the lender. Clear Path Capital is a broker. Business-purpose, non-owner-occupied investment property only.',
@@ -583,6 +583,8 @@ function summaryFor(type, r, tag) {
 
 // ─── Determine if button should show and what copy to use ────────────────────
 // Item 2: funding only on hot/warm verdicts — walk-away never shows a button
+export const RESULT_NOTE = 'Results reflect your assumptions. Actual costs, financing terms and returns may differ.';
+
 function shouldShowFunding(result) {
   return result.cls === 'hot' || result.cls === 'warm';
 }
@@ -698,7 +700,8 @@ export function maybeShowFundingButton(result) {
 
   // Item 2: only hot/warm verdicts ever show funding — walk-away stays neutral
   if (!shouldShowFunding(result)) {
-    container.innerHTML = '';
+    // 3.5.8: the estimate line used to disappear with the button on a "not a deal" result.
+    container.innerHTML = '<div class="result-note" style="font-size:11px;color:#9aa4b2;margin-top:6px;line-height:1.45">' + RESULT_NOTE + '</div>';
     return;
   }
 

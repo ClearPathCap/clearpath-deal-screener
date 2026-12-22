@@ -297,7 +297,7 @@ for (const p of ALL) {
   ok(val("v-down") === "20" && /DealFit starts at 20%; use the down payment your lender quotes\. Clear Path/.test(guide)
      // Re-pinned 2026-12-21 (owner phone audit, STR-01 / STR-05): the note shows once, in Guide mode only. The Guide-off copy was
      // removed: with Guide off a field carries no note or one short line, and Guide on adds the explanation.
-     && val("v-interest-rate") === "6.75" && (guide.match(/DealFit starts at 6\.75%; use the rate your lender quotes/g) || []).length === 1,
+     && val("v-interest-rate") === "6.75" && (guide.match(/DealFit starts at 6\.75%\. Rates and costs are planning estimates\. Actual lender terms may vary\./g) || []).length === 1,
      "X8b the STR down-payment (20) and rate (6.75) hints quote the STR input defaults");
   ok(val("b-season") === "6" && /seasoningMonthsLow:\s+6,/.test(src("docs/src/js/markets.js"))
      && /DealFit flags seasoning under 6 months/.test(guide) && /Seasoning is under 6 months — confirm what your refinance lender requires/.test(src("docs/src/js/brrr.js")),

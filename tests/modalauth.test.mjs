@@ -141,13 +141,13 @@ for (const t of TRIGGERS) {
   // account is for; "how" (no password, a code by email) moved to the hint under the field.
   ok(`[DEFECT-CLOSING] signed-out (${t}) says what the free account is for`,
      out.subhead === 'Save the deals you analyze and pick them up on any device.');
-  ok(`[COMPLIANCE] signed-out (${t}) keeps "funding stays free on every tier" with the plans`,
-     /funding stays free on every tier/.test(out.plansLead));
+  ok(`[COMPLIANCE] signed-out (${t}) keeps "Request financing on any DealFit plan" with the plans`,
+     /Request financing on any DealFit plan/.test(out.plansLead));
   const inn = layoutOf(true, t);
   ok(`[PRESERVATION] signed-in (${t}) keeps plans first`, inn.accountFirst === false);
   ok(`[PRESERVATION] signed-in (${t}) keeps the trigger headline`,
      inn.title === ({ region: 'Market data for 4 markets, not 2', save: "Never lose a deal you've already found" }[t] || 'Upgrade Your Plan'));
-  ok(`[PRESERVATION] signed-in (${t}) keeps the paid subhead`, /funding stays free on every tier/.test(inn.subhead));
+  ok(`[PRESERVATION] signed-in (${t}) keeps the paid subhead`, /Request financing on any DealFit plan/.test(inn.subhead));
   ok(`[PRESERVATION] signed-in (${t}) shows no duplicate plans lead`, inn.plansLead === '');
 }
 ok("[PRESERVATION] the mapper is pure — no DOM identifiers in its output",
@@ -209,7 +209,7 @@ ok("[PRESERVATION] signed-out hides Manage subscription", el('manage-sub-btn').s
 ok("[PRESERVATION] signed-out hides the top-tier note", el('upgrade-toptier-note').style.display === 'none');
 ok("[COMPLIANCE] signed-out shows the plans lead-in carrying the funding sentence",
    el('upgrade-plans-lead').style.display === '' &&
-   /funding stays free on every tier/.test(el('upgrade-plans-lead').textContent));
+   /Request financing on any DealFit plan/.test(el('upgrade-plans-lead').textContent));
 
 // A stale tier cache cannot strand a signed-out visitor behind "You're on Investor".
 store.set('tier', 'investor');
@@ -230,7 +230,7 @@ ok("[PRESERVATION] signed-in Upgrade restores the authored block order exactly",
    order().join(',') === AUTHORED.join(','));
 ok("[PRESERVATION] signed-in Upgrade keeps the paid headline", el('upgrade-modal-title').textContent === 'Upgrade Your Plan');
 ok("[PRESERVATION] signed-in Upgrade keeps the paid subhead",
-   /funding stays free on every tier/.test(el('upgrade-subhead').textContent));
+   /Request financing on any DealFit plan/.test(el('upgrade-subhead').textContent));
 ok("[PRESERVATION] signed-in Upgrade hides the duplicate plans lead-in", el('upgrade-plans-lead').style.display === 'none');
 ok("[PRESERVATION] signed-in Upgrade still offers both purchases", el('upgrade-compare').style.display === '');
 globalThis.openUpgrade('region');

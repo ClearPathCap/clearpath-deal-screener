@@ -190,7 +190,7 @@ export function analyzeRental() {
     { l: 'Down payment (' + Math.round(down * 100) + '%)',                  v: fmt(price * down) },
     ...(furnish > 0 ? [{ l: 'Furnishing / setup, one-time', v: fmt(furnish) }] : []),
     ...(rehab > 0 ? [{ l: 'Repairs / make-ready, one-time', v: fmt(rehab) }] : []),
-    ...(pointsAmt + closingAmt > 0 ? [{ l: 'Points (' + pointsPct + '% of the loan) + closing costs (' + ccPct + '% of the price)', v: fmt(pointsAmt + closingAmt) }] : []),
+    ...(pointsAmt + closingAmt > 0 ? [{ l: 'Points (est., ' + pointsPct + '% of the loan) + closing costs (' + ccPct + '% of the price)', v: fmt(pointsAmt + closingAmt) }] : []),
     { l: 'Cash invested',                                                   v: fmt(downAmt), tot: true },
     // Shown only when cash-on-cash misses the target and a lower price would reach it (review finding: it printed a price ABOVE the
     // price entered when the target was already met and something else held the deal back).

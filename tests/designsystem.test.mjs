@@ -541,7 +541,7 @@ if (base) {
 }
 // RE-PINNED 2026-11-27: the sign-in redesign (DF-SIGNIN-SHEET) moved the sheet onto the shared phone sheet.
 ok(!/:not\(#modal-upgrade\)/.test(css) && /#modal-upgrade \.modal-actions\{bottom:calc\(-22px - var\(--safe-bottom\)\)/.test(css), 'E4 the sign-in / plans sheet uses the shared phone sheet (DF-SIGNIN-SHEET)');
-ok(/PAID_PLANS_LEAD/.test(mainJs) && /funding stays free on every tier/.test(mainJs), 'E5 tier law copy is untouched');
+ok(/PAID_PLANS_LEAD/.test(mainJs) && /Request financing on any DealFit plan/.test(mainJs), 'E5 tier law copy is untouched');
 
 console.log('— §F accessibility (375px audit, 2026-11-24) —');
 {   // §F block scope: its helpers must not collide with earlier sections

@@ -65,8 +65,8 @@ ok("[DEFECT-CLOSING] corrected 'How Funding Works' section exists", /How Funding
 ok("[DEFECT-CLOSING] ladder states funding works the same on every tier",
    /works the same on every tier/i.test(mainJs));
 // Compliance-supportive line survives.
-ok("[PRESERVATION] 'funding stays free on every tier' subhead survives",
-   /funding stays free on every tier/i.test(allShipped));
+ok("[PRESERVATION] 'Request financing on any DealFit plan' subhead survives",
+   /Request financing on any DealFit plan/i.test(allShipped));
 
 // ── §B · SR-3/C-2: no tier-mutating dev mode in the production bundle
 ok("[DEFECT-CLOSING] ?dev=1 recognition removed from tiers.js", !/[?&']dev'?\s*\)|get\('dev'\)/.test(tiersJs));
@@ -149,10 +149,10 @@ ok("[K-4B] docs/privacy.html exists and is a DealFit page",
    /<title>Privacy Policy — DealFit/.test(privacyHtml) && /styles\.css/.test(privacyHtml));
 // Re-pinned 2026-11-23 (owner publication GO, Mobile Phase 0): the privacy policy's Effective Date is
 // the actual publication date, November 23, 2026 (its §5 hosting/software-delivery wording changed);
-// the Terms are unchanged and keep August 26, 2026.
+// the Terms kept August 26, 2026 until release 3.5.8 (below).
 // Re-pinned 2026-12-15 (release 3.4.2): privacy's date is that release's day, or its placeholder until then (law: tests/release342).
 ok("[K-4B] both documents carry the governed effective date",
-   /Effective Date: August 26, 2026/.test(termsHtml) && privacyDated());
+   /Effective Date: December 22, 2026/.test(termsHtml) && privacyDated());   // re-pinned 3.5.8 (Aaron 2026-12-22): the Terms gained a short summary and the hidden-address sentence, so their date is the publication day
 ok("[K-4B] the app links to Terms at its canonical path", /href="terms\.html"/.test(html));
 ok("[K-4B] the app links to Privacy at its canonical path", /href="privacy\.html"/.test(html));
 ok("[K-4B] the legal links live in a single quiet footer, not the analyzer body",

@@ -178,7 +178,7 @@ export function analyzeBrrr() {
     { l: 'ARV',                                     v: fmt(m.arv) },
     { l: 'New loan at ' + refiLtvPct + '% of ARV (est.)',  v: fmt(m.refiLoan) },
     { l: 'Refinance costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: neg(m.refiCosts) },
-    ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off', v: neg(m.acqPayoff) }] : []),
+    ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off (est.)', v: neg(m.acqPayoff) }] : []),
     { l: 'Cash back at refinance',                  v: fmt(m.cashOut) },
     m.capitalLeft < 0 ? { l: 'Cash back out (more than you put in)', v: fmt(-m.capitalLeft), tot: true, color: leftColor }
       : { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },

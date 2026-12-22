@@ -204,7 +204,7 @@ export function analyzeLtr() {
     state: (elv('l-state')?.value || '').trim() || null,
     units: units || null, band,
     down: input.down == null ? BAND_RULES[band].down : input.down,
-    rent, vac: vacPct, tax: input.tax || 0, taxStatus: tStat, ins: input.ins || 0, insStatus, hoa: input.hoa || 0, util: input.util || 0,
+    rent, vac: vacPct, tax: input.tax || 0, taxStatus: tStat, ins: input.ins || 0, insStatus, insPlan: usingInsPlan('ltr'), hoa: input.hoa || 0, util: input.util || 0,
     maint: maintPct, pm, capex: capexPct,
     rate: input.rate == null ? 7.25 : input.rate, amort: input.amort == null ? 30 : input.amort,
     points: input.points == null ? 1 : input.points, cc: input.cc == null ? 2 : input.cc,

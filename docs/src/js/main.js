@@ -1882,11 +1882,11 @@ document.querySelectorAll('.modal-backdrop').forEach(m => {
 // ─── Upgrade modal — context-aware + tier-aware (item 3) ─────────────────────
 
 // The paid framing sentence. It carries the compliance-load-bearing clause
-// ("funding stays free on every tier") and must accompany the plan cards in
+// ("Request financing on any DealFit plan.", Aaron 2026-12-22) and must accompany the plan cards in
 // BOTH modal views — as the subhead when the plans lead, and as the plans'
 // lead-in when the free account leads.
 const PAID_PLANS_LEAD =
-  'Paid plans unlock real market data for the markets you invest in — funding stays free on every tier.';
+  'Paid plans unlock real market data for the markets you invest in. Request financing on any DealFit plan.';
 
 // D-1 P1-B — state→presentation mapping for the one shared modal, in the style
 // of authChipUI: pure, no DOM, exhaustively testable.

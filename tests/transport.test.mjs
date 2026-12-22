@@ -382,7 +382,7 @@ ok("[K-4C2] no custom client-side consent control exists — consent lives only 
    && !/I agree/i.test(shellHtml));
 ok("[K-4C2] the shipped legal surface still serves the URLs Stripe is configured with",
    /href="terms\.html"/.test(shellHtml) && /href="privacy\.html"/.test(shellHtml)
-   && /Effective Date: August 26, 2026/.test(src("docs/terms.html"))
+   && /Effective Date: December 22, 2026/.test(src("docs/terms.html"))   // re-pinned 3.5.8: Terms changed on Aaron's word (tests/tierlaw K-4B)
    // Re-pinned 2026-12-15 (release 3.4.2): privacy's governed date is that release's day, or its placeholder until then.
    && privacyDated());
 

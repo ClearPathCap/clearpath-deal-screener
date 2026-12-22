@@ -254,7 +254,7 @@ const strf = await import(JS + 'strFinance.js');
   ok(/\.rf-fin input\{width:20px;height:20px;accent-color:var\(--accent\)/.test(css), 'RF-05 both Rapid Fire checkboxes are the app\'s green');
   ok(/if this has two or more rental units, Tennessee taxes it as commercial property: about 60% more/.test(rf), 'RF-12 the Tennessee caveat reads as a condition');
   // The compliance sentence on the plans sheet is NOT changed by this build (ACCT-02 is an owner decision).
-  ok(/funding stays free on every tier\./.test(main), 'ACCT-02 (not changed) the ratified plans sentence is untouched');
+  ok(/Request financing on any DealFit plan\./.test(main), 'ACCT-02 (re-pinned 3.5.8, Aaron 2026-12-22) the plans sentence is the adopted one');
 }
 
 // ── §BRR-06 · the funding request carries both loans ─────────────────────────
@@ -327,7 +327,31 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.7' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.7 with its release day: ' + v.version + ' ' + v.released);
+  ok(v.version === '3.5.8' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.8 with its release day: ' + v.version + ' ' + v.released);
+}
+
+// ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a
+//    result with no funding button, and the Terms summary and hidden-address sentence) ─────────────────────────────────────────────
+{
+  const mn = src("docs/src/js/main.js"), cp = src("docs/src/js/clearpath.js"), terms = src("docs/terms.html");
+  const LEAD = "Paid plans unlock real market data for the markets you invest in. Request financing on any DealFit plan.";
+  ok(html.includes(">" + LEAD + "</p>") && mn.includes("\x27" + LEAD + "\x27;") && !/funding stays free/i.test(html + mn + terms),
+     "358-1 the plans sentence reads \"Request financing on any DealFit plan.\" in the page and in the sign-in sheet, and the old clause is gone");
+  const RATE = "Rates and costs are planning estimates. Actual lender terms may vary.";
+  ok(html.split(RATE).length - 1 === 3 && html.includes("DealFit starts at 10%, modelled interest-only. " + RATE) && html.includes("DealFit starts at 6.75%. " + RATE)
+     && html.includes("DealFit starts at 7.25%. " + RATE) && !/DSCR rates run about/.test(html) && /id="l-rate" class="has-sfx" value="7\.25"/.test(html),
+     "358-2 the three rate hints name DealFit\x27s own starting rate and say rates are planning estimates; no hint states a market rate");
+  ok(/l: \x27Points \(est\., \x27 \+ pointsPct/.test(src("docs/src/js/rental.js")) && /l: \x27Purchase loan paid off \(est\.\)\x27/.test(src("docs/src/js/brrr.js")),
+     "358-3 the two calculated loan rows that lacked it carry (est.)");
+  ok(/insStatus, insPlan: usingInsPlan\(\x27ltr\x27\), hoa:/.test(src("docs/src/js/ltr.js")) && /Insurance \(annual\x27 \+ \(r\.insPlan \? \x27, planning figure, est\.\x27 : \x27\x27\) \+ \x27\): \x27/.test(cp),
+     "358-4 the funding summary marks a planning insurance figure as (est.), and only a planning figure");
+  ok(/export const RESULT_NOTE = \x27Results reflect your assumptions\. Actual costs, financing terms and returns may differ\.\x27;/.test(cp)
+     && /if \(!shouldShowFunding\(result\)\) \{\s+\/\/[^\n]*\n\s+container\.innerHTML = \x27<div class="result-note"[^\x27]*\x27 \+ RESULT_NOTE \+ \x27<\/div>\x27;\s+return;/.test(cp),
+     "358-5 a result with no funding button keeps one estimate line");
+  ok(/Effective Date: December 22, 2026/.test(terms) && terms.includes("<strong>In short:</strong> DealFit provides investment analysis and planning tools. Results depend on the information and assumptions used. Financing is separate from DealFit subscriptions.")
+     && terms.includes("Hidden-address sharing is intended to limit the property location information displayed in a shared link. Recipients may still identify a property from other information.")
+     && terms.indexOf("Hidden-address sharing") > terms.indexOf("<h2>9. Sharing and Export</h2>") && terms.indexOf("Hidden-address sharing") < terms.indexOf("<h2>10.") && !/<script/i.test(terms),
+     "358-6 the Terms carry the short summary at the top and the hidden-address sentence in section 9, dated the publication day");
 }
 
 // ── §357 · the one-tap insurance planning figure (owner ruling 2026-12-22: "so a beginner can keep moving forward") ─────────────────

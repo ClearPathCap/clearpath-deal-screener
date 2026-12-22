@@ -66,6 +66,10 @@ export function endDealReview() { reviewingDealId = null; }
 // review everywhere (pipeline.js owns persistence, not the analyzer DOM).
 let reviewEndedHook = null;
 export function onDealReviewEnded(fn) { reviewEndedHook = fn; }
+// 3.5.2: main.js is told when a NEW deal has been saved from an analyzer (a form filled from a shared link ends its
+// "Shared with you" state there). Never called for an update of a saved deal.
+let newDealSavedHook = null;
+export function onNewDealSaved(fn) { newDealSavedHook = fn; }
 
 // Compact "why does this saved result have these numbers" line for the
 // EXPANDED card only — the analyzer's materially important RAW inputs, never
@@ -246,6 +250,7 @@ export async function saveDeal(type, opts = {}) {
       // Keep fields intact — only show brief confirmation (Section 5g)
       if (!resume) lastSaved = { type, id: deal.id };   // a save finished after sign-in keeps its own repeat guard (C2 fixed id)
       window.showToast && window.showToast(resume ? RESUME_SAVED_MSG : 'Deal saved to pipeline');
+      try { if (newDealSavedHook) newDealSavedHook(type); } catch { /* the save itself has succeeded */ }
       return { status: 'saved' };
     };
   }

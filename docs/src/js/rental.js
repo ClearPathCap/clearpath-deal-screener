@@ -202,9 +202,12 @@ export function analyzeRental() {
     ptype, units,                 // A4: null when the user left them unknown (never SFR / 1)
     city: (document.getElementById('v-city')?.value || '').trim() || null,     // A1: structured, user-editable
     state: (document.getElementById('v-state')?.value || '').trim() || null,
-    down:         +document.getElementById('v-down').value,
+    // 3.5.2 (review of the bottom line): the record keeps the figures the analysis USED. A blank Down payment box ran at 20%
+    // and a blank Occupancy box at 65%, but the record kept 0, so a review of that deal re-ran it at a typed 0.
+    down:         blankOr('v-down', 20),
     rent,
-    occ:          +document.getElementById('v-occ').value,
+    occ:          +document.getElementById('v-occ').value || 65,
+    loan:         price - price * down,
     mgmt:         +document.getElementById('v-mgmt').value,
     pm:           selfManage ? 0 : +document.getElementById('v-pm').value,
     tax, taxStatus: tStat, maint, furnish, util, hoa, tgtCoc, interestRate,

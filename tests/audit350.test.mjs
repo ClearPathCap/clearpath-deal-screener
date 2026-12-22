@@ -338,7 +338,7 @@ const strf = await import(JS + 'strFinance.js');
   const ltr = bl.bottomLine('ltr', { price: 200000, loan: 160000, cashToClose: 45600, EGI: 24000, cashFlowYr: 3600, debtYr: 12000, cashFlowMo: 300 });
   ok(ltr.length === 4 && row(ltr, /^Loan needed/).v === '$160,000' && row(ltr, /^Cash to close/).v === '$45,600' && row(ltr, /^Monthly cost/).v === '$1,700' && /loan payment \$1,000 \+ taxes, insurance, upkeep and reserves \$700/.test(row(ltr, /^Monthly cost/).sub)
      && row(ltr, /^Left over each month/).v === '$300' && /\$3,600 a year/.test(row(ltr, /^Left over/).sub), 'BL-1 long-term: loan, cash to close, monthly cost (rent collected less what is left) split into loan payment and the rest, and what is left');
-  const str = bl.bottomLine('rental', { price: 400000, down: 25, downAmt: 120000, furnish: 15000, rent: 80000, occ: 50, noi: 28000, debt: 24000, cashflow: 4000, stressedCashflow: -2000 });
+  const str = bl.bottomLine('rental', { price: 400000, down: 25, loan: 300000, downAmt: 120000, furnish: 15000, rent: 80000, occ: 50, noi: 28000, debt: 24000, cashflow: 4000, stressedCashflow: -2000 });
   ok(row(str, /^Loan needed/).v === '$300,000' && row(str, /^Cash you need/).v === '$120,000' && /furnishing/.test(row(str, /^Cash you need/).sub) && row(str, /^Monthly cost/).v === '$3,000' && /loan payment \$2,000 \+ .* \$1,000/.test(row(str, /^Monthly cost/).sub)
      && row(str, /^Left over each year/).v === '$4,000' && row(str, /^Left over/).sub === 'about $333 a month; ' + fmt(-2000) + ' a year if things go worse', 'BL-2 short-term: the same four answers, with the stress-test figure as the low end of the range');
   const flip = bl.bottomLine('flip', { ask: 100000, profit: 30000, loan: 80000, cashIn: 50000, carry: 500, hold: 4, loanInt: 2000, stressedProfit: 12000 });
@@ -348,6 +348,17 @@ const strf = await import(JS + 'strFinance.js');
   const brrr = bl.bottomLine('brrr', { price: 120000, acqLoan: 0, cashInvested: 160000, refiLoan: 150000, capitalLeft: -5000, refiDebtYr: 12000, cashFlowMo: 200 });
   ok(brrr.length === 5 && row(brrr, /^Loan to buy and repair/).v === 'None, all cash' && row(brrr, /^Cash you need before the refinance/).v === '$160,000' && row(brrr, /^Refinance loan/).v === '$150,000' && /\$5,000 comes back to you/.test(row(brrr, /^Refinance loan/).sub)
      && row(brrr, /^Loan payment after the refinance/).v === '$1,000 a month' && row(brrr, /^Left over each month/).v === '$200', 'BL-4 BRRRR: both loans, the cash before the refinance, the payment after it and what is left');
+  // Review of 6f24b30 (2026-12-22): a short-term record saved before 3.5.2 kept 0 for a Down payment or Occupancy box left
+  // blank, though the analysis ran at 20% and 65%. The bottom line never guesses the loan from such a record, and uses the
+  // analysis's own occupancy rule; from 3.5.2 the record keeps the figures the analysis used, and the loan.
+  const old = bl.bottomLine('rental', { price: 400000, down: 0, downAmt: 95000, rent: 80000, occ: 0, noi: 32000, debt: 25000, cashflow: 7000 });
+  ok(!old.some((r) => /^Loan needed/.test(r.l)) && row(old, /^Monthly cost/).v === '$3,750' && row(bl.bottomLine('rental', { price: 400000, down: 20 }), /^Loan needed/).v === '$320,000',
+     'BL-2b an older short-term record with a blank down payment shows no guessed loan, and a blank occupancy is read as the 65% the analysis used');
+  { const rs = src('docs/src/js/rental.js');
+    ok(/down:         blankOr\('v-down', 20\),/.test(rs) && /occ:          \+document\.getElementById\('v-occ'\)\.value \|\| 65,/.test(rs) && /loan:         price - price \* down,/.test(rs), 'BL-2c a short-term deal is saved with the down payment, occupancy and loan its analysis used'); }
+  ok(/the full price and closing costs/.test(row(bl.bottomLine('ltr', { price: 100000, loan: 0, cashToClose: 102000, EGI: 12000, cashFlowYr: 6000, debtYr: 0, cashFlowMo: 500 }), /^Cash to close/).sub)
+     && row(bl.bottomLine('ltr', { price: 100000, loan: 0, cashToClose: 102000, EGI: 12000, cashFlowYr: 6000, debtYr: 0, cashFlowMo: 500 }), /^Monthly cost/).sub === 'taxes, insurance, upkeep and reserves', 'BL-1b an all-cash long-term deal is not described as having a loan payment');
+  ok(row(bl.bottomLine('brrr', { price: 200000, acqLoan: 220000, cashInvested: 49000, refiLoan: 210000, cashOut: -16300, capitalLeft: 65300 }), /^Cash you need before/).sub === 'plus $16,300 more at the refinance', 'BL-4b BRRRR: cash still due at the refinance is stated');
   const pend = bl.bottomLine('ltr', { price: 1, loan: 1, cashToClose: 1, EGI: 1, cashFlowYr: 1, debtYr: 1, cashFlowMo: 1 }, true);
   ok(row(pend, /^Monthly cost/).v === 'Pending' && row(pend, /^Left over/).v === 'Pending' && row(pend, /^Loan needed/).v === '$1', 'BL-5 figures that wait on taxes or insurance read "Pending", as on the card');
   ok(bl.bottomLine('ltr', {}).length === 0 && bl.bottomLine('flip', { ask: 'x' }).length === 0 && bl.bottomLineHTML('rental', null) === '' && bl.bottomLine('ltr', { price: 1, loan: 1 }).length === 1,
@@ -382,13 +393,17 @@ const strf = await import(JS + 'strFinance.js');
      && /window\.sessionStorage\.setItem\('dealfit\.openShared', JSON\.stringify\(\{ type: data\.deal\.type, data: data\.deal\.data \|\| \{\} \}\)\)/.test(svs) && (svs.match(/sessionStorage/g) || []).length === 1,
      'OPEN-1 the shared page hands over only the deal type and its saved inputs (what the page already received), in this tab\'s session storage');
   ok(/raw = window\.sessionStorage\.getItem\(SHARED_KEY\); if \(raw != null\) window\.sessionStorage\.removeItem\(SHARED_KEY\);/.test(mn) && /if \(!raw \|\| raw\.length > 20000\) return null;/.test(mn)
-     && /if \(!o \|\| !REVIEW_FIELDS\[o\.type\] \|\| !o\.data \|\| typeof o\.data !== 'object' \|\| Array\.isArray\(o\.data\)\) return null;/.test(mn), 'OPEN-2 the app reads it once, removes it, and ignores anything that is not a known deal type with an inputs object');
+     && /if \(!o \|\| typeof o\.type !== 'string' \|\| !Object\.prototype\.hasOwnProperty\.call\(REVIEW_FIELDS, o\.type\) \|\| !o\.data \|\| typeof o\.data !== 'object' \|\| Array\.isArray\(o\.data\)\) return null;/.test(mn), 'OPEN-2 the app reads it once, removes it, and ignores anything that is not a known deal type with an inputs object');
   const rd = mn.slice(mn.indexOf('function reviewDeal(id, shared)'), mn.indexOf('function exitReviewUI'));
   ok(/if \(shared\) endDealReview\(\);\n  const deal = shared \|\| beginDealReview\(id\);/.test(rd) && /nameEl\.value = shared \? '' : \(deal\.name \|\| ''\)/.test(rd) && /notesEl\.value = shared \? '' : \(deal\.notes \|\| ''\)/.test(rd)
      && /if \(btn && !shared\) \{ btn\.textContent = 'Update Saved Deal';/.test(rd) && /return shared \? \{ status: 'shared', type, filled: filled\.length \}/.test(rd) && /Nothing here is saved unless you save it\./.test(rd),
      'OPEN-3 it takes the same prefill as a saved-deal review with no saved deal behind it: nothing under review, name and notes blank, Save saves a new deal');
   ok(/const sharedOpen = toolLink \? null : /.test(mn) && /if \(sharedOpen\) return;/.test(mn) && /\nif \(sharedOpen\) setTimeout\(\(\) => \{ try \{ openSharedDeal\(sharedOpen\); \}/.test(mn) && mn.trimEnd().endsWith("}, 0);"),
      'OPEN-4 it opens after every form is set up (last line of the file), and the first-launch picker does not cover it');
+  const pls = src('docs/src/js/pipeline.js');
+  ok(/function endSharedForm\(type\) \{ const b = document\.getElementById\(type \+ '-review-banner'\); if \(!b \|\| !b\.dataset \|\| !b\.dataset\.shared\) return; exitReviewUI\(type\); releaseReviewProtection\(type\); \}\nonNewDealSaved\(endSharedForm\);/.test(mn) && /  if \(typeof endSharedForm === 'function'\) endSharedForm\(type\);[^\n]*\n  releaseReviewProtection\(type\);\n  clearStaleWatch\(type\);/.test(mn)
+     && /try \{ if \(newDealSavedHook\) newDealSavedHook\(type\); \} catch/.test(pls) && (pls.match(/newDealSavedHook\(type\)/g) || []).length === 1 && /if \(banner\.dataset\) banner\.dataset\.shared = '1'; \}/.test(rd) && /if \(banner\.dataset\) delete banner\.dataset\.shared; \}/.test(mn),
+     'OPEN-5 the "Shared with you" state ends when the visitor saves the deal as their own or clears the form (banner gone, City / State released), and never on an update of a saved deal');
 }
 
 // ── §WS2 · "Share as a wholesaler" (owner ruling after the 3.5.0 phone check, 2026-12-21) ────────────────────────────

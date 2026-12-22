@@ -28,10 +28,10 @@ export function bottomLine(type, data, pending) {
   if (type === 'ltr') {
     if (!fin(d.price) || !fin(d.loan)) return [];
     add('Loan needed (est.)', d.loan > 0 ? fmt(d.loan) : 'None, all cash');
-    if (fin(d.cashToClose)) add('Cash to close (est.)', fmt(d.cashToClose), 'down payment, loan and closing costs' + (d.rehab > 0 ? ', repairs' : ''));
+    if (fin(d.cashToClose)) add('Cash to close (est.)', fmt(d.cashToClose), (d.loan > 0 ? 'down payment, loan and closing costs' : 'the full price and closing costs') + (d.rehab > 0 ? ', repairs' : ''));
     if (fin(d.EGI) && fin(d.cashFlowYr) && fin(d.debtYr)) {
       const out = (d.EGI - d.cashFlowYr) / 12, pay = d.debtYr / 12;
-      add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(out)), P ? 'waiting on taxes or insurance' : 'loan payment ' + fmt(r0(pay)) + ' + taxes, insurance, upkeep and reserves ' + fmt(r0(out - pay)));
+      add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(out)), P ? 'waiting on taxes or insurance' : (pay > 0 ? 'loan payment ' + fmt(r0(pay)) + ' + taxes, insurance, upkeep and reserves ' + fmt(r0(out - pay)) : 'taxes, insurance, upkeep and reserves'));
     }
     if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? '' : fmt(r0(d.cashFlowMo * 12)) + ' a year, after every cost above');
     return rows;
@@ -39,20 +39,24 @@ export function bottomLine(type, data, pending) {
   if (type === 'brrr') {
     if (!fin(d.price) || !fin(d.refiLoan)) return [];
     add('Loan to buy and repair (est.)', d.acqLoan > 0 ? fmt(d.acqLoan) : 'None, all cash');
-    if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', fmt(d.cashInvested));
+    // When the refinance does not cover the first loan and its costs, the rest is cash too: say so (review, 2026-12-22).
+    if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', fmt(d.cashInvested), fin(d.cashOut) && d.cashOut < 0 ? 'plus ' + fmt(-d.cashOut) + ' more at the refinance' : '');
     add('Refinance loan (est.)', fmt(d.refiLoan), fin(d.capitalLeft) ? (d.capitalLeft < 0 ? fmt(-d.capitalLeft) + ' comes back to you beyond what you put in' : fmt(d.capitalLeft) + ' of your cash stays in the deal') : '');
     if (fin(d.refiDebtYr)) add('Loan payment after the refinance (est.)', fmt(r0(d.refiDebtYr / 12)) + ' a month');
     if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? 'waiting on taxes or insurance' : 'after the loan payment, taxes, insurance, upkeep and reserves');
     return rows;
   }
   // Short-term rental
-  if (!fin(d.price) || !fin(d.down)) return [];
-  const loan = d.price * (1 - d.down / 100);
-  add('Loan needed (est.)', loan > 0 ? fmt(r0(loan)) : 'None, all cash');
+  if (!fin(d.price)) return [];
+  // The loan the analysis used. A record saved before 3.5.2 has no `loan`, and its `down` is 0 both for a typed 0 and for a
+  // box left blank (which the analysis ran at 20%): that row is left out for such a record, never guessed (review, 2026-12-22).
+  const loan = fin(d.loan) ? d.loan : (d.down > 0 ? d.price * (1 - d.down / 100) : null);
+  if (loan != null) add('Loan needed (est.)', loan > 0 ? fmt(r0(loan)) : 'None, all cash');
   if (fin(d.downAmt)) add('Cash you need (est.)', fmt(d.downAmt), 'down payment' + (d.furnish > 0 ? ', furnishing' : '') + (d.rehab > 0 ? ', repairs' : '') + ' and any loan and closing costs');
   if (fin(d.rent) && fin(d.occ) && fin(d.noi) && fin(d.debt)) {
-    const run = (d.rent * d.occ / 100 - d.noi) / 12, pay = d.debt / 12;
-    add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(run + pay)), P ? 'waiting on taxes' : 'loan payment ' + fmt(r0(pay)) + ' + fees, taxes, upkeep and other running costs ' + fmt(r0(run)));
+    const occ = d.occ > 0 ? d.occ : 65;   // the analysis's own rule for a blank occupancy box (rental.js)
+    const run = (d.rent * occ / 100 - d.noi) / 12, pay = d.debt / 12;
+    add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(run + pay)), P ? 'waiting on taxes' : (pay > 0 ? 'loan payment ' + fmt(r0(pay)) + ' + ' : '') + 'fees, taxes, upkeep and other running costs' + (pay > 0 ? ' ' + fmt(r0(run)) : ''));
   }
   if (fin(d.cashflow)) add('Left over each year (est.)', P ? 'Pending' : fmt(r0(d.cashflow)), P ? '' : 'about ' + fmt(r0(d.cashflow / 12)) + ' a month' + (fin(d.stressedCashflow) ? '; ' + fmt(r0(d.stressedCashflow)) + ' a year if things go worse' : ''));
   return rows;

@@ -14,7 +14,7 @@ import { saveDeal as _saveDeal, renderPipeline,
          startDealEdit, cancelDealEdit, saveDealEdits,
          dealEditSelfToggled, dealEditUseEstimate,
          dealEditMarketChanged, dealEditRepTouched,
-         beginDealReview, endDealReview, getReviewingDealId, onDealReviewEnded } from './pipeline.js';
+         beginDealReview, endDealReview, getReviewingDealId, onDealReviewEnded, onNewDealSaved } from './pipeline.js';
 import { openShareApp, shareDeal }                                   from './share.js';
 import { initViewStack, recordPage, recordSheetOpen, recordSheetClose, haptic } from './viewstack.js';   // design-system wave: History-API view stack
 import { stateHtml }                                               from './states.js';      // design-system wave: one empty/loading/error component
@@ -587,7 +587,7 @@ function reviewDeal(id, shared) {
   const banner = document.getElementById(type + '-review-banner');
   if (banner) {
     banner.innerHTML = `<strong>Reviewing “${escapeHtml(deal.name || '')}”</strong> — review the saved inputs, then analyze with current DealFit. Your saved deal will not change until you tap <strong>Update Saved Deal</strong>. <button type="button" class="review-cancel" onclick="cancelDealReview('${type}')">Cancel review</button>`;
-    if (shared) banner.innerHTML = '<strong>Shared with you.</strong> These are the sender’s numbers. Change anything, then tap Analyze. Nothing here is saved unless you save it.';
+    if (shared) { banner.innerHTML = '<strong>Shared with you.</strong> These are the sender’s numbers. Change anything, then tap Analyze. Nothing here is saved unless you save it.'; if (banner.dataset) banner.dataset.shared = '1'; }
     banner.style.display = 'block';
   }
   const btn = document.getElementById(type + '-save-btn');
@@ -601,7 +601,7 @@ function reviewDeal(id, shared) {
 // keeps its values.
 function exitReviewUI(type) {
   const banner = document.getElementById(type + '-review-banner');
-  if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
+  if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; if (banner.dataset) delete banner.dataset.shared; }
   const btn = document.getElementById(type + '-save-btn');
   if (btn && btn.textContent === 'Update Saved Deal') btn.textContent = 'Save';
 }
@@ -656,6 +656,12 @@ async function wsRerunDeal(id, price) {
 }
 // Deleting the deal under review ends the review (pipeline.js owns the delete).
 onDealReviewEnded((type) => { if (type) { exitReviewUI(type); releaseReviewProtection(type); } });
+// 3.5.2: a form filled from a shared link (reviewDeal's `shared`) leaves that state when its deal is saved as the visitor's
+// own or the form is cleared: the banner goes and the prefill protection is released, exactly as at the end of a review
+// (left in place it froze City / State on the next property typed into the form; review, 2026-12-22).
+// The state is the mark on the form's own banner (set in reviewDeal, removed in exitReviewUI): no module state to keep in step.
+function endSharedForm(type) { const b = document.getElementById(type + '-review-banner'); if (!b || !b.dataset || !b.dataset.shared) return; exitReviewUI(type); releaseReviewProtection(type); }
+onNewDealSaved(endSharedForm);
 
 // ─── Stale-result indicator (owner law 2026-09-05) ───────────────────────────
 // After a successful Analyze, changing any material underwriting input marks
@@ -821,6 +827,7 @@ function clearNewDeal(type) {
   // Saved-deal review: clearing the form ends a pending review for THIS
   // analyzer (the snapshot was never touched) and releases the prefill
   // protection so market presets and band defaults apply to the next deal.
+  if (typeof endSharedForm === 'function') endSharedForm(type);   // 3.5.2 (sliced test pages run this routine alone)
   releaseReviewProtection(type);
   clearStaleWatch(type);
   resetAnalyzerProtection(type);
@@ -3050,7 +3057,7 @@ function takeSharedDeal() {
   try { raw = window.sessionStorage.getItem(SHARED_KEY); if (raw != null) window.sessionStorage.removeItem(SHARED_KEY); } catch { return null; }
   if (!raw || raw.length > 20000) return null;
   let o; try { o = JSON.parse(raw); } catch { return null; }
-  if (!o || !REVIEW_FIELDS[o.type] || !o.data || typeof o.data !== 'object' || Array.isArray(o.data)) return null;
+  if (!o || typeof o.type !== 'string' || !Object.prototype.hasOwnProperty.call(REVIEW_FIELDS, o.type) || !o.data || typeof o.data !== 'object' || Array.isArray(o.data)) return null;
   return { type: o.type, data: o.data };
 }
 function openSharedDeal(o) {

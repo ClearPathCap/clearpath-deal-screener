@@ -16,6 +16,7 @@
 //   §E .nojekyll: what changes on GitHub Pages (pinned so a new file cannot
 //      silently change it), and the files this wave must not touch.
 import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
+import { deletedUserOnly } from './_deleteduser_repin.mjs';   // migration 0028 + webhook (2026-12-22)
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
 import { privacyOnly } from './_privacy342.mjs';
@@ -565,7 +566,12 @@ if (haveBase) {
   // the three CRM relay / migration files only while byte-identical to their pins (tests/_r32_pins.mjs). Neither is switched on here.
   // RE-PINNED 2026-12-21 (migration 0024, the shared-deal hidden-address guard; LOCAL, not applied by anything here): supabase/ may
   // also hold that migration and its local-only SQL proof, each only while byte-identical to its pin (tests/_guard0024.mjs).
-  const forbiddenNow = forbidden.filter(p => !guard0024Only(root, p) && !r32Only(root, p) && !privacyOnly(root, p) && !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE) && !uw1Only(p) && !(BILLING_SUPABASE.includes(p) && newAtBase(p)) && !reuseOnly(p));   // only the base's own named changes are exempt (review R1-8)
+  // RE-PINNED 2026-12-22 (migration 0028 and the stripe-webhook change, LOCAL; nothing applied or deployed; reasoning in
+  // tests/_deleteduser_repin.mjs): supabase/ may ALSO differ by exactly that re-pin: migration 0028 and its local-only suite
+  // (NEW files, pinned to their bytes) and three edits in stripe-webhook/index.ts; undoing them must give the base.
+  const delShow = (p) => { for (const ref of [DESIGN_BASE].concat(haveInt ? [INTEGRATION_BASE] : [])) { try { return execFileSync('git', ['-C', root, 'show', ref + ':' + p], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { /* absent */ } } return null; };
+  const delOnly = (p) => deletedUserOnly(p, () => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n'), () => delShow(p));
+  const forbiddenNow = forbidden.filter(p => !delOnly(p) && !guard0024Only(root, p) && !r32Only(root, p) && !privacyOnly(root, p) && !(BASE_CHANGED.includes(p) && fromBase(p)) && !rfLoanOnly(p, DESIGN_BASE) && !uw1Only(p) && !(BILLING_SUPABASE.includes(p) && newAtBase(p)) && !reuseOnly(p));   // only the base's own named changes are exempt (review R1-8)
   ok(forbiddenNow.length === 0, 'E7 engines, sign-in, tier, storage, hand-off, Supabase, vendor and legal files are byte-identical to 49ec36a, or to the integration base ' + INTEGRATION_BASE + ' where it changed them (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)).replace(/\r/g, ''); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', DESIGN_BASE + ':docs/index.html'], { encoding: 'utf8' });

@@ -82,13 +82,34 @@ Deno.serve(async (req) => {
     // (unstamped mutations are refused server-side).
     const stateAt = stripeStateAt(sub);
 
+    // N-F2 (2026-12-15): an event for a DELETED account. The grant insert then fails on the missing user (23503) and can
+    // never succeed, so three days of retries are only noise. The DATABASE decides (finish_deleted_user_event: only a user
+    // absent from auth.users) and records the event as finished. It gets STRIPE'S OWN status: only canceled and
+    // incomplete_expired are final; with any other, the subscription can still charge and someone must end it in Stripe
+    // (the owner's weekly query in migration 0019 lists those events). Any other failure, or a user who still exists,
+    // stays a retryable failure exactly as before. No user id is logged.
+    const finishedForDeletedUser = async (err: { code?: string }, providerStatus: string): Promise<boolean> => {
+      if (err.code !== '23503') return false;
+      const { data: fin, error: finErr } = await service.rpc('finish_deleted_user_event', {
+        p_event_id: event.id, p_livemode: event.livemode === true, p_user_id: userId, p_provider_status: providerStatus,
+      });
+      if (finErr) throw new Error(`finish(deleted user): ${finErr.message}`);
+      if (fin !== 'skipped_deleted_user' && fin !== 'deleted_user_action_needed') return false;
+      if (fin === 'deleted_user_action_needed') console.error(`ACTION NEEDED: no DealFit account for this subscription, and Stripe has not ended it; end it in Stripe (event ${event.id})`);
+      else console.log(`disposition: ${fin}`);
+      return true;
+    };
+
     // 4. Grant + terminal processed state, one transaction. K-5: the applier
     // returns a disposition; 'needs_refetch' = ambiguous ordering (equal/older
     // stamp, different state) → resolve with exactly ONE fresh Stripe read.
     const { data: disp, error: applyErr } = await service.rpc('apply_stripe_grant', {
       p_event_id: event.id, p_user_id: userId, ...mapped.args, p_state_at: stateAt,
     });
-    if (applyErr) throw new Error(`apply: ${applyErr.message}`);
+    if (applyErr) {
+      if (await finishedForDeletedUser(applyErr, mapped.args.p_provider_status)) return new Response('ok (deleted account)', { status: 200 });
+      throw new Error(`apply: ${applyErr.message}`);
+    }
     if (disp === 'needs_refetch') {
       const fresh = await stripe.subscriptions.retrieve(subscriptionId);
       const remapped = mapSubscriptionToGrant(fresh, cfg);
@@ -98,7 +119,10 @@ Deno.serve(async (req) => {
         p_state_at: stripeStateAt(fresh),
         p_after_refetch: true,
       });
-      if (reErr) throw new Error(`apply(refetch): ${reErr.message}`);
+      if (reErr) {
+        if (await finishedForDeletedUser(reErr, remapped.args.p_provider_status)) return new Response('ok (deleted account)', { status: 200 });
+        throw new Error(`apply(refetch): ${reErr.message}`);
+      }
       // Still ambiguous after the bounded read: fail → 5xx → Stripe's retry
       // lands in a later second and converges. Never a false success.
       if (disp2 === 'needs_refetch') throw new Error('freshness ambiguity unresolved after refetch');

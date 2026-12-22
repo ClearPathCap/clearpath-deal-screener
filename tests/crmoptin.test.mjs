@@ -89,6 +89,9 @@ const MIGRATIONS = {
   // needs Pro in create_deal_share and get_shared_deal). Reviewed for marketing consent: billing and share-link rules only; neither reads or
   // writes an account event, an email preference or a consent, so neither records one.
   '0026_revoke_sticks.sql': '5c2f193afbb4f6ed6dbdd0e973883085c26f2de8a01921b9d8d35c2f022ca6f1',
+  // 2026-12-22: 0028 finishes Stripe events for a deleted account (one function over stripe_events and a wider CHECK). Reviewed for
+  // marketing consent: it reads auth.users only to see that the account is gone and writes only stripe_events, so it records no consent.
+  '0028_deleted_user_events.sql': 'cf922f2fff9018ff372a3ef1651b00139d1421a6d486ae03c3a9b8fe15a8c611',
   '0027_share_hidden_pro.sql': '082b473fefa782ca8e3f51ab85486a3dee6228383cb965b101d9d4e8c82c2858',
 };
 const filesNow = readdirSync(join(root, 'supabase', 'migrations')).sort();

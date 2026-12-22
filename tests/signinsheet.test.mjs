@@ -6,6 +6,7 @@
 // the sheet joins the focus law (sheetfocus.js). What must NOT change: sign-in, the emailed code, session
 // persistence, account isolation, the pending save, checkout confirmation, prices, plan copy, tier law.
 import { uw1Undo, UW1_FILES } from './_uw1_swaps.mjs';   // C1 (2026-12-10)
+import { deletedUserOnly } from './_deleteduser_repin.mjs';   // migration 0028 + webhook (2026-12-22)
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
 import { privacyOnly } from './_privacy342.mjs';
@@ -239,7 +240,11 @@ if (have) {
   // the three CRM relay / migration files only while byte-identical to their pins (tests/_r32_pins.mjs). Neither is switched on here.
   // RE-PINNED 2026-12-21 (migration 0024, the shared-deal hidden-address guard; LOCAL, not applied by anything here): supabase/ may
   // also hold that migration and its local-only SQL proof, each only while byte-identical to its pin (tests/_guard0024.mjs). Neither is sign-in code.
-  const allowed = (f) => ALLOWED.includes(f) || guard0024Only(root, f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || (AUDIT_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
+  // RE-PINNED 2026-12-22 (migration 0028 and the stripe-webhook change, LOCAL; nothing applied or deployed; reasoning in
+  // tests/_deleteduser_repin.mjs): supabase/ may ALSO differ by exactly that re-pin: migration 0028 and its local-only suite
+  // (NEW files, pinned to their bytes) and three edits in stripe-webhook/index.ts; undoing them must give the base.
+  const delOnly = (f) => deletedUserOnly(f, () => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'), () => absentAtBase(f) ? null : show(f));
+  const allowed = (f) => ALLOWED.includes(f) || delOnly(f) || guard0024Only(root, f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || (AUDIT_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

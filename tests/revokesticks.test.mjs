@@ -40,15 +40,41 @@ ok(definers[definers.length - 1] === '0026_revoke_sticks.sql', 'RS-4 0026 is the
 ok(/check \(apply_disposition in \('applied','noop_same_state','skipped_ended','reconciled_after_ambiguity','skipped_revoked'\)\);/.test(s26)
    && /pg_get_constraintdef\(con\.oid\) like '%apply_disposition%'/.test(s26), 'RS-5 the disposition check is replaced by the same list plus skipped_revoked');
 const restore = cut(s26, 'create or replace function public.restore_grant(p_grant uuid)', 'from public, anon, authenticated, service_role;');
-ok(/set status = 'ended', revoked_at = null, grace_until = null, updated_at = now\(\)\s+where id = p_grant and status = 'revoked' and source = 'stripe';/.test(restore)
+ok(/set status = 'ended', revoked_at = null, grace_until = null, state_at = now\(\), updated_at = now\(\)\s+where id = p_grant and status = 'revoked' and source = 'stripe';/.test(restore)
    && !/'active'|'grace'/.test(restore) && /security definer\s+set search_path = ''/.test(restore)
    && /revoke all on function public\.restore_grant\(uuid\) from public, anon, authenticated, service_role;/.test(restore) && !/grant execute on function public\.restore_grant/.test(s26),
-  'RS-6 restore_grant only returns a revoked Stripe grant to ended (never active), and no API role may execute it');
-ok(!/create or replace function public\.(revoke_grant|effective_tier_for|current_tier)\(/.test(s26) && /^begin;$/m.test(s26) && /^commit;\n$/m.test(s26.slice(-9)),
-  'RS-7 0026 redefines nothing else and is one transaction');
+  'RS-6 restore_grant only returns a revoked Stripe grant to ended (never active), stamps it with the time of the restore, and no API role may execute it');
+ok(!/create or replace function public\.(effective_tier_for|current_tier|redeem_comp_code|issue_comp_code)\(/.test(s26) && (s26.match(/create or replace function /g) || []).length === 3 && /^begin;$/m.test(s26) && /^commit;\n$/m.test(s26.slice(-9)),
+  'RS-7 0026 defines exactly three functions (apply_stripe_grant, revoke_grant, restore_grant) and is one transaction');
+// RS-9 (independent review 2026-12-22, finding 1): a revoke that lands while an event is being applied must wait for it. revoke_grant
+// and restore_grant take apply_stripe_grant's own lock (same key) before they write; revoke_grant is otherwise 0008's function.
+{ const s08 = rd('supabase/migrations/0008_wave5_entitlement_grants.sql');
+  const RV = 'create or replace function public.revoke_grant(p_grant uuid)', RVEND = 'revoke all on function public.revoke_grant(uuid) from public, anon, authenticated, service_role;';
+  const r08 = noComments(cut(s08, RV, RVEND)), r26 = noComments(cut(s26, RV, RVEND));
+  const LOCK = `  select g.stripe_subscription_id, g.livemode into v_sub, v_live
+    from public.entitlement_grants g
+   where g.id = p_grant and g.source = 'stripe';
+  if v_sub is not null then
+    perform pg_catalog.pg_advisory_xact_lock(
+              pg_catalog.hashtext('stripe_grant:' || v_live::text || ':' || v_sub));
+  end if;`;
+  const DECL = `declare
+  v_sub  text;
+  v_live boolean;`;
+  ok(r08.length > 300 && r26.split(LOCK).length === 2 && r26.replace(LOCK + '\n', '').replace(DECL + '\n', '') === r08, 'RS-9a revoke_grant in 0026 is 0008\'s function plus only the lock (and its two variables)');
+  ok(noComments(restore).split(LOCK).length === 2 && noComments(restore).indexOf(LOCK) < noComments(restore).indexOf('update public.entitlement_grants') && r26.indexOf(LOCK) < r26.indexOf('update public.entitlement_grants'),
+    'RS-9b both take the lock before they write');
+  ok(c26.includes("pg_catalog.hashtext('stripe_grant:' || p_livemode::text || ':' || p_subscription_id)") && LOCK.includes("pg_catalog.hashtext('stripe_grant:' || v_live::text || ':' || v_sub)"),
+    'RS-9c the lock key is built exactly as apply_stripe_grant builds it (stripe_grant:<livemode>:<subscription id>)');
+  const lastRevoke = migs.filter(f => rd('supabase/migrations/' + f).includes(RV)).pop();
+  ok(lastRevoke === '0026_revoke_sticks.sql', 'RS-9d 0026 is the last definition of revoke_grant (' + lastRevoke + ')'); }
 for (const fn of ['stripe-webhook', 'reconcile']) {
   const t = rd('supabase/functions/' + fn + '/index.ts');
-  ok(/needs_refetch/.test(t) && !/skipped_ended'\s*\)\s*throw|disp !== 'applied'\)\s*throw/.test(t), 'RS-8 ' + fn + ' treats a disposition it does not name as a logged no-op, so skipped_revoked needs no function change');
+  const throwsOn = [...t.matchAll(/if \((disp2?) [!=]== '([a-z_]+)'\)\s*(?:\{[^}]*)?throw/g)].map(m => m[2]);
+  ok(/needs_refetch/.test(t) && throwsOn.every(v => v === 'needs_refetch') && !/disp2? !== 'applied'\)\s*\{?\s*throw/.test(t)
+     && (fn === 'stripe-webhook' ? /\} else if \(disp && disp !== 'applied'\) \{\s*console\.log\(`disposition: \$\{disp\}`\);\s*\}/.test(t) && /return new Response\('ok', \{ status: 200 \}\);/.test(t)
+                                 : /if \(disp === 'needs_refetch'\) \{[\s\S]*?\n      \}\n      applied\+\+;/.test(t)),
+     'RS-8 ' + fn + ' fails only on needs_refetch: any other answer, skipped_revoked included, ends in ' + (fn === 'stripe-webhook' ? 'a log line and HTTP 200' : 'the reconciled count'));
 }
 
 // ── 0027 ─────────────────────────────────────────────────────────────────────

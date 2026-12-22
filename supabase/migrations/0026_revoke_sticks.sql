@@ -16,20 +16,34 @@
 --      Stripe does not retry it. Everything else in the function is 0017's,
 --      byte for byte (pinned by tests/revokesticks.test.mjs).
 --   2. restore_grant(p_grant): owner only, Stripe grants only. It does NOT
---      give the plan back. It returns the row to 'ended' and clears revoked_at;
---      the plan returns only when the next webhook or reconcile reads the
---      subscription at Stripe and finds it active or in grace. If Stripe ended
---      the subscription for good in the meantime, 0017's terminal ratchet
---      applies as soon as that state is read, and the row stays ended.
---   3. stripe_events.apply_disposition accepts the new value.
+--      give the plan back. It returns the row to 'ended', clears revoked_at and
+--      stamps the row with the time of the restore, so that with freshness
+--      enforced only a read of Stripe made AFTER the restore can change it. The
+--      plan returns only when a webhook or reconcile then reads the subscription
+--      at Stripe and finds it active or in grace (ask the member to tap Upgrade,
+--      or wait for the next Stripe event: an event that was skipped while the
+--      plan was revoked is not replayed). If Stripe ended the subscription for
+--      good in the meantime, 0017's terminal ratchet applies as soon as that
+--      state is read, and the row stays ended.
+--   3. revoke_grant and restore_grant take the same per-subscription lock as
+--      apply_stripe_grant before they write a Stripe grant. A revoke that lands
+--      while an event for that subscription is being applied now waits for it
+--      and is written after it, so the event cannot put the plan back
+--      (independent review 2026-12-22, finding 1). revoke_grant is otherwise
+--      0008's function: same result, same errors, same privileges, and
+--      complimentary grants take no lock.
+--   4. stripe_events.apply_disposition accepts the new value.
 --
--- NOT CHANGED: revoke_grant, complimentary grants, effective_tier_for, the K-3
--- lock, the K-5 freshness gate, the terminal ratchet, every Edge Function (they
--- log a disposition they do not know and answer 200). A NEW subscription the
--- same person buys later is a new grant and is not affected by an old revoke.
+-- NOT CHANGED: complimentary grants, effective_tier_for, the K-3 lock key, the
+-- K-5 freshness gate, the terminal ratchet, every Edge Function (the webhook
+-- logs a disposition it does not name and answers 200; reconcile counts it as
+-- reconciled). A NEW subscription the same person buys later is a new grant and
+-- is not affected by an old revoke. Revoking does not stop Stripe charging:
+-- cancel the subscription at Stripe as well when the member should not pay.
 --
 -- LOCAL proof: supabase/tests/verify_revoke_sticks_local.sql.
--- ROLLBACK: re-run 0017's function body; drop restore_grant; the wider CHECK may stay.
+-- ROLLBACK: re-run 0017's function body and 0008's revoke_grant; drop restore_grant;
+-- the wider CHECK must stay once any event was recorded as skipped_revoked.
 -- ─────────────────────────────────────────────────────────────────────────────
 begin;
 
@@ -229,15 +243,49 @@ revoke all on function public.apply_stripe_grant(text, uuid, text, text, text, t
 grant execute on function public.apply_stripe_grant(text, uuid, text, text, text, text, text, timestamptz, boolean, integer, timestamptz, boolean)
   to service_role;
 
--- 3. restore_grant: the owner lifts a revoke. The plan itself returns only from
---    Stripe's current state, at the next webhook or reconcile.
+-- 3. revoke_grant: 0008's function, plus the per-subscription lock for a Stripe grant.
+create or replace function public.revoke_grant(p_grant uuid)
+returns void language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_sub  text;
+  v_live boolean;
+begin
+  select g.stripe_subscription_id, g.livemode into v_sub, v_live
+    from public.entitlement_grants g
+   where g.id = p_grant and g.source = 'stripe';
+  if v_sub is not null then
+    perform pg_catalog.pg_advisory_xact_lock(
+              pg_catalog.hashtext('stripe_grant:' || v_live::text || ':' || v_sub));
+  end if;
+  update public.entitlement_grants
+     set status = 'revoked', revoked_at = now(), updated_at = now()
+   where id = p_grant and status <> 'revoked';
+  if not found then raise exception 'grant % not found or already revoked', p_grant; end if;
+end;
+$$;
+revoke all on function public.revoke_grant(uuid) from public, anon, authenticated, service_role;
+
+-- 4. restore_grant: the owner lifts a revoke. The plan itself returns only from
+--    a read of Stripe made after the restore, at the next webhook or reconcile.
 create or replace function public.restore_grant(p_grant uuid)
 returns void language plpgsql security definer
 set search_path = ''
 as $$
+declare
+  v_sub  text;
+  v_live boolean;
 begin
+  select g.stripe_subscription_id, g.livemode into v_sub, v_live
+    from public.entitlement_grants g
+   where g.id = p_grant and g.source = 'stripe';
+  if v_sub is not null then
+    perform pg_catalog.pg_advisory_xact_lock(
+              pg_catalog.hashtext('stripe_grant:' || v_live::text || ':' || v_sub));
+  end if;
   update public.entitlement_grants
-     set status = 'ended', revoked_at = null, grace_until = null, updated_at = now()
+     set status = 'ended', revoked_at = null, grace_until = null, state_at = now(), updated_at = now()
    where id = p_grant and status = 'revoked' and source = 'stripe';
   if not found then raise exception 'grant % is not a revoked Stripe grant', p_grant; end if;
 end;

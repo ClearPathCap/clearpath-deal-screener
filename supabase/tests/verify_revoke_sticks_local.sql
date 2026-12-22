@@ -11,7 +11,10 @@
 -- by itself; the plan returns only from a later apply; a subscription Stripe
 -- ended for good stays ended after a restore; restore_grant refuses comp grants
 -- and rows that are not revoked; no API role may execute it; a NEW subscription
--- for the same person is unaffected; complimentary grants are untouched.
+-- for the same person is unaffected; complimentary grants are untouched;
+-- revoke_grant keeps its result, errors and privileges. (That a revoke waits for
+-- an apply in flight cannot be shown on one connection: it is pinned by source in
+-- tests/revokesticks RS-9, the same lock key as apply_stripe_grant.)
 -- On a tree without 0026 this suite FAILS at R1c.
 -- ─────────────────────────────────────────────────────────────────────────────
 begin;
@@ -95,11 +98,23 @@ begin
   assert v_status = 'processed' and d = 'skipped_revoked' and public.effective_tier_for(w) = 'starter', 'R7f recorded, no plan';
   perform public.restore_grant(g);
   assert public.effective_tier_for(w) = 'starter', 'R8a restored, still no plan';
+  assert (select state_at >= now() - interval '1 minute' from public.entitlement_grants where id = g), 'R8a2 the restore stamps the row with its own time';
   assert public.apply_stripe_grant(null, w, 'sLive', 'c2', 'pro', 'active', 'active', PE, true, 28, T1, false) = 'needs_refetch', 'R8b a stamp no newer than the stored one cannot restore the plan (K-5 unchanged)';
+  assert public.apply_stripe_grant(null, w, 'sLive', 'c2', 'pro', 'active', 'active', PE, true, 28, T3, false) = 'needs_refetch', 'R8b2 a read made after the old stamp but BEFORE the restore cannot restore the plan either (review finding 4)';
   assert public.effective_tier_for(w) = 'starter', 'R8c still no plan';
-  assert public.apply_stripe_grant(null, w, 'sLive', 'c2', 'pro', 'active', 'active', PE, true, 28, T3, true) = 'reconciled_after_ambiguity', 'R8d the fresh read restores it';
+  assert public.apply_stripe_grant(null, w, 'sLive', 'c2', 'pro', 'active', 'active', PE, true, 28, now() + interval '1 second', true) = 'reconciled_after_ambiguity', 'R8d a read made after the restore gives the plan back';
   assert public.effective_tier_for(w) = 'pro', 'R8e plan back from current state';
   update public.payment_config set freshness_enforced = false, mode = 'test' where id = 1;
+
+  -- ═══ revoke_grant keeps 0008's behaviour ═════════════════════════════════
+  select id into g from public.entitlement_grants where stripe_subscription_id = 'sLive' and livemode = true;
+  perform public.revoke_grant(g);
+  begin perform public.revoke_grant(g); v_err := null; exception when others then v_err := sqlerrm; end;
+  assert v_err like '%not found or already revoked%', 'R12a a second revoke raises as before: ' || coalesce(v_err, 'no error');
+  begin perform public.revoke_grant(gen_random_uuid()); v_err := null; exception when others then v_err := sqlerrm; end;
+  assert v_err like '%not found or already revoked%', 'R12b an unknown grant raises as before';
+  assert not has_function_privilege('anon', 'public.revoke_grant(uuid)', 'execute') and not has_function_privilege('authenticated', 'public.revoke_grant(uuid)', 'execute')
+     and not has_function_privilege('service_role', 'public.revoke_grant(uuid)', 'execute'), 'R12c no API role may revoke a grant, as before';
 
   -- ═══ complimentary grants are not touched ═══════════════════════════════
   insert into public.entitlement_grants (user_id, tier, source, purpose, status)

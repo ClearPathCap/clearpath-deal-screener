@@ -13,7 +13,7 @@
 --      works again by itself when the owner is on Pro again, or shows the deal
 --      normally once the owner chooses to show the address.
 -- Everything else in both functions is unchanged: create_deal_share from 0014,
--- get_shared_deal from 0024 (pinned by tests/sharepro.test.mjs).
+-- get_shared_deal from 0024 (pinned by tests/revokesticks.test.mjs).
 --
 -- LOCAL proof: supabase/tests/verify_share_pro_local.sql.
 -- ROLLBACK: re-run 0014's create_deal_share and 0024's get_shared_deal.

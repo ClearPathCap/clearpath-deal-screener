@@ -211,7 +211,8 @@ const strf = await import(JS + 'strFinance.js');
   const st = src('docs/src/js/storage.js'), shs = src('docs/src/js/share.js'), pl = src('docs/src/js/pipeline.js');
   ok(/export function getDeals\(\) \{ return _cache\.map\(toOwner\); \}/.test(st) && /snapshot = guarded\.map\(toStored\);/.test(st),
      'WS-9 storage applies the rule on EVERY write and read (one place for every save path)');
-  ok(/const deal = isAddressHidden\(own\) \? \{ \.\.\.toStored\(own\), notes: '' \} : own;/.test(shs), 'WS-10 everything a share sends is built from the buyer-facing form, without the owner\'s notes');
+  // 3.5.1 re-pin: a deal handled through the wholesaler sheet but shown with its address also shares without the owner's notes.
+  ok(/const deal = isAddressHidden\(own\) \? \{ \.\.\.toStored\(own\), notes: '' \} : \(wsDeal \? \{ \.\.\.own, notes: '' \} : own\);/.test(shs) && /const wsDeal = !!\(own\.priv && \(own\.priv\.contract > 0 \|\| own\.priv\.shown === true\)\);/.test(shs), 'WS-10 everything a share sends is built from the buyer-facing form, without the owner\'s notes');
   const msg = sh.buildShareMessage(stored, 'https://x/shared.html?d=1'), sum = sh.buildDealSummaryText({ ...stored, notes: '' });
   ok(!/oak/i.test(msg) && /Fix & Flip · Charlotte, NC/.test(msg) && !/oak/i.test(sum) && !/📍/.test(sum), 'WS-11 the text message and the copied summary carry the neutral name and no address');
   const page = sv.buildSharedDealHTML(JSON.parse(link).name ? JSON.parse(link) : {});
@@ -362,14 +363,19 @@ const strf = await import(JS + 'strFinance.js');
      && /const open = pro\n    \? /.test(pl), 'WS2-10 the card has one separate "Share as a wholesaler" button for a Pro member; the green text link is gone');
   ok(/opt\(true, 'Hide it', /.test(pl) && /opt\(false, 'Show it', /.test(pl) && /<label for="ws-buyer">Price for your buyer<\/label>/.test(pl) && /Your contract price <span>\(private, never on the link\)<\/span>/.test(pl)
      && /Everyone who already has this link will see the address\. That cannot be taken back\./.test(pl), 'WS2-11 the sheet asks hide or show, the price for the buyer and the private contract price, and warns before a reveal');
-  ok(/wsSet\(go, 'textContent', p\.rerun \? 'Update the numbers' : \(p\.save \? 'Save' : 'Share link'\)\);/.test(pl) && /if \(!p\.rerun && !p\.save\) \{ wsClose\(\); return window\.shareDeal \? window\.shareDeal\(id\) : false; \}/.test(pl)
+  ok(/wsSet\(go, 'textContent', p\.reveal \? 'Show the address' : \(p\.rerun \? 'Update the numbers' : \(p\.save \? 'Save' : 'Share link'\)\)\);/.test(pl) && /if \(!p\.rerun && !p\.save\) \{ wsClose\(\); return window\.shareDeal \? window\.shareDeal\(id\) : false; \}/.test(pl)
      && (pl.match(/window\.shareDeal\(id\)/g) || []).length === 1, 'WS2-12 the link is shared only when nothing is waiting to be saved or re-run, and always from its own tap');
   ok(/if \(getActiveTier\(\) !== 'pro'\) \{ wsClose\(\); window\.openUpgrade/.test(pl) && /if \(getActiveTier\(\) !== 'pro'\) \{ window\.openUpgrade && window\.openUpgrade\('general'\); return false; \}/.test(pl), 'WS2-13 the sheet and its button are Pro only');
-  ok(/async function wsRerunDeal\(id, price\) \{\n  const r = reviewDeal\(id\);\n  if \(!r \|\| r\.status !== 'reviewing'\) return/.test(mn) && /\(\{ flip: analyzeFlipValidated, rental: analyzeRentalValidated, ltr: analyzeLtrValidated, brrr: analyzeBrrrValidated \}\)\[r\.type\]\(\);\n  if \(!currentResultFor\(r\.type\)\) return \{ ok: false, at: 'analyzer' \};\n  const s = await saveDeal\(r\.type\);/.test(mn)
+  ok(/if \(rid != null && rid !== id\) return \{ ok: false, at: 'pipeline', why: 'review' \};\n  const r = reviewDeal\(id\);\n  if \(!r \|\| r\.status !== 'reviewing'\) return/.test(mn) && /\(\{ flip: analyzeFlipValidated, rental: analyzeRentalValidated, ltr: analyzeLtrValidated, brrr: analyzeBrrrValidated \}\)\[r\.type\]\(\);\n  if \(!currentResultFor\(r\.type\)\) return \{ ok: false, at: 'analyzer', why: 'inputs' \};\n  const s = await saveDeal\(r\.type\);/.test(mn)
      && /wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo, wsRerunDeal,/.test(mn), 'WS2-14 a new buyer\'s price is run through the same steps as Review & Re-analyze, Analyze and Update Saved Deal; nothing is recalculated off-screen');
   ok(/now && isAddressHidden\(now\) \? 'Saved\. The street address is hidden on your link\.'/.test(pl), 'WS2-15 the confirmation states what is on record after the save');
   ok(/onblur="\$\{WS_TIDY\}"/.test(pl) && !/onblur="wsRecalc/.test(pl) && /const wsSet = \(el, prop, v\) => \{ if \(el && el\[prop\] !== v\) el\[prop\] = v; \};/.test(pl),
      'WS2-16 leaving a price box rewrites nothing else on the sheet (found on a phone-size run: a button rewritten mid-tap lost the tap)');
+  // Independent review of a331e32 (2026-12-22): four corrections.
+  ok(/if \(!p\.rerun \|\| p\.reveal\) \{ const now = /.test(pl) && /p\.rerun \? p\.buyer : 0\); return true; \}/.test(pl), 'WS2-17 a reveal is its own tap and is never folded into a re-run; a price still waiting stays typed');
+  ok(/if \(wsOpenId !== id\) return false;/.test(pl), 'WS2-18 closing the sheet while a save is on its way stops the re-run');
+  ok(/Only the price changes: taxes, insurance, costs and any dollar loan stay as you saved them\./.test(pl), 'WS2-19 the sheet says in plain words that a re-run changes the price only');
+  ok(/if \(r && r\.why === 'inputs'\) window\.showToast/.test(pl) && /why: 'save' \};/.test(mn) && /You are part-way through reviewing another deal\./.test(pl), 'WS2-20 a deal part-way through a review is never dropped for a re-run, and a refused save is not talked over');
 }
 
 console.log(`audit350: ${pass} passed, ${fail} failed`);

@@ -1280,7 +1280,7 @@ export function wsSheetHTML(d, note) {
     </div>`;
 }
 let wsOpenId = null;
-export function wsOpen(id, note) {
+export function wsOpen(id, note, keepBuyer) {
   if (getActiveTier() !== 'pro') { window.openUpgrade && window.openUpgrade('general'); return false; }
   const d = getDeals().find(x => x.id === id);
   if (!d) return false;
@@ -1289,6 +1289,7 @@ export function wsOpen(id, note) {
   const body = document.getElementById('ws-share-body');
   body.innerHTML = wsSheetHTML(d, note);
   delete body.dataset.contractTyped; delete body.dataset.contractAuto;
+  if (keepBuyer > 0) { const bEl = document.getElementById('ws-buyer'); if (bEl) bEl.value = wsFmtIn(keepBuyer); }   // a price still waiting to be re-run stays typed
   wsModal.open('modal-ws-share');
   wsRecalc();
   return true;
@@ -1321,9 +1322,10 @@ export function wsRecalc(contractTyped) {
       : 'Your profit (est.): <strong>' + fmt(p.profit) + '</strong>' + (p.profit < 0 ? '. Your contract price is above the buyer’s price: check it.' : ' · only you see this.');
     if (profit.dataset.html !== html) { profit.dataset.html = html; profit.innerHTML = html; }
   }
-  wsSet(hint, 'textContent', p.rerun ? 'DealFit will run this deal again at ' + fmt(p.buyer) + ', so your buyer sees their own numbers. Check the result before you share.' : 'This is the price on the link. The numbers your buyer sees are run at this price.');
+  wsSet(hint, 'textContent', p.rerun ? 'DealFit will run this deal again at ' + fmt(p.buyer) + ' so your buyer sees their own numbers. Only the price changes: taxes, insurance, costs and any dollar loan stay as you saved them.' : 'This is the price on the link. The numbers your buyer sees are run at this price.');
   if (warn) { wsSet(warn.style, 'display', p.reveal ? '' : 'none'); wsSet(warn, 'textContent', p.reveal ? 'Everyone who already has this link will see the address. That cannot be taken back.' : ''); }
-  if (go) { wsSet(go, 'disabled', false); wsSet(go, 'textContent', p.rerun ? 'Update the numbers' : (p.save ? 'Save' : 'Share link')); }
+  // A reveal is named on the button and is its own tap (it cannot be taken back); it is never folded into a re-run.
+  if (go) { wsSet(go, 'disabled', false); wsSet(go, 'textContent', p.reveal ? 'Show the address' : (p.rerun ? 'Update the numbers' : (p.save ? 'Save' : 'Share link'))); }
 }
 // The one button: save what changed; run the deal again when the buyer's price changed; share when nothing is waiting.
 // A share is always its own tap, so the phone's share sheet opens straight from that tap.
@@ -1338,8 +1340,9 @@ export async function wsGo(id) {
     const ok = await wsSave(id, (x) => applyWholesaleChoice(x, { hide: f.hide, contract: p.contract }), '', p.reveal ? { revealId: id } : undefined);
     if (!ok) { if (wsOpenId === id) wsRecalc(); return false; }
   }
+  if (wsOpenId !== id) return false;   // the sheet was closed, or another deal's was opened, while the save was on its way: stop here
   // The note states what is now on record (a save from an out-of-date copy keeps a deal hidden: storage.js), never the wish.
-  if (!p.rerun) { const now = getDeals().find(x => x.id === id); if (wsOpenId === id) wsOpen(id, now && isAddressHidden(now) ? 'Saved. The street address is hidden on your link.' : 'Saved. The street address is shown on your link.'); return true; }
+  if (!p.rerun || p.reveal) { const now = getDeals().find(x => x.id === id); wsOpen(id, now && isAddressHidden(now) ? 'Saved. The street address is hidden on your link.' : 'Saved. The street address is shown on your link.', p.rerun ? p.buyer : 0); return true; }
   wsClose();
   const r = window.wsRerunDeal ? await window.wsRerunDeal(id, p.buyer) : { ok: false };
   if (r && r.ok) {
@@ -1348,6 +1351,8 @@ export async function wsGo(id) {
     wsOpen(id, 'Numbers updated at ' + fmt(p.buyer) + (now && now.verdict ? '. Result: ' + now.verdict + '.' : '.') + ' This is what your buyer will see.');
     return true;
   }
-  window.showToast && window.showToast('Check the marked fields, tap Analyze, then Update Saved Deal. Then share it from your Pipeline.', 6000);
+  // One message, and only where none was given: a refused save has already said why (main.js saveDeal).
+  if (r && r.why === 'inputs') window.showToast && window.showToast('Check the marked fields, tap Analyze, then Update Saved Deal. Then share it from your Pipeline.', 6000);
+  else if (r && r.why === 'review') window.showToast && window.showToast('You are part-way through reviewing another deal. Update or cancel it first, then try again.', 6000);
   return false;
 }

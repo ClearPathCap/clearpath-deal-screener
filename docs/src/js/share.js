@@ -100,7 +100,10 @@ export async function shareDeal(id) {
   const own = getDeals().find(d => d.id === id);
   if (!own) return;
   // The owner's notes ride on the summary text; on a hidden-address deal they stay home (they often name the street or seller).
-  const deal = isAddressHidden(own) ? { ...toStored(own), notes: '' } : own;
+  // 3.5.1: the same for any deal handled through "Share as a wholesaler" (a private contract price on record, or the address
+  // shown from that sheet): the notes of a wholesaler's deal are their own working notes, whatever the address choice.
+  const wsDeal = !!(own.priv && (own.priv.contract > 0 || own.priv.shown === true));
+  const deal = isAddressHidden(own) ? { ...toStored(own), notes: '' } : (wsDeal ? { ...own, notes: '' } : own);
 
   // Mint (or re-fetch — idempotent) the deal's opaque share link.
   let url = null;

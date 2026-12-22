@@ -634,16 +634,19 @@ function releaseReviewProtection(type) {
 // off-screen. If the analyzer refuses the inputs, the person is left on it, in review, to finish by hand.
 const WS_PRICE_FIELD = { flip: 'f-ask', rental: 'v-price', ltr: 'l-price', brrr: 'b-price' };
 async function wsRerunDeal(id, price) {
+  // Another deal part-way through a review is never dropped for this (its unsaved edits would be lost, review finding).
+  const rid = getReviewingDealId();
+  if (rid != null && rid !== id) return { ok: false, at: 'pipeline', why: 'review' };
   const r = reviewDeal(id);
-  if (!r || r.status !== 'reviewing') return { ok: false, at: 'pipeline' };
+  if (!r || r.status !== 'reviewing') return { ok: false, at: 'pipeline', why: 'missing' };
   const el = document.getElementById(WS_PRICE_FIELD[r.type]);
-  if (!el || !(price > 0)) return { ok: false, at: 'analyzer' };
+  if (!el || !(price > 0)) return { ok: false, at: 'analyzer', why: 'inputs' };
   el.value = Math.round(price).toLocaleString('en-US');
   el.dispatchEvent(new Event('input', { bubbles: true }));
   ({ flip: analyzeFlipValidated, rental: analyzeRentalValidated, ltr: analyzeLtrValidated, brrr: analyzeBrrrValidated })[r.type]();
-  if (!currentResultFor(r.type)) return { ok: false, at: 'analyzer' };
+  if (!currentResultFor(r.type)) return { ok: false, at: 'analyzer', why: 'inputs' };
   const s = await saveDeal(r.type);
-  if (!s || s.status !== 'saved') return { ok: false, at: 'analyzer' };
+  if (!s || s.status !== 'saved') return { ok: false, at: 'analyzer', why: 'save' };
   showPage('pipeline', document.querySelector('.nav-btn[data-tab="pipeline"]'));
   return { ok: true };
 }

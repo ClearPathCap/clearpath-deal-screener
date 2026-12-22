@@ -373,6 +373,25 @@ const strf = await import(JS + 'strFinance.js');
     els['l-ins'].value = ''; els['l-ins'].dataset.planFigure = '2500'; els['l-price'].value = ''; ip.refreshInsPlan('ltr');
     ok(els['l-ins'].dataset.planFigure === undefined && els['l-ins'].value === '' && els['l-ins-note'].textContent === '' && ip.useInsPlan('ltr') === false, '357-9 a cleared form drops the figure, the note and the offer');
   } finally { g.document = keepD; g.window = keepW; }
+  { // Review of f326541 (2026-12-22): a tap under the box with a result on screen re-runs it; the verdict offer follows the price.
+    const mk2 = () => ({ value: '', dataset: {}, hidden: false, innerHTML: '', textContent: '', style: {}, ev: [], ls: {}, addEventListener(t, fn) { (this.ls[t] = this.ls[t] || []).push(fn); }, removeAttribute() {},
+      dispatchEvent(e) { this.ev.push(e.type + ':' + e.isTrusted); }, insertAdjacentElement(_w, el) { e2[el.id] = el; } });
+    const e2 = { 'b-ins': mk2(), 'b-price': mk2(), 'b-arv': mk2(), 'b-ins-note': mk2(), 'brrr-verdict': mk2(), 'brrr-results': mk2() };
+    let runs2 = 0; const g2 = globalThis, kd = g2.document, kw = g2.window;
+    g2.document = { getElementById: (id) => e2[id] || null, createElement: () => mk2() }; g2.window = { analyzeBrrr: () => { runs2++; } };
+    try {
+      e2['b-price'].value = '150,000'; e2['b-arv'].value = '240,000'; e2['brrr-results'].style.display = 'block';
+      ip.showInsPlanOffer('brrr', true);
+      const before = /\$2,400 a year/.test(e2['brrr-ins-plan'].innerHTML);
+      e2['b-arv'].value = '300,000'; ip.refreshInsPlan('brrr');
+      const follows = /\$3,000 a year \(est\.\)/.test(e2['brrr-ins-plan'].innerHTML) && e2['b-ins'].value === '';
+      const tapped = ip.useInsPlan('brrr');   // the small offer under the box, no re-run asked for
+      ok(before && follows && tapped && e2['b-ins'].value === '3,000' && runs2 === 1 && e2['b-ins'].ev.join() === 'input:false' && e2['brrr-ins-plan'].hidden === true,
+         '357-12 the offer under the verdict follows the price; a tap under the box tells the form it changed and re-runs a result that is on screen');
+      e2['b-ins'].value = ''; delete e2['b-ins'].dataset.planFigure; e2['brrr-results'].style.display = 'none'; runs2 = 0;
+      ok(ip.useInsPlan('brrr') === true && runs2 === 0, '357-13 with no result on screen the tap only fills the box');
+    } finally { g2.document = kd; g2.window = kw; }
+  }
   ok(/id="l-ins-note" aria-live="polite"/.test(html) && /id="b-ins-note" aria-live="polite"/.test(html)
      && /showInsPlanOffer\('ltr', insStatus === INS_MISSING\);/.test(ltr) && /showInsPlanOffer\('brrr', insStatus === 'missing'\);/.test(brrr) && /usingInsPlan\('ltr'\) \? ' \(planning figure, est\.\)'/.test(ltr)
      && /try \{ initInsPlan\(\); \}/.test(mn) && /if \(typeof refreshInsPlan === 'function'\) refreshInsPlan\(type\);/.test(mn) && /refreshInsPlan\('ltr'\);/.test(ltr) && /refreshInsPlan\('brrr'\);/.test(brrr),

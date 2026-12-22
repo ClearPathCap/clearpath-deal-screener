@@ -53,6 +53,7 @@ function parts(type) {
   const figure = insPlanFigure(s.basis.map((id) => { const b = document.getElementById(id); return b ? b.value : ''; }));
   return { s, el, figure, note: document.getElementById(s.ins + '-note'), st: insPlanState(el.value, el.dataset.planFigure, figure, !!el.dataset.reviewPrefill) };
 }
+const offerHTML = (figure) => '<button type="button" class="btn-secondary ins-plan-btn">No insurance quote yet? Use DealFit\u2019s planning figure: ' + usd(figure) + ' a year (est.)</button>';
 function write(el, figure) { el.value = figure.toLocaleString('en-US'); el.dataset.planFigure = String(figure); }
 
 // True while the Insurance box holds the figure DealFit wrote (the result's breakdown says so).
@@ -73,10 +74,11 @@ export function refreshInsPlan(type) {
     }
     const box = document.getElementById(type + '-ins-plan');
     if (box && p.st.mode !== 'offer') { box.hidden = true; box.innerHTML = ''; }
+    else if (box && !box.hidden) box.innerHTML = offerHTML(p.figure);   // review of f326541: the offer under the verdict follows the price, so it never shows one amount and writes another
   } catch { /* the form stands without the offer */ }
 }
 
-// The tap. Never writes over a figure that is there. `rerun` re-analyzes (the offer on a Pending result).
+// The tap. Never writes over a figure that is there. A result on screen is re-analyzed, from either offer.
 export function useInsPlan(type, rerun) {
   try {
     const p = parts(type);
@@ -85,7 +87,12 @@ export function useInsPlan(type, rerun) {
     delete p.el.dataset.userEdited; delete p.el.dataset.reviewPrefill;
     p.el.removeAttribute && p.el.removeAttribute('aria-invalid');
     refreshInsPlan(type);
-    if (rerun && typeof window !== 'undefined' && typeof window[p.s.run] === 'function') window[p.s.run]();
+    // Review of f326541: the write must count as a change to the form, or a result already on screen stays "Pending" with no
+    // prompt. The event is not trusted, so no listener takes the figure for a typed one.
+    try { if (typeof Event === 'function' && p.el.dispatchEvent) p.el.dispatchEvent(new Event('input', { bubbles: true })); } catch { /* older engines: the re-run below still happens */ }
+    const res = document.getElementById(type + '-results');
+    const showing = !!(res && res.style && res.style.display === 'block');
+    if ((rerun || showing) && typeof window !== 'undefined' && typeof window[p.s.run] === 'function') window[p.s.run]();
     return true;
   } catch { return false; }
 }
@@ -105,7 +112,7 @@ export function showInsPlanOffer(type, missing) {
       box.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('button')) useInsPlan(type, true); });
     }
     box.hidden = !on;
-    box.innerHTML = on ? '<button type="button" class="btn-secondary ins-plan-btn">No insurance quote yet? Use DealFit\u2019s planning figure: ' + usd(p.figure) + ' a year (est.)</button>' : '';
+    box.innerHTML = on ? offerHTML(p.figure) : '';
   } catch { /* the result stands without the offer */ }
 }
 

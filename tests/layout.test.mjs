@@ -76,6 +76,9 @@ ok("no rule reads the bottom inset from env() directly", (css.match(/env\(safe-a
 // A long market name ("Fort Lauderdale") wraps inside its button; nowrap cut its first letter off at the app's larger text.
 { const last = (css.match(/(^|[}\s])\.market-slot\{[^}]*\}/g) || []).pop() || "";
   ok("a long market name wraps instead of being cut off", /white-space:normal/.test(last) && /overflow-wrap:anywhere/.test(last) && /height:auto/.test(last) && /min-height:var\(--tap\)/.test(last)); }
+// Pages without the app bar (shared deal, Terms, Privacy, delete account): in the app a strip of page colour covers the status-bar and button-bar zones.
+ok("pages without the app bar cover the status-bar and button-bar zones", /\.legal-body::before,\.shared-wrap::before\{top:0;height:var\(--safe-top\)\}/.test(css) && /\.legal-body::after,\.shared-wrap::after\{bottom:0;height:var\(--safe-bottom\)\}/.test(css) && /\.legal-topbar\{top:var\(--safe-top\)\}/.test(css));
+ok("the shared-deal page carries the cover strips on its wrapper", /<div class="shared-wrap">/.test(src("docs/shared.html")));
 ok("no banner JS remains in main.js", !/dev-mode-banner|updateDevModeIndicator\(/.test(mainJs.replace(/\/\/[^\n]*/g, "")));
 
 // 5. The util-bar stays in normal flow — it must scroll under the locked nav,

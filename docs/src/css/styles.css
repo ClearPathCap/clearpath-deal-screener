@@ -1465,3 +1465,8 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .review-signin .btn-redeem{flex:1 1 100%;height:48px}
 /* The deletion sheet's code step: which email to use, and a way to ask for a new code. */
 .del-code-help{margin:8px 0 0}.del-code-help .del-link{min-height:44px}
+/* Pages without the app bar and tab bar (shared deal, Terms, Privacy, delete account): in the app the page draws under the phone's status bar and button bar, so a strip of page colour covers each and the legal top bar stops below the status bar. Zero height on the web. The shared page carries its strips on its wrapper, so shared.html is unchanged. */
+.legal-body::before,.legal-body::after,.shared-wrap::before,.shared-wrap::after{content:"";position:fixed;left:0;right:0;z-index:30;background:var(--bg);pointer-events:none}
+.legal-body::before,.shared-wrap::before{top:0;height:var(--safe-top)}
+.legal-body::after,.shared-wrap::after{bottom:0;height:var(--safe-bottom)}
+.legal-topbar{top:var(--safe-top)}

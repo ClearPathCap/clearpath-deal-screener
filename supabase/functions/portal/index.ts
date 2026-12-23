@@ -33,6 +33,10 @@ Deno.serve(async (req) => {
   const { data: userData, error: userErr } = await userClient.auth.getUser();
   if (userErr || !userData?.user) return json(401, { error: 'sign_in_required' });
 
+  // DF-OWNER-01: no subscription change from inside an owner's Customer Experience Preview (see checkout).
+  const { data: previewing } = await service.rpc('owner_preview_active', { p_user: userData.user.id });
+  if (previewing === true) return json(423, { error: 'preview_active' });
+
   try {
     const { data: cfgRow } = await service.from('payment_config').select('mode').eq('id', 1).single();
     const mode = cfgRow?.mode === 'live' ? 'live' : 'test';

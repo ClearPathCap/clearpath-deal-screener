@@ -96,6 +96,10 @@ const MIGRATIONS = {
   // marketing consent: it reads auth.users only to see that the account is gone and writes only stripe_events, so it records no consent.
   '0028_deleted_user_events.sql': 'cf922f2fff9018ff372a3ef1651b00139d1421a6d486ae03c3a9b8fe15a8c611',
   '0027_share_hidden_pro.sql': '082b473fefa782ca8e3f51ab85486a3dee6228383cb965b101d9d4e8c82c2858',
+  // 2026-12-22: 0029 (DF-OWNER-01, the owner-only Customer Experience Preview: owner_principals, tier_previews, tier_preview_log and
+  // current_tier() with one coalesce). Reviewed for marketing consent: it stores owner account ids and the owner's own preview actions only;
+  // it reads or writes no account event, email, email preference or consent, so it records none.
+  '0029_owner_customer_preview.sql': '0b80df6c96c7ecffb97933c8225efdf1578ca441f24385bea7fe10282c06b024',
 };
 const filesNow = readdirSync(join(root, 'supabase', 'migrations')).sort();
 const shaOf = (f) => createHash('sha256').update(read(`supabase/migrations/${f}`), 'utf8').digest('hex');

@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WEBHOOK, deletedUserOnly } from './_deleteduser_repin.mjs';   // migration 0028: the webhook with that re-pin's three edits undone
+import { owner01Only } from './_owner01_repin.mjs';   // DF-OWNER-01 (migration 0029): checkout and portal with that re-pin's one inserted refusal undone
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { R32_FILES, r32Only } from './_r32_pins.mjs';
 import { guard0024Only } from './_guard0024.mjs';   // migration 0024: pinned, applied only by the owner   // release 3.4.2: the CRM relay / migration byte pins
@@ -56,7 +57,9 @@ ok(!/apply_stripe_grant|effective_tier_for|current_tier|redeem_comp_code|issue_c
 // RE-PINNED 2026-12-22: the list gains 0026 (a revoked plan stays revoked) and 0027 (hidden-address sharing is Pro on the server). 0026 re-creates
 // apply_stripe_grant with one guard and adds restore_grant; 0027 re-creates the two share functions. Neither names the campaign slot, the comp
 // codes or the foreign key this migration (0018) changes (pinned by tests/revokesticks.test.mjs), so K4's independence holds unchanged.
-ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql', '0022_account_deleted_events.sql', '0024_shared_deal_hidden_guard.sql', '0025_account_deletion.sql', '0026_revoke_sticks.sql', '0027_share_hidden_pro.sql', '0028_deleted_user_events.sql'])
+// RE-PINNED 2026-12-22: the list gains 0029 (DF-OWNER-01, the owner-only preview: three new tables, current_tier() re-created with one
+// coalesce). It creates or changes no campaign slot, comp code, grant or foreign key (pinned by tests/ownerpreview.test.mjs), so K4 holds.
+ok(JSON.stringify(migs.filter(f => f >= '0017')) === JSON.stringify(['0017_stripe_ratchet_terminal_only.sql', '0018_campaign_slot_grant_fk.sql', '0022_account_deleted_events.sql', '0024_shared_deal_hidden_guard.sql', '0025_account_deletion.sql', '0026_revoke_sticks.sql', '0027_share_hidden_pro.sql', '0028_deleted_user_events.sql', '0029_owner_customer_preview.sql'])
   && r32Only(root, 'supabase/migrations/0022_account_deleted_events.sql') && guard0024Only(root, 'supabase/migrations/0024_shared_deal_hidden_guard.sql'),
   'K4b after 0016 come exactly 0017 (the ratchet), 0018, and since release 3.4.2 the pinned, unapplied 0022 (0019 to 0021 belong to other, unreleased work)');
 
@@ -84,7 +87,7 @@ if (haveBase) {
   const sameMigs = migs.filter(f => f < '0017').every(f => show('supabase/migrations/' + f) === rd('supabase/migrations/' + f));
   ok(sameMigs && show(M18) === null && show(PROOF) === null, 'K6 migrations 0001–0016 are byte-identical to 3.3.1, and 0018 and its proof are new');
   const listed = execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', BASE, '--', 'supabase/functions'], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  ok(listed.length > 0 && listed.every(f => show(f) === rd(f) || (f === WEBHOOK && deletedUserOnly(f, () => rd(f), () => show(f))) || checkoutReuseOnly(f, () => rd(f), () => show(f)) || (Object.hasOwn(R32_FILES, f) && r32Only(root, f))), 'K6b no Edge Function or shared module changed (DF-CHECKOUT-REUSE\'s and DF-RENEWAL-GAP\'s later edits undone; release 3.4.2\'s CRM relay only at its pinned bytes): the fix needs no function deploy');
+  ok(listed.length > 0 && listed.every(f => show(f) === rd(f) || (f === WEBHOOK && deletedUserOnly(f, () => rd(f), () => show(f))) || checkoutReuseOnly(f, () => rd(f), () => show(f)) || owner01Only(f, () => rd(f), () => show(f)) || (Object.hasOwn(R32_FILES, f) && r32Only(root, f))), 'K6b no Edge Function or shared module changed (DF-CHECKOUT-REUSE\'s and DF-RENEWAL-GAP\'s later edits undone; release 3.4.2\'s CRM relay only at its pinned bytes): the fix needs no function deploy');
 } else console.log('K6 skipped: base commit not in this clone');
 
 console.log(`\ncompslotfk: ${pass} passed, ${fail} failed`);

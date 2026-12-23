@@ -49,6 +49,13 @@ Deno.serve(async (req) => {
   if (userErr || !userData?.user) return json(401, { error: 'sign_in_required' });
   const user = userData.user;
 
+  // DF-OWNER-01: no billing action from inside an owner's Customer Experience Preview (migration 0029).
+  // Billing truth never reads a preview (effective_tier_for), so this is a courtesy stop, not the boundary:
+  // only an explicit `true` refuses — an RPC error lets the request on to the checkout the caller could
+  // start outside a preview, so this check can never block a customer.
+  const { data: previewing } = await service.rpc('owner_preview_active', { p_user: user.id });
+  if (previewing === true) return json(423, { error: 'preview_active' });
+
   const { tier } = await req.json().catch(() => ({}));
   if (tier !== 'investor' && tier !== 'pro') return json(400, { error: 'bad_tier' });
 

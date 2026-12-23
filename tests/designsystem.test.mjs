@@ -16,6 +16,7 @@ import { deletedUserOnly } from './_deleteduser_repin.mjs';   // migration 0028 
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
 import { privacyOnly } from './_privacy342.mjs';
+import { owner01Only } from './_owner01_repin.mjs';   // DF-OWNER-01 (2026-12-22 on the main line)
 import { guard0024Only } from './_guard0024.mjs';   // migration 0024: the two pinned new supabase files   // release 3.4.2: the new privacy text, pinned whole
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -537,7 +538,12 @@ if (base) {
   // (NEW files, pinned to their bytes) and three edits in stripe-webhook/index.ts; undoing them must give the base.
   const delShow = (f) => { try { return execFileSync('git', ['-C', root, 'show', base + ':' + f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { return null; } };
   const delOnly = (f) => deletedUserOnly(f, () => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'), () => delShow(f));
-  const forbiddenNow = forbidden.filter(f => !delOnly(f) && !guard0024Only(root, f) && !r32Only(root, f) && !privacyOnly(root, f) && !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f) && !(BILLING_SUPABASE.includes(f) && newAtBase(f)) && !reuseOnly(f));
+  // RE-PINNED 2026-12-22 (DF-OWNER-01, Customer Experience Preview, brought onto the main line; reasoning in tests/_owner01_repin.mjs):
+  // Supabase may ALSO differ by exactly that re-pin: two NEW hash-pinned files (migration 0029 and its local-only suite) and ONE
+  // inserted preview refusal in each of the checkout and portal Edge Functions. LOCAL: nothing applied or deployed here.
+  const owner01ShowOrNull = (ref, f) => { try { return execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { return null; } };
+  const owner01At = (f) => owner01Only(f, () => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'), () => owner01ShowOrNull(base, f));
+  const forbiddenNow = forbidden.filter(f => !owner01At(f) && !delOnly(f) && !guard0024Only(root, f) && !r32Only(root, f) && !privacyOnly(root, f) && !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f) && !(BILLING_SUPABASE.includes(f) && newAtBase(f)) && !reuseOnly(f));
   ok(forbiddenNow.length === 0, 'E1 engines, sign-in, Supabase, vendor, tier/storage and legal files are byte-identical to production (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', base + ':docs/index.html'], { encoding: 'utf8' });

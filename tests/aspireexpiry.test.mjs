@@ -40,8 +40,13 @@ ok(redeem && redeem.file === '0015_friendly_comp_codes.sql'
   'X2 the live redeem_comp_code copies the code\'s expiry into the grant\'s current_period_end, and refuses a code past its expiry');
 ok(eff && eff.file === '0008_wave5_entitlement_grants.sql'
    && /\(g\.source = 'comp' and g\.status = 'active'\s+and \(g\.current_period_end is null or g\.current_period_end > now\(\)\)\)/.test(eff.body)
-   && cur && cur.file === '0008_wave5_entitlement_grants.sql' && /select public\.effective_tier_for\(auth\.uid\(\)\)/.test(cur.body),
-  'X3 the live resolver (0008, not redefined since) counts a comp grant only while current_period_end IS NULL or > now(), at every call; current_tier() is that resolver for the caller');
+   // RE-PINNED 2026-12-22 (DF-OWNER-01, migration 0029): current_tier() is re-created there, contract-preserving. For every caller
+   // without a live OWNER preview it is still exactly effective_tier_for(auth.uid()); a preview can exist only for an account in
+   // owner_principals (no API role can write that table), so no customer's comp expiry is read any differently.
+   && cur && cur.file === '0029_owner_customer_preview.sql' && /select coalesce\(public\.owner_preview_tier_for\(auth\.uid\(\)\),\s+public\.effective_tier_for\(auth\.uid\(\)\)\);/.test(cur.body)
+   && /join public\.owner_principals o on o\.user_id = p\.user_id/.test((defs.get('owner_preview_tier_for') || {}).body || '')
+   && /revoke all on table public\.owner_principals from public, anon, authenticated, service_role;/.test(rd('supabase/migrations/0029_owner_customer_preview.sql')),
+  'X3 the live resolver (0008, not redefined since) counts a comp grant only while current_period_end IS NULL or > now(), at every call; current_tier() is that resolver for the caller (0029: unless the caller is an owner principal with a live preview)');
 ok(/bool_or\(g\.tier = 'pro'\)/.test(eff.body) && /'starter'\)/.test(eff.body), 'X4 the tier is the best valid grant of any source, and Free (starter) when none is valid');
 
 // ── §2 nothing paid comes from a comp grant; nothing acts on the expiry (owner case 4) ─────────────────────────────

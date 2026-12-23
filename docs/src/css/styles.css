@@ -1444,3 +1444,17 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 #modal-delete-account .modal p{margin-bottom:10px}#modal-delete-account [hidden]{display:none}
 .del-code{width:100%;min-height:44px;padding:10px 12px;margin:6px 0 12px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;letter-spacing:.08em}
 #modal-delete-account .modal-actions .btn-confirm{white-space:normal;height:auto;min-height:44px;line-height:1.3}
+/* DF-OWNER-01 · Customer Experience Preview (owner only). These nodes exist only after the server confirms the
+   signed-in account is an owner principal (ownerPreview.js); every other visitor gets no markup at all. While a preview is
+   live, each page carries one notice in its own flow, right under its header: nothing is fixed or floating, so it covers no
+   control (the bottom holds the analyzer's sticky step bar and Next button) and offsets no bar. */
+.owner-preview{margin-top:var(--sp-3);padding:var(--sp-3);border:1px dashed var(--warn);border-radius:var(--r-md);background:var(--surface2)}
+.owner-preview-title{font-size:var(--fs-label);font-weight:var(--fw-bold);color:var(--warn);margin-bottom:var(--sp-1)}
+.owner-preview-note{font-size:var(--fs-footnote);line-height:var(--lh-body);color:var(--text-2);margin:var(--sp-1) 0 var(--sp-2)}
+.owner-preview-row{display:flex;gap:var(--sp-2);flex-wrap:wrap}
+.owner-preview-btn,.owner-preview-end,.owner-preview-notice-end{min-height:var(--tap);padding:0 var(--sp-3);border-radius:var(--r-sm);border:1px solid var(--border-strong);background:var(--surface3);color:var(--text);font-family:var(--font);font-size:var(--fs-footnote);font-weight:var(--fw-bold);cursor:pointer}
+.owner-preview-btn[aria-pressed="true"]{border-color:var(--warn);color:var(--warn)}
+.owner-preview-live{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-2);font-size:var(--fs-footnote);color:var(--text)}
+.owner-preview-msg{font-size:var(--fs-footnote);color:var(--text-2);min-height:1em}
+.owner-preview-notice{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin:0 0 var(--sp-3);padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-md);background:var(--warn-dim);color:var(--warn);font-size:var(--fs-footnote);font-weight:var(--fw-bold)}
+.owner-preview-notice-end{white-space:nowrap;flex-shrink:0}

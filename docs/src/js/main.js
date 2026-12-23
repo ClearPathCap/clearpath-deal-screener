@@ -75,6 +75,7 @@ import { savedDealFor, wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo } from 
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import { initAccountDeletion, openDeleteAccount, closeDeleteAccount, deleteAccountSendCode, deleteAccountConfirm } from './accountDeletionView.js';   // account deletion: inert until ACCOUNT_DELETION_ENABLED
 import { initInsPlan, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure (Long-Term, BRRRR)
+import { initOwnerPreview } from './ownerPreview.js';   // DF-OWNER-01: owner-only Customer Experience Preview (server-verified; renders nothing for anyone else)
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
@@ -3113,6 +3114,9 @@ openInstallFromLink();      // business-card QR: open "Get the App" after load
 onAuthChange(refreshTierUI);
 onAuthChange(syncPipelineOnAuth);
 onAuthChange(syncMarketsOnAuth);   // UX wave finding 3: market slots follow the account
+// DF-OWNER-01: after every plan check, ask the server whether THIS account is an owner principal; only an
+// explicit yes shows the preview control (account sheet) and, while a preview is on, the preview pill.
+initOwnerPreview({ refreshTierUI });
 // Lane-5 R7 + O1: on a direct account switch (or a boot with another account's slots on the
 // device) hide the other account's data BEFORE the plan check, which may be slow, fail or
 // never return: its server-held market slots, its saved deals (and a review of one) and its

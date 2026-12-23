@@ -11,6 +11,7 @@ import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT
 import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
 import { privacyOnly } from './_privacy342.mjs';
 import { plansLinkOnly } from './_planslink_pins.mjs';
+import { owner01Only, OWNER01_CLIENT_NEW } from './_owner01_repin.mjs';   // DF-OWNER-01 (2026-12-22 on the main line)
 import { guard0024Only } from './_guard0024.mjs';   // migration 0024: the two pinned new supabase files   // release 3.4.2: the new privacy text, pinned whole
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -253,7 +254,12 @@ if (have) {
   const delOnly = (f) => deletedUserOnly(f, () => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'), () => absentAtBase(f) ? null : show(f));
   // RE-PINNED 2026-12-22 (the iPhone plans link, LOCAL): platform.js and payments.js may differ only while byte-identical to
   // tests/_planslink_pins.mjs (reasoning there). Neither is sign-in code; the sign-in functions below stay byte-identical (F2).
-  const allowed = (f) => ALLOWED.includes(f) || plansLinkOnly(root, f) || delOnly(f) || guard0024Only(root, f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || (AUDIT_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
+  // RE-PINNED 2026-12-22 (DF-OWNER-01, Customer Experience Preview, brought onto the main line; reasoning in tests/_owner01_repin.mjs):
+  // Supabase may ALSO differ by exactly that re-pin: two NEW hash-pinned files (migration 0029 and its local-only suite) and ONE
+  // inserted preview refusal in each of the checkout and portal Edge Functions. Plus ONE new client module, docs/src/js/ownerPreview.js, absent at the base. LOCAL: nothing applied or deployed here.
+  const owner01ShowOrNull = (ref, f) => { try { return execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { return null; } };
+  const owner01At = (f) => (OWNER01_CLIENT_NEW.includes(f) && absentAtBase(f)) || owner01Only(f, () => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'), () => owner01ShowOrNull(BASE, f));
+  const allowed = (f) => owner01At(f) || ALLOWED.includes(f) || plansLinkOnly(root, f) || delOnly(f) || guard0024Only(root, f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || (AUDIT_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

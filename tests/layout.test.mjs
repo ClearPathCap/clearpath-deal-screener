@@ -73,6 +73,9 @@ ok("page content clears the fixed tab bar", /body\{[^}]*padding-bottom:calc\(var
 ok("the safe-area variables read the app shell's value first, then env()",
    /--safe-top:var\(--safe-area-inset-top,env\(safe-area-inset-top,0px\)\);--safe-bottom:var\(--safe-area-inset-bottom,env\(safe-area-inset-bottom,0px\)\);/.test(css));
 ok("no rule reads the bottom inset from env() directly", (css.match(/env\(safe-area-inset-bottom/g) || []).length === 1);
+// A long market name ("Fort Lauderdale") wraps inside its button; nowrap cut its first letter off at the app's larger text.
+{ const last = (css.match(/(^|[}\s])\.market-slot\{[^}]*\}/g) || []).pop() || "";
+  ok("a long market name wraps instead of being cut off", /white-space:normal/.test(last) && /overflow-wrap:anywhere/.test(last) && /height:auto/.test(last) && /min-height:var\(--tap\)/.test(last)); }
 ok("no banner JS remains in main.js", !/dev-mode-banner|updateDevModeIndicator\(/.test(mainJs.replace(/\/\/[^\n]*/g, "")));
 
 // 5. The util-bar stays in normal flow — it must scroll under the locked nav,

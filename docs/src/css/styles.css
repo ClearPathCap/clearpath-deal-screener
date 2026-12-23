@@ -1099,7 +1099,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0
 #auth-chip::after,.util-bar .icon-btn::after,.get-app-btn::after{content:'';position:absolute;top:50%;left:50%;width:max(100%,var(--tap));height:var(--tap);transform:translate(-50%,-50%)}
 /* Market slots clip their label (overflow:hidden), so a hit-area pseudo would be
    clipped too: they grow to --tap instead. */
-.market-slot{height:auto;min-height:var(--tap)}
+.market-slot{height:auto;min-height:var(--tap);padding:4px 6px;white-space:normal;line-height:1.15;overflow-wrap:anywhere}   /* a long market name wraps to a second line instead of being cut off (larger phone text in the app) */
 /* The repair-estimate square-footage field carries an inline 38px height in
    index.html; the control height wins here so the markup stays untouched. */
 #sqft{height:var(--control-h)!important}

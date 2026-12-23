@@ -24,7 +24,7 @@
 //
 // Importable in Node with no browser globals (no top-level side effects).
 
-import { isNative, platformId, plugin, call, NATIVE_PAYMENT_MESSAGE } from './platform.js';
+import { isNative, platformId, plugin, call, openInSystemBrowser, NATIVE_PAYMENT_MESSAGE } from './platform.js';
 
 export const ADAPTER = Object.freeze({
   WEB_STRIPE: 'web-stripe',
@@ -38,7 +38,17 @@ export const ADAPTER = Object.freeze({
 // every purchase path on that platform is refused. Changing it is a reviewed code
 // change shipped with the server verification it needs; it is never read from
 // storage, a URL, remote config or the server.
-export const NATIVE_PAYMENT_CHOICE = Object.freeze({ ios: null, android: null });
+// DECIDED 2026-12-22 (Aaron, adopting the launch direction): every plan is sold in both
+// apps through the existing Stripe web checkout. iPhone: a link out to the web plans
+// page (U.S. storefront). Android: Google's U.S. external content links program, which
+// is NOT integrated yet (LINK_PROGRAM_READY.google), so Android stays null and refused.
+export const NATIVE_PAYMENT_CHOICE = Object.freeze({ ios: 'ios-external-link', android: null });
+// The iPhone app is offered on the UNITED STATES App Store storefront only (a setting in
+// App Store Connect, on the submission checklist), so every install comes from the
+// storefront where a link out to web purchase is allowed. With that, the link needs no
+// StoreKit plugin; if the shell ever carries one, its storefront answer is still obeyed.
+// Set this to false before the app is offered on any other storefront.
+export const APPLE_US_ONLY_DISTRIBUTION = true;
 
 export const PAID_TIERS = Object.freeze(['investor', 'pro']);
 
@@ -73,6 +83,9 @@ export const SERVER_FN = Object.freeze({ accountToken: 'store-account-token', ve
 // Where a link-out goes: the public web app (its plans sheet), where the user signs
 // in and uses the existing Stripe checkout. System browser, never the in-app one.
 export const EXTERNAL_PLANS_URL = 'https://dealfit.clearpathcapfunding.com/';
+// A purchase link names the plan, so the web page continues to that plan's checkout after
+// sign-in (main.js handlePlanLink). It carries nothing about the person: no id, no token.
+export function externalPlansUrl(tier) { return PAID_TIERS.includes(tier) ? EXTERNAL_PLANS_URL + '?plan=' + tier : EXTERNAL_PLANS_URL; }
 const PLAY_SUBSCRIPTIONS_URL = 'https://play.google.com/store/account/subscriptions';
 // Link-out readiness per store. Google's U.S. external-content-links program needs
 // Play Billing Library 8.2.1+, a fresh external-link token and Google's information
@@ -195,20 +208,25 @@ function storeAdapter(id, store, enabled, products) {
 
 async function openSystem(url, op) {
   const L = plugin(SYSTEM_BROWSER_PLUGIN);
-  if (!L) return REFUSED('no-plugin', op);
-  await bounded(L, 'openUrl', { url });
+  if (L) { await bounded(L, 'openUrl', { url }); return result(true, 'opened', 'system-browser', op); }
+  // No launcher plugin in the shell: a main-frame navigation to a page outside the app, which the Capacitor
+  // shell hands to the system browser while the app's own page stays where it is (platform.js).
+  if (!openInSystemBrowser(url)) return REFUSED('no-plugin', op);
   return result(true, 'opened', 'system-browser', op);
 }
 function linkAdapter(id, store, enabled) {
-  const go = (op) => async () => {
+  const go = (op) => async (tier) => {
     if (!enabled) return REFUSED('not-enabled', op);
     if (!LINK_PROGRAM_READY[store]) return REFUSED('program-not-integrated', op);
+    if (op === 'purchase' && !PAID_TIERS.includes(tier)) return REFUSED('unknown-tier', op);
     if (store === 'apple') {
+      // A StoreKit plugin's storefront answer is obeyed when the shell has one. Without one, the link is allowed
+      // only because the app is offered on the U.S. storefront alone (APPLE_US_ONLY_DISTRIBUTION).
       const S = plugin(STORE_PLUGIN.apple);
-      const sf = S ? await bounded(S, 'storefront', {}) : null;
-      if (!sf || sf.countryCode !== 'USA') return REFUSED('not-us-storefront', op);
+      if (S) { const sf = await bounded(S, 'storefront', {}); if (!sf || sf.countryCode !== 'USA') return REFUSED('not-us-storefront', op); }
+      else if (!APPLE_US_ONLY_DISTRIBUTION) return REFUSED('not-us-storefront', op);
     }
-    return openSystem(EXTERNAL_PLANS_URL, op);
+    return openSystem(op === 'purchase' ? externalPlansUrl(tier) : EXTERNAL_PLANS_URL, op);
   };
   // A link-out buys on the web; the app learns the result from the server on its
   // next entitlement read (resume / sign-in), never from the link.

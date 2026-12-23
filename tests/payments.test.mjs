@@ -75,8 +75,10 @@ ok(webA.id === 'web-stripe' && webA.kind === 'web', 'P1 on the web the adapter i
 const pay = src('docs/src/js/payments.js');
 ok(!/from '\.\/tiers\.js'/.test(pay) && !/setCachedTier|localStorage|sessionStorage|getActiveTier/.test(pay.replace(/^\s*\/\/.*$/gm, '')),
   'P1 payments.js never imports tiers.js and never touches the tier cache or storage (code, comments excluded)');
-ok(JSON.stringify(PAY.NATIVE_PAYMENT_CHOICE) === '{"ios":null,"android":null}' && Object.isFrozen(PAY.NATIVE_PAYMENT_CHOICE),
-  'P1 SHIPPED: no native payment adapter is enabled (frozen; enabling one re-pins this test in the same commit)');
+// RE-PINNED 2026-12-22 (owner decision, same commit): the iPhone app sells every plan through a link to the web checkout
+// (U.S. storefront only); Android stays without an adapter until Google's external-links program is integrated.
+ok(JSON.stringify(PAY.NATIVE_PAYMENT_CHOICE) === '{"ios":"ios-external-link","android":null}' && Object.isFrozen(PAY.NATIVE_PAYMENT_CHOICE) && PAY.APPLE_US_ONLY_DISTRIBUTION === true,
+  'P1 SHIPPED: iPhone = link to the web checkout (U.S.-only distribution), Android = no adapter (frozen; changing either re-pins this test in the same commit)');
 ok(Object.values(PAY.STORE_PRODUCTS).every(p => Object.values(p).every(id => id.startsWith('REPLACE_'))),
   'P1 SHIPPED: store product ids are placeholders (no real App Store / Play identifier committed)');
 ok(!/remote|getItem|URLSearchParams|location/.test(pay.replace(/^\s*\/\/.*$/gm, '').split('export const NATIVE_PAYMENT_CHOICE')[1].split(';')[0]),
@@ -144,27 +146,37 @@ ok(/sync: \(\) => syncEntitlement\(\)/.test(depsBlock) && /isSignedIn: \(\) => i
 console.log('— §P2 app, shipped choice —');
 const calls = [];
 const H = (name, methods) => ({ name, methods: methods.map(n => ({ name: n, rtype: 'promise' })) });
-const HEADERS = [
+const HEADERS_ALL = [
   H('DealFitStoreKit', ['purchase', 'currentEntitlements', 'showManageSubscriptions', 'storefront']),
   H('DealFitPlayBilling', ['purchase', 'queryPurchases']),
   H('AppLauncher', ['openUrl']),
   H('Browser', ['open']),
 ];
 let nativeAnswer = () => ({});
-function bridge(platform) {
+function bridge(platform, HEADERS = HEADERS_ALL) {
   const cap = { isNativePlatform: () => true, getPlatform: () => platform, Plugins: {}, PluginHeaders: HEADERS,
     nativePromise(p, m, o) { calls.push([p, m, o]); return Promise.resolve(nativeAnswer(p, m, o)); },
     nativeCallback(p, m, o) { calls.push([p, m, o]); return 'cb'; } };
   for (const hd of HEADERS) { const t = {}; for (const m of hd.methods) t[m.name] = (o) => cap.nativePromise(hd.name, m.name, o); cap.Plugins[hd.name] = t; }
   return cap;
 }
+// No adapter chosen (the Android app as shipped; and iPhone if its choice were withdrawn): everything refused.
+const NONE = Object.freeze({ ios: null, android: null });
+{
+  capValue = bridge('android'); calls.length = 0;
+  const d = mkDeps();
+  const a = PAY.paymentAdapter();
+  const rs = [await PAY.nativePayment('purchase', 'pro', d), await PAY.nativePayment('manage', null, d), await PAY.nativePayment('restore', null, d)];
+  ok(a.enabled === false && rs.every(r => r.reason === 'not-enabled' && r.message === PLAT.NATIVE_PAYMENT_MESSAGE) && calls.length === 0 && d.invokes.length === 0,
+    'P2 SHIPPED Android: no adapter is enabled; purchase / manage / restore are refused with the app\'s existing message, before any call');
+}
 for (const platform of ['ios', 'android']) {
   capValue = bridge(platform); calls.length = 0;
-  const a = PAY.paymentAdapter();
+  const a = PAY.paymentAdapter(NONE);
   ok(a.enabled === false && a.id === (platform === 'ios' ? 'ios-storekit' : 'android-play-billing'), 'P2 ' + platform + ': the adapter is the store adapter, disabled');
   const d = mkDeps({ 'store-account-token': { data: { token: 't' } }, 'store-verify': { data: { ok: true } } });
   const l0 = lsLog.length, f0 = fetchLog.length;
-  const rs = [await PAY.nativePayment('purchase', 'pro', d), await PAY.nativePayment('manage', null, d), await PAY.nativePayment('restore', null, d)];
+  const rs = [await PAY.nativePayment('purchase', 'pro', d, NONE), await PAY.nativePayment('manage', null, d, NONE), await PAY.nativePayment('restore', null, d, NONE)];
   ok(rs.every(r => r.status === 'refused' && r.reason === 'not-enabled' && r.message === PLAT.NATIVE_PAYMENT_MESSAGE),
     'P2 ' + platform + ': purchase / manage / restore are refused with the app\'s existing message');
   ok(calls.length === 0 && d.invokes.length === 0 && d.syncs === 0 && lsLog.length === l0 && fetchLog.length === f0,
@@ -269,7 +281,7 @@ for (const t of ['starter', 'admin', '', undefined]) {
   const d = mkDeps();
   const r = await PAY.nativePayment('purchase', 'pro', d, IOSL, PRODUCTS);
   const opens = calls.filter(c => c[0] === 'AppLauncher');
-  ok(r.status === 'opened' && opens.length === 1 && opens[0][2].url === PAY.EXTERNAL_PLANS_URL && !calls.some(c => c[0] === 'Browser') && d.invokes.length === 0,
+  ok(r.status === 'opened' && opens.length === 1 && opens[0][2].url === PAY.externalPlansUrl('pro') && !calls.some(c => c[0] === 'Browser') && d.invokes.length === 0,
     'P3 iOS link-out (U.S. storefront): the public web app opens in the SYSTEM browser (not the in-app Browser), with no server call from the app');
   for (const cc of ['CAN', 'GBR', '', undefined]) {
     calls.length = 0;
@@ -278,6 +290,60 @@ for (const t of ['starter', 'admin', '', undefined]) {
     ok(r2.reason === 'not-us-storefront' && !calls.some(c => c[0] === 'AppLauncher'), 'P3 iOS link-out refused on storefront ' + JSON.stringify(cc) + ' (nothing opens)');
   }
   nativeAnswer = () => ({});
+}
+{
+  // SHIPPED iPhone (2026-12-22): the real shell has NO launcher and NO StoreKit plugin. The link leaves by a main-frame
+  // navigation to the public site (the Capacitor shell hands that to Safari), names the plan and nothing about the person.
+  const SHELL = HEADERS_ALL.filter(h => h.name === 'Browser');
+  const navs = []; const hadLoc = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { get href() { return 'capacitor://localhost/index.html'; }, set href(v) { navs.push(v); }, origin: 'capacitor://localhost' } });
+  try {
+    capValue = bridge('ios', SHELL); calls.length = 0;
+    const d = mkDeps(); d.signedIn = false; const l0 = lsLog.length, f0 = fetchLog.length;
+    const a = PAY.paymentAdapter();
+    const r = await PAY.nativePayment('purchase', 'pro', d);
+    ok(a.id === 'ios-external-link' && a.enabled === true && r.ok === true && r.status === 'opened' && r.message === PAY.PAYMENT_MESSAGES.opened && shape(r) === RESULT_KEYS,
+      'P2 SHIPPED iPhone: a plan purchase opens the web (status "opened", the app\'s "Opening DealFit on the web…" message, no tier in the answer)');
+    ok(navs.length === 1 && navs[0] === 'https://dealfit.clearpathcapfunding.com/?plan=pro' && calls.length === 0 && d.invokes.length === 0 && d.syncs === 0 && lsLog.length === l0 && fetchLog.length === f0,
+      'P2 SHIPPED iPhone: exactly one navigation, to the public site with the plan named; no plugin call (never the in-app Browser), no server call, no tier read, no storage, no request');
+    navs.length = 0;
+    const ri = await PAY.nativePayment('purchase', 'investor', d);
+    const rm = await PAY.nativePayment('manage', null, d);
+    ok(ri.status === 'opened' && rm.status === 'opened' && navs[0] === 'https://dealfit.clearpathcapfunding.com/?plan=investor' && navs[1] === PAY.EXTERNAL_PLANS_URL && navs.length === 2,
+      'P2 SHIPPED iPhone: Investor opens its own link; Manage subscription opens the public site with no plan named');
+    navs.length = 0;
+    const bad = [await PAY.nativePayment('purchase', 'starter', d), await PAY.nativePayment('purchase', undefined, d), await PAY.nativePayment('purchase', 'pro&x=1', d)];
+    ok(bad.every(x => x.status === 'refused' && x.reason === 'unknown-tier') && navs.length === 0, 'P2 SHIPPED iPhone: a purchase for anything but Investor or Pro is refused and opens nothing');
+    ok(['investor', 'pro'].every(t => /^https:\/\/dealfit\.clearpathcapfunding\.com\/\?plan=(investor|pro)$/.test(PAY.externalPlansUrl(t))) && PAY.externalPlansUrl('x') === PAY.EXTERNAL_PLANS_URL && PAY.externalPlansUrl() === PAY.EXTERNAL_PLANS_URL,
+      'P2 the plan link is the public site plus "?plan=investor|pro" and nothing else (no id, no token, no email)');
+    // A shell that DOES carry a StoreKit plugin: its storefront answer is obeyed, even with U.S.-only distribution.
+    capValue = bridge('ios', HEADERS_ALL.filter(h => h.name !== 'AppLauncher')); calls.length = 0; navs.length = 0;
+    nativeAnswer = (p, m) => (m === 'storefront' ? { countryCode: 'CAN' } : {});
+    const rc = await PAY.nativePayment('purchase', 'pro', d);
+    nativeAnswer = (p, m) => (m === 'storefront' ? { countryCode: 'USA' } : {});
+    const ru = await PAY.nativePayment('purchase', 'pro', d);
+    ok(rc.reason === 'not-us-storefront' && ru.status === 'opened' && navs.length === 1, 'P2 SHIPPED iPhone: a StoreKit storefront answer other than USA still refuses the link; USA opens it');
+    nativeAnswer = () => ({});
+    // platform.js: the system-browser hand-off and what the plans sheet hides per platform.
+    ok(PLAT.openInSystemBrowser('http://dealfit.clearpathcapfunding.com/') === false && PLAT.openInSystemBrowser('javascript:alert(1)') === false && PLAT.openInSystemBrowser('not a url') === false && navs.length === 1,
+      'P2 openInSystemBrowser opens https pages only (cleartext, javascript: and junk are refused)');
+    capValue = undefined;
+    ok(PLAT.openInSystemBrowser('https://dealfit.clearpathcapfunding.com/') === false && navs.length === 1, 'P2 openInSystemBrowser does nothing on the web');
+    ok(PLAT.nativeHiddenPurchase('ios') === '#redeem-block' && PLAT.nativeHiddenPurchase('android') === PLAT.NATIVE_HIDDEN_PURCHASE && PLAT.nativeHiddenPurchase() === PLAT.NATIVE_HIDDEN_PURCHASE
+      && ['.btn-upgrade-investor', '.btn-upgrade-pro', '#manage-sub-btn', '.tc-price', '#redeem-block'].every(x => PLAT.NATIVE_HIDDEN_PURCHASE.split(',').includes(x)),
+      'P2 the iPhone app hides only the promo-code box in the plans sheet (codes are redeemed on the website); Android still hides prices, purchase and manage buttons too');
+  } finally { if (hadLoc) Object.defineProperty(globalThis, 'location', hadLoc); else delete globalThis.location; capValue = undefined; }
+}
+{
+  // The web end of the link (main.js): it remembers the plan and opens the plans sheet; a checkout still needs a tap.
+  const m = src('docs/src/js/main.js').replace(/\r\n/g, '\n');
+  const fn = m.slice(m.indexOf('function handlePlanLink()'), m.indexOf('// ─── Header tier badge'));
+  const rd0 = m.slice(m.indexOf('function readPlanLink()'), m.indexOf('function handlePlanLink()'));
+  ok(fn.length > 50 && !/startCheckout|functions\.invoke|fetch\(|location\.href/.test(fn) && /planIntent\.note\(planLink\)/.test(fn) && /openUpgrade\('plan'\)/.test(fn) && /openUpgrade\('general'\)/.test(fn) && /_openModalCount !== 0\) return/.test(fn),
+    'P2 web: a "?plan=" visit only remembers the plan and opens the plans sheet (never over another sheet); it starts no checkout and makes no request');
+  ok(/want !== 'investor' && want !== 'pro'\) return null/.test(rd0) && /history\.replaceState\(null, '', location\.pathname\)/.test(rd0) && (m.match(/\bhandlePlanLink\(\)/g) || []).length === 2 && /if \(planLink\) return;/.test(m),
+    'P2 web: only "investor" or "pro" is accepted, the parameter is removed from the address, it runs once after sign-in state is known, and the first-visit market picker waits');
+  ok(PLAT.deepLinkTarget('https://dealfit.clearpathcapfunding.com/?plan=pro') === 'index.html', 'P2 app: a "?plan=" link opened INTO the app is dropped (the app never follows its own purchase link)');
 }
 {
   // Android: Google's external-content-links program (PBL 8.2.1+ token, information screen, reporting)

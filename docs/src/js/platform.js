@@ -155,10 +155,24 @@ export function openPaymentPage(url) {
   return true;
 }
 export const NATIVE_PAYMENT_MESSAGE = 'Plans can’t be changed in the app yet.';
-// The plans sheet's purchase buttons, hidden in the app (no markup change: the
-// plans sheet belongs to the sign-in / commercial work). Prices stay visible
-// until the owner's store-payment decision.
-export const NATIVE_HIDDEN_PURCHASE = '.btn-upgrade-investor,.btn-upgrade-pro,#manage-sub-btn';
+// What the app hides in the plans sheet (an injected style; no markup change).
+//   · Default (Android, until Google's external-links program is integrated): the purchase buttons, Manage
+//     subscription, the web's plan prices (.tc-price) and the "Have a promo code?" box (#redeem-block). The app then
+//     says plans can't be changed in the app yet.
+//   · iPhone (2026-12-22, owner decision: every plan is sold through a link to the web checkout): only the promo-code
+//     box stays hidden. Complimentary codes are issued and redeemed on the website; the app has no code-unlock.
+export const NATIVE_HIDDEN_PURCHASE = '.btn-upgrade-investor,.btn-upgrade-pro,#manage-sub-btn,.tc-price,#redeem-block';
+export const NATIVE_HIDDEN_PURCHASE_IOS = '#redeem-block';
+export function nativeHiddenPurchase(id) { return id === 'ios' ? NATIVE_HIDDEN_PURCHASE_IOS : NATIVE_HIDDEN_PURCHASE; }
+// The app leaves for the SYSTEM browser (Safari / Chrome), never the in-app one: a main-frame navigation to an https
+// page outside the app, which the Capacitor shell hands to the system while the app's own page stays where it is.
+// Used for the link out to the web plans page (payments.js). False on the web and for anything that is not https.
+export function openInSystemBrowser(url) {
+  if (!isNative()) return false;
+  let u; try { u = new URL(String(url)); } catch { return false; }
+  if (u.protocol !== 'https:') return false;
+  try { W().location.href = u.href; return true; } catch { return false; }
+}
 
 // ── Install prompt ──────────────────────────────────────────────────────────
 // Inside the app the PWA install ("Get the App") is meaningless: treat it as
@@ -215,7 +229,7 @@ function setUp(h) {
   try { (CAP().PluginHeaders || []).forEach(hd => hd && hd.name && plugin(hd.name)); } catch {}
   try {
     const st = doc.createElement('style');
-    st.textContent = NATIVE_HIDDEN_PURCHASE + '{display:none!important}';
+    st.textContent = nativeHiddenPurchase(id) + '{display:none!important}';
     (doc.head || doc.documentElement).appendChild(st);
   } catch {}
 

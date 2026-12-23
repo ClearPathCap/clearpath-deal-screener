@@ -2259,6 +2259,25 @@ function handleCheckoutReturn() {
     .catch((e) => { logFunctionsFailure('checkout-return', e); showToast('Payment received — your plan will appear after the next sign-in.'); });
 }
 
+// A link from the iPhone app's plans sheet (payments.js externalPlansUrl): "?plan=investor" or "?plan=pro". It only
+// REMEMBERS the plan and opens the plans sheet. Signed in, the sheet offers "Continue to checkout" for that plan; signed
+// out, it asks for sign-in first and offers the plan afterwards (the existing remembered-plan path). A checkout still
+// starts only from a tap. The link carries no identity. The app never receives it (platform.js deepLinkTarget drops it).
+function readPlanLink() {
+  let want = null;
+  try { want = new URLSearchParams(location.search).get('plan'); } catch { return null; }
+  if (want !== 'investor' && want !== 'pro') return null;
+  try { history.replaceState(null, '', location.pathname); } catch {}
+  return want;
+}
+function handlePlanLink() {
+  if (!planLink || _openModalCount !== 0) return;
+  planIntent.note(planLink);
+  if (!isSignedIn()) { openUpgrade('general'); showToast('Sign in first — your plan attaches to your account.'); return; }
+  _planArmed = true;
+  openUpgrade('plan');
+}
+
 // ─── Header tier badge — tappable, 5-tap dev trigger (items 3, 7) ────────────
 
 function initTierBadge() {
@@ -2833,6 +2852,7 @@ function initOnboarding() {
   // the first-launch picker would cover it before any value. The inline "Pick Market" chip stays,
   // and the picker simply reappears on the next plain visit (nothing is stored).
   if (toolLink) return;
+  if (planLink) return;     // 2026-12-22: a visitor sent by the app's plans sheet asked for the plans; the picker waits for a plain visit
   if (sharedOpen) return;   // 3.5.2: a visitor who opened a shared deal asked to see that deal; the picker waits for a plain visit
   if (localStorage.getItem('primaryMarket') || localStorage.getItem('onboardingSkipped')) return;
   openMarketPicker(0, true /* isFirstLaunch */);
@@ -3012,6 +3032,7 @@ renderGuideMarketIntel();   // item 4: build region intel from selected markets
 // /?tool=<name>: open that analyzer and strip the parameter. Nothing is
 // prefilled, stored or opened as a modal; an unknown name is ignored. The
 // first-launch market picker also waits for the next plain visit (Commercial C1).
+const planLink = readPlanLink();   // 2026-12-22: a "?plan=" link from the iPhone app's plans sheet
 const toolLink = consumeToolLink();
 if (toolLink) {
   showPage(toolLink.page, document.querySelector('.nav-btn[data-tab="' + toolLink.page + '"]'));
@@ -3129,6 +3150,7 @@ initAuthAndEntitlement().then(() => {
   _authReady = true;
   renderAuthChip();
   if (!showPendingAuthLink()) resumePendingSignIn();   // overnight A
+  handlePlanLink();   // 2026-12-22: a "?plan=" link from the iPhone app, once sign-in state is known
 });
 
 // Keep the (account-scoped) pipeline in step with auth: pull it from the server on

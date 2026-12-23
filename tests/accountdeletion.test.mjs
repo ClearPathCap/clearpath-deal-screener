@@ -521,7 +521,7 @@ ok(AD.ACCOUNT_DELETION_ENABLED === false && /^export const ACCOUNT_DELETION_ENAB
 const importers = [...readdirSync(join(root, 'docs/src/js')).filter(f => f.endsWith('.js') && f !== 'accountDeletion.js').map(f => 'docs/src/js/' + f), 'docs/index.html', 'docs/shared.html']
   .filter(f => /accountDeletion\.js/.test(src(f)));
 ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionView.js']), 'D1b only the sheet module imports accountDeletion.js (' + importers.join(', ') + ')');
-{ const viewUsers = [...readdirSync(join(root, 'docs/src/js')).filter(f => f.endsWith('.js') && f !== 'accountDeletionView.js').map(f => 'docs/src/js/' + f), 'docs/index.html', 'docs/shared.html'].filter(f => /from '\.\/accountDeletionView\.js'/.test(src(f)) || /src="[^"]*accountDeletionView\.js/.test(src(f)));
+{ const viewUsers = [...readdirSync(join(root, 'docs/src/js')).filter(f => f.endsWith('.js') && f !== 'accountDeletionView.js').map(f => 'docs/src/js/' + f), 'docs/index.html', 'docs/shared.html'].filter(f => /(from\s+|import\s*\(\s*)['"]\.\/accountDeletionView\.js['"]/.test(src(f)) || /src="[^"]*accountDeletionView\.js/.test(src(f)));   // a static import, a dynamic import() or a script tag (re-check round 4, Y18)
   const html = src('docs/index.html'), view = src('docs/src/js/accountDeletionView.js'), mainJs = src('docs/src/js/main.js');
   ok(JSON.stringify(viewUsers) === JSON.stringify(['docs/src/js/main.js']), 'D1b2 only main.js imports the sheet module (' + viewUsers.join(', ') + ')');
   ok(/<div id="delete-account-row" class="del-entry" hidden>/.test(html) && html.indexOf('id="delete-account-row"') > html.indexOf('<div id="account-row" style="display:none">') && html.indexOf('id="delete-account-row"') < html.indexOf('id="redeem-block"'),
@@ -540,7 +540,7 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
   ok(/afterDeleted: async \(\) => \{ try \{ purgeForeignMarketSlots\(''\); \} catch \(e\) \{ console\.warn\(e\); \} cancelResumeAndPlan\(\); updateAccountUI\(\); location\.reload\(\); \},/.test(mainJs),
     'D1g after a deletion the app takes its own sign-out steps (market slots, pending plan, reload)');
   { const SHEET = 'modal-delete-account', realDoc = globalThis.document, els = {};
-    const el = (id) => (els[id] ||= { hidden: false, textContent: '', disabled: false, value: '', dataset: {}, focus() {} });
+    const el = (id) => (els[id] ||= { hidden: false, textContent: '', disabled: false, value: '', dataset: {}, focused: 0, focusedWhileDisabled: 0, focus() { this.focused++; if (this.disabled) this.focusedWhileDisabled++; } });
     globalThis.document = { getElementById: el };
     const tick = () => new Promise(r => setTimeout(r, 0));
     const world = (answer) => { const w = { opened: [], closed: [], invokes: 0, after: 0, release: null };
@@ -558,6 +558,7 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
         'D1h switched on, the entry shows and the sheet opens on its confirm step');
       await V.deleteAccountSendCode();
       ok(el('del-step-code').hidden === false && el('del-step-confirm').hidden === true && el('del-confirm-btn').disabled === false && !el(SHEET).dataset.required, 'D1i after the code is sent the sheet shows the code step, and nothing is locked');
+      ok(el('del-code').focused === 1 && el('del-code').focusedWhileDisabled === 0, 'D1i2 the code field takes the keyboard focus once it is enabled again (re-check round 4)');
       el('del-code').value = '123456';
       const pending = V.deleteAccountConfirm();
       ok(el('del-msg').textContent === 'Deleting your account…' && el('del-confirm-btn').disabled === true && el('del-cancel-2').disabled === true && el('del-code').disabled === true && el(SHEET).dataset.required === 'true',

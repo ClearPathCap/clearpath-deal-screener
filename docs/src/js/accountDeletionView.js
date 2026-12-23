@@ -78,11 +78,11 @@ async function run(kind, fn) {
   return true;
 }
 
-export function deleteAccountSendCode() {
-  return run('sending', async () => {
-    await flow.sendCode();
-    if (flow && flow.state === 'code') { const code = $('del-code'); if (code && typeof code.focus === 'function') code.focus(); }
-  });
+export async function deleteAccountSendCode() {
+  const ran = await run('sending', () => flow.sendCode());
+  // Focus the code field only AFTER the sheet is unlocked again (re-check round 4: a disabled field cannot take focus).
+  if (ran && flow && flow.state === 'code') { const code = $('del-code'); if (code && typeof code.focus === 'function') code.focus(); }
+  return ran;
 }
 
 export function deleteAccountConfirm() {

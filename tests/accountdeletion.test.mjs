@@ -11,6 +11,7 @@
 //   §D the client flow (docs/src/js/accountDeletion.js) is inert and unimported, and — enabled only inside this
 //      test — drives the REAL vendored SDK through the exact requests, on an in-process fake network.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { owner01Only } from './_owner01_repin.mjs';   // DF-OWNER-01 (migration 0029; checkout and portal with one inserted refusal each)
 import { fileURLToPath } from 'node:url';
@@ -520,9 +521,18 @@ if (haveBase) {
 } else ok(true, 'C5 skipped: 21c8325 not in this clone');
 
 // ─── §D the client flow ──────────────────────────────────────────────────────
+// The public deletion page (Google Play requires one). Pinned whole: a changed word is a reviewed change.
+ok(createHash('sha256').update(src('docs/delete-account.html'), 'utf8').digest('hex') === 'bd4acc3c184f8de914c0b0b737e2e8c88303da7e174d44a6015cbb30cc342165', 'D0 docs/delete-account.html is the reviewed page, byte for byte');
+{ const pg = src('docs/delete-account.html');
+  ok(/<a href="\.\/\?delete=1">Open DealFit to delete my account<\/a>/.test(pg) && /Delete account permanently/.test(pg) && /support@clearpathcapfunding\.com/.test(pg) && /href="privacy\.html"/.test(pg) && /href="terms\.html"/.test(pg)
+     && !/<script|<form|<input/i.test(pg) && /a record that the account was deleted, with no name or email address/.test(pg) && /an opt-out you gave Clear Path Capital separately/.test(pg),
+    'D0b the page links into the app\'s own deletion flow, gives the email fallback, runs no script and collects nothing, and names what is kept'); }
 console.log('— §D client flow —');
 const AD = await import('../docs/src/js/accountDeletion.js');
-ok(AD.ACCOUNT_DELETION_ENABLED === false && /^export const ACCOUNT_DELETION_ENABLED = false;$/m.test(src('docs/src/js/accountDeletion.js')), 'D1 the client switch is OFF');
+// RE-PINNED at the switch-on (owner, 2026-12-22: "switch deletion on when its appropriate"; Clear Path's receiver reported live and the
+// privacy text ships in the same release, tests/release342 R6b). The client switch is ON. The server keeps its own switch (the
+// function's secret, A1). What "off" does is still proven below by passing false, so a future switch-off needs no new code.
+ok(AD.ACCOUNT_DELETION_ENABLED === true && /^export const ACCOUNT_DELETION_ENABLED = true;/m.test(src('docs/src/js/accountDeletion.js')), 'D1 the client switch is ON (since the switch-on release)');
 // RE-PINNED 2026-12-22 (owner direction: build account deletion for the store launch; it stays OFF until Clear Path's side is live and
 // Aaron says so). The flow is now WIRED but inert: accountDeletion.js is imported only by accountDeletionView.js (the sheet), and that
 // only by main.js. While the switch above is false the entry stays hidden, the sheet cannot open and "?delete=1" does nothing (D1c-D1e).
@@ -537,7 +547,7 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
   ok(/if \(!enabled\) return false;\n  try \{ if \(new URLSearchParams/.test(view) && /export function openDeleteAccount\(enabled = ACCOUNT_DELETION_ENABLED\) \{\n  if \(!enabled \|\| !deps \|\| !deps\.signedIn\(\)\) return false;/.test(view),
     'D1d switched off, start-up returns before it shows the entry or reads the link, and the sheet refuses to open');
   const V = await import('../docs/src/js/accountDeletionView.js');
-  ok(V.initAccountDeletion({ signedIn: () => true }) === false && V.openDeleteAccount() === false, 'D1e run for real with the switch off: start-up does nothing and the sheet does not open, even for a signed-in account');
+  ok(V.initAccountDeletion({ signedIn: () => true }, false) === false && V.openDeleteAccount(false) === false, 'D1e run for real with the switch passed as off: start-up does nothing and the sheet does not open, even for a signed-in account');
   // RE-WRITTEN 2026-12-22 (independent review round 3, finding B1: the earlier D1f and D1g read the source and passed while the sheet
   // misbehaved). The sheet module now runs for real against a small fake page: what it shows, what can be pressed, and how many
   // requests can be in flight.
@@ -652,9 +662,9 @@ const sb = createClient('http://127.0.0.1:9', 'sb_publishable_test_only_not_a_ke
   global: { fetch: fakeFetch },
 });
 await sb.auth.initialize?.();
-const off = AD.createDeletionFlow({ supabase: sb, email: 'aaron@example.com', userId: UID });
+const off = AD.createDeletionFlow({ supabase: sb, email: 'aaron@example.com', userId: UID, enabled: false });   // the switch passed as off (it is on by default since the switch-on)
 await off.sendCode(); await off.submit('123456');
-ok(reqs.length === 0 && off.state === 'error' && off.message === AD.DELETION_ERRORS.disabled, 'D4 with the switch OFF, sending a code and submitting make no request at all');
+ok(reqs.length === 0 && off.state === 'error' && off.message === AD.DELETION_ERRORS.disabled, 'D4 with the switch passed as OFF, sending a code and submitting make no request at all');
 
 let after = 0;
 const flow = AD.createDeletionFlow({ supabase: sb, email: 'aaron@example.com', userId: UID, enabled: true, afterDeleted: () => { after++; } });

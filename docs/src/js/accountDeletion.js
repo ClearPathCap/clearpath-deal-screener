@@ -1,4 +1,6 @@
-// accountDeletion.js — in-app account deletion (NATIVE_READINESS §9.1). SWITCHED OFF: imported only by accountDeletionView.js, its sheet.
+// accountDeletion.js — in-app account deletion (NATIVE_READINESS §9.1). SWITCHED ON 2026-12-22; imported only by accountDeletionView.js, its sheet.
+// History of the switch: built off (below); every prerequisite it lists is live (migrations 0018, 0025, 0028; the delete-account function; the
+// privacy text in this same release; Clear Path Capital's receiver). The server has its own switch too: the function's secret.
 //
 // Native-on-330 (2026-12-14), unapplied local code. The activation sequence (NATIVE_READINESS §9.4) wires it into the
 // Account sheet (a sign-in-owner change to index.html / main.js) only after migrations 0018 and 0025, the delete-account Edge
@@ -9,7 +11,7 @@
 // user) → verifyOtp gives a new session whose token proves the code → delete-account (server: Stripe first, then the
 // user) → local sign-out (the Keychain / Keystore session in the app, localStorage on the web) → the caller's own
 // sign-out path (main.js doSignOut: market slots, pending plan, reload).
-export const ACCOUNT_DELETION_ENABLED = false;
+export const ACCOUNT_DELETION_ENABLED = true;   // ON since the switch-on release (owner: "switch deletion on when its appropriate", 2026-12-22)
 export const DELETE_FUNCTION = 'delete-account';
 
 // "aaron@example.com" → "a•••@example.com" (only the first character of the name is shown).

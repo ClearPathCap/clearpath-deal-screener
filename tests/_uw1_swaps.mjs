@@ -26,6 +26,10 @@ export const UW1_SWAPS = {
 "  <h1>DealFit Terms of Service</h1>\n  <p class=\"legal-effective\">Effective Date: August 26, 2026</p>\n"
 ],
 [
+"  <p>Canceling a subscription stops future renewals; it does not automatically reverse charges that have already been incurred. Refunds, if any, are handled as required by applicable law or as otherwise expressly agreed by Clear Path Capital.</p>\n  <p>Deleting your DealFit account ends any paid plan immediately and stops future renewals. No refund is given for the remaining part of the period you paid for, except where the law requires one. To keep your plan through the end of the paid period, cancel the subscription instead of deleting the account.</p>\n  <p>DealFit currently does not offer a free trial for paid subscriptions.</p>",
+"  <p>Canceling a subscription stops future renewals; it does not automatically reverse charges that have already been incurred. Refunds, if any, are handled as required by applicable law or as otherwise expressly agreed by Clear Path Capital.</p>\n  <p>DealFit currently does not offer a free trial for paid subscriptions.</p>"
+],
+[
 "  <p>Once you send information to another person or third-party service, that information may be governed by the recipient's or third party's own terms and privacy practices.</p>\n  <p>Hidden-address sharing is intended to limit the property location information displayed in a shared link. Recipients may still identify a property from other information.</p>\n",
 "  <p>Once you send information to another person or third-party service, that information may be governed by the recipient's or third party's own terms and privacy practices.</p>\n"
 ],

@@ -329,7 +329,9 @@ const strf = await import(JS + 'strFinance.js');
 { const v = JSON.parse(src('docs/version.json'));
   // 3.5.9 (Aaron 2026-12-22, "Yes, publish"): the web half of the iPhone plans link, the owner preview (migration 0029, applied), the
   // store-review account's password step, and account deletion still switched off.
-  ok(v.version === '3.5.9' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.9 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.10 (Aaron 2026-12-22, "switch deletion on when its appropriate"): account deletion switched on, with the privacy and terms text
+  // and the public deletion page.
+  ok(v.version === '3.5.10' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.10 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a

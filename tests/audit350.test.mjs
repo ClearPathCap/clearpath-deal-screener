@@ -327,7 +327,9 @@ const strf = await import(JS + 'strFinance.js');
 
 // ── §RELEASE · the label ─────────────────────────────────────────────────────
 { const v = JSON.parse(src('docs/version.json'));
-  ok(v.version === '3.5.8' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.8 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.9 (Aaron 2026-12-22, "Yes, publish"): the web half of the iPhone plans link, the owner preview (migration 0029, applied), the
+  // store-review account's password step, and account deletion still switched off.
+  ok(v.version === '3.5.9' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.9 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a

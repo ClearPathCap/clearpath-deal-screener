@@ -1487,6 +1487,8 @@
     <div id="del-step-code" hidden>
       <label class="sheet-field-label" for="del-code">Code from your email</label>
       <input type="text" id="del-code" class="del-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+      <!-- 2026-12-23 (owner's live test): the code step can send a new code, and says which email to use. -->
+      <p class="signin-hint del-code-help">Use the newest email titled &ldquo;Your DealFit account deletion code&rdquo;. Your sign-in code won&rsquo;t work here. <button type="button" class="signin-link del-link" id="del-resend-btn" onclick="deleteAccountSendCode()">Send a new code</button></p>
       <div class="modal-actions">
         <button class="btn-cancel" type="button" id="del-cancel-2" onclick="closeDeleteAccount()">Cancel</button>
         <button class="btn-confirm" type="button" id="del-confirm-btn" onclick="deleteAccountConfirm()">Delete account permanently</button>

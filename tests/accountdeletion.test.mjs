@@ -707,6 +707,11 @@ await flow.sendCode();
 const otpReq = reqs.find(r => r.path.startsWith('/auth/v1/otp'));
 ok(flow.state === 'code' && otpReq && JSON.parse(otpReq.body).email === 'aaron@example.com' && JSON.parse(otpReq.body).create_user === false,
   'D5 "Send code" sends the existing email code with create_user:false (never creates an account)');
+// 2026-12-23 (the owner grabbed his sign-in code by mistake in the live test): the request names the public deletion page as its redirect, which
+// is how the email template knows to say "account deletion code". Nothing redirects there: the email carries a code, not a link.
+ok(AD.DELETION_EMAIL_REDIRECT === 'https://dealfit.clearpathcapfunding.com/delete-account.html' && new URL('http://x' + otpReq.path).searchParams.get('redirect_to') === AD.DELETION_EMAIL_REDIRECT,
+  'D5b the code request names the deletion page as its redirect, so the email is the deletion one (' + otpReq.path.slice(0, 40) + '…)');
+ok(/Your DealFit account deletion code/.test(src('docs/index.html')) && /Your sign-in code won&rsquo;t work here\./.test(src('docs/index.html')), 'D5c the code step names the email to use and says the sign-in code will not work');
 await flow.submit(' 123 456 ');
 const vReq = reqs.find(r => r.path.startsWith('/auth/v1/verify'));
 const fReq = reqs.find(r => r.path === '/functions/v1/delete-account');
@@ -777,6 +782,21 @@ ok(f4.message === AD.DELETION_ERRORS.code && reqs.length === 0, 'D12 submitting 
 const f5 = AD.createDeletionFlow({ supabase: sb, email: 'aaron@example.com', userId: UID, enabled: true });
 const pA = f5.sendCode(); const pB = f5.sendCode(); await pA; await pB;
 ok(reqs.filter(r => r.path.startsWith('/auth/v1/otp')).length === 1, 'D12 one operation at a time (a double tap sends one code)');
+
+// A new code from the code step (2026-12-23): it asks again, says so, and a request inside the auth server's one-minute limit is named as that.
+{ reqs.length = 0; const f6 = AD.createDeletionFlow({ supabase: sb, email: 'aaron@example.com', userId: UID, enabled: true });
+  await f6.sendCode(); const first = f6.message; await f6.sendCode();
+  ok(first === '' && f6.state === 'code' && f6.message === AD.DELETION_NOTES.resent && reqs.filter(r => r.path.startsWith('/auth/v1/otp')).length === 2, 'D13 "Send a new code" sends another code and says to use the newest email');
+  const limited = { auth: { signInWithOtp: async () => ({ error: { status: 429, message: 'rate limit' } }) } };
+  const f8 = AD.createDeletionFlow({ supabase: limited, email: 'aaron@example.com', userId: UID, enabled: true }); await f8.sendCode();
+  ok(f8.state !== 'code' && f8.message === AD.DELETION_ERRORS.send, 'D13b a FIRST request that is refused is still reported as not sent (never as "just sent")');
+  const f9 = AD.createDeletionFlow({ supabase: { auth: { signInWithOtp: (() => { let n = 0; return async () => (n++ === 0 ? { error: null } : { error: { status: 429 } }); })() } }, email: 'aaron@example.com', userId: UID, enabled: true });
+  await f9.sendCode(); await f9.sendCode();
+  ok(f9.state === 'code' && f9.message === AD.DELETION_ERRORS.sendWait, 'D13c a second request inside the one-minute limit says to wait and to use the newest email; the code step stays');
+  const html2 = src('docs/index.html'), view2 = src('docs/src/js/accountDeletionView.js');
+  ok(/<button type="button" class="signin-link del-link" id="del-resend-btn" onclick="deleteAccountSendCode\(\)">Send a new code<\/button>/.test(html2) && html2.indexOf('id="del-resend-btn"') > html2.indexOf('id="del-step-code"') && html2.indexOf('id="del-resend-btn"') < html2.indexOf('id="del-step-close"')
+     && /\['del-send-btn', 'del-confirm-btn', 'del-cancel-1', 'del-cancel-2', 'del-code', 'del-resend-btn'\]/.test(view2),
+    'D13d the code step has a "Send a new code" control, and it is disabled with the others while a request runs'); }
 
 console.log(`\naccountdeletion: ${pass} passed, ${fail} failed`);
 if (fail) { fails.forEach(f => console.log('  ✗ ' + f)); }

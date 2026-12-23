@@ -13,6 +13,10 @@
 // sign-out path (main.js doSignOut: market slots, pending plan, reload).
 export const ACCOUNT_DELETION_ENABLED = true;   // ON since the switch-on release (owner: "switch deletion on when its appropriate", 2026-12-22)
 export const DELETE_FUNCTION = 'delete-account';
+// The deletion code's email names the public deletion page as its redirect. Nothing ever redirects there (the email carries a code, not a
+// link): the address only tells the email template that this code is for DELETING the account, so the email gets its own subject and
+// wording instead of "Your DealFit sign-in code" (owner, 2026-12-23, after grabbing the sign-in code by mistake in the live test).
+export const DELETION_EMAIL_REDIRECT = 'https://dealfit.clearpathcapfunding.com/delete-account.html';
 
 // "aaron@example.com" → "a•••@example.com" (only the first character of the name is shown).
 export function maskEmail(email) {
@@ -59,11 +63,13 @@ export function deletionCopy({ email, plan = null, storePlan = null, crmRelayAct
 
 // Every failure message says only what is known to have happened (review R1 F3): the server answers with the stage
 // it stopped at and whether billing had already changed; with no answer at all, nothing is claimed either way.
+export const DELETION_NOTES = Object.freeze({ resent: 'We sent a new code. Use the newest email.' });
 export const DELETION_ERRORS = Object.freeze({
   disabled: 'Account deletion isn\u2019t available yet. Nothing was changed.',
   // Review round 3, B2: after a deletion whose answer was lost, no code can be sent (the account is gone); say so.
   send: 'We couldn\u2019t send a code. If you already deleted this account, it is gone and there is nothing more to do. Otherwise check your connection and try again.',
-  code: 'That code didn\u2019t work. Check the email and try again, or send a new code.',
+  code: 'That code didn\u2019t work. Use the newest \u201cDealFit account deletion code\u201d email, or send a new code.',
+  sendWait: 'A code was just sent. Wait a minute before sending another, and use the newest email.',
   mismatch: 'That code is for a different account. Nothing was deleted.',
   freshCode: 'That code is no longer valid for deleting your account. Send a new code and try again. Nothing was changed.',
   // Review round 3, B2: this answer also arrives when the account is already gone, so it claims nothing about the account.
@@ -124,9 +130,11 @@ export function createDeletionFlow({ supabase, email, userId, afterDeleted, enab
   };
   flow.sendCode = () => guard(async () => {
     let error = null;
-    try { ({ error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } })); } catch (e) { error = e; }
-    if (error) { flow.message = DELETION_ERRORS.send; return flow; }
-    flow.state = 'code'; flow.message = '';
+    const again = flow.state === 'code';   // a new code asked for from the code step
+    try { ({ error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: DELETION_EMAIL_REDIRECT } })); } catch (e) { error = e; }
+    // The auth server sends one code a minute per address: a second request inside that minute is not a failure to explain as one.
+    if (error) { flow.message = (again && Number(error.status) === 429) ? DELETION_ERRORS.sendWait : DELETION_ERRORS.send; return flow; }
+    flow.state = 'code'; flow.message = again ? DELETION_NOTES.resent : '';
     return flow;
   });
   flow.submit = (code) => guard(async () => {

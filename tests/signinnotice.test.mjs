@@ -35,7 +35,9 @@ ok(!js.some(([, t]) => /signin-notice/.test(t)), 'N8 no script touches it: nothi
 ok(!/type="(checkbox|radio)"/.test(row), 'N9 no checkbox');
 // A code request that says shouldCreateUser: false reaches existing accounts only (account deletion's does); any other can create one.
 const creators = [...js, ...readdirSync(join(root, 'docs'), { recursive: true }).map(String).filter(f => f.endsWith('.html')).map(f => [f, rd('docs/' + f)])]
-  .map(([f, t]) => [f, t.replace(/\bsignInWithOtp\(\{ email, options: \{ shouldCreateUser: false \} \}\)/g, '')])
+  // RE-PINNED 2026-12-23: the deletion code's request also names the deletion page as its redirect (accountDeletion.js DELETION_EMAIL_REDIRECT), so its
+  // email gets its own subject. It still says shouldCreateUser: false, so it still reaches existing accounts only.
+  .map(([f, t]) => [f, t.replace(/\bsignInWithOtp\(\{ email, options: \{ shouldCreateUser: false, emailRedirectTo: DELETION_EMAIL_REDIRECT \} \}\)/g, '')])
   // RE-PINNED 2026-12-22 (the store-review account): reviewSignIn.js checks a PASSWORD with signInWithPassword({ email, password: pw }).
   // That call signs in an account that already has a password and can never create one, so it is not a place an account is created.
   // Exactly that one call, in that one file, is set aside; any other sign-in call anywhere still fails N10.

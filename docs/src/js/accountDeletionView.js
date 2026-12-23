@@ -44,7 +44,7 @@ function render() {
   text('del-title', c.title); text('del-intro', c.intro); text('del-plan', c.plan); text('del-keep', c.keep); text('del-code-note', c.code);
   const v = deletionSheetView(flow.state, flow.message, working);
   show('del-step-confirm', v.confirm); show('del-step-code', v.code); show('del-step-close', v.closeOnly);
-  for (const id of ['del-send-btn', 'del-confirm-btn', 'del-cancel-1', 'del-cancel-2', 'del-code']) { const b = $(id); if (b) b.disabled = v.busy; }
+  for (const id of ['del-send-btn', 'del-confirm-btn', 'del-cancel-1', 'del-cancel-2', 'del-code', 'del-resend-btn']) { const b = $(id); if (b) b.disabled = v.busy; }
   const msg = $('del-msg'); if (msg) msg.textContent = v.message;
 }
 

@@ -1462,3 +1462,5 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .review-signin{margin-top:8px;flex-wrap:wrap}
 .review-signin input{flex:1 1 100%;height:48px;font-size:16px;text-transform:none;letter-spacing:0}   /* 16px: an iPhone zooms the page on a smaller field */
 .review-signin .btn-redeem{flex:1 1 100%;height:48px}
+/* The deletion sheet's code step: which email to use, and a way to ask for a new code. */
+.del-code-help{margin:8px 0 0}.del-code-help .del-link{min-height:44px}

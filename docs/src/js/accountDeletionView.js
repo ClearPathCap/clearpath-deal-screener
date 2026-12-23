@@ -12,6 +12,7 @@
 import { ACCOUNT_DELETION_ENABLED, createDeletionFlow, deletionCopy } from './accountDeletion.js';
 
 const SHEET = 'modal-delete-account';
+const ACCOUNT_SHEET = 'modal-upgrade';   // the sheet the "Delete account" entry sits in
 const INTENT_KEY = 'dealfit.deleteIntent';   // set by "?delete=1" (the web deletion page's link) until the sheet opens once
 let deps = null, flow = null, working = null;   // working: null | 'sending' | 'deleting'
 const $ = (id) => document.getElementById(id);
@@ -58,6 +59,9 @@ export function openDeleteAccount(enabled = ACCOUNT_DELETION_ENABLED) {
   flow = createDeletionFlow({ supabase: deps.supabase, email: deps.email(), userId: deps.userId(), afterDeleted: deps.afterDeleted, enabled });
   const code = $('del-code'); if (code) code.value = '';
   render();
+  // The entry sits IN the account sheet, and two sheets share one layer: opened on top of it, this sheet landed underneath and the
+  // tap looked dead (found in the owner's live test, 2026-12-22). One sheet at a time: the account sheet closes first.
+  try { deps.closeModal(ACCOUNT_SHEET); } catch { /* not open, or no such sheet: nothing to close */ }
   deps.openModal(SHEET);
   return true;
 }

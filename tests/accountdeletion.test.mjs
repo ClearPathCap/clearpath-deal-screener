@@ -561,11 +561,11 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
     const el = (id) => (els[id] ||= { hidden: false, textContent: '', disabled: false, value: '', dataset: {}, focused: 0, focusedWhileDisabled: 0, focus() { this.focused++; if (this.disabled) this.focusedWhileDisabled++; } });
     globalThis.document = { getElementById: el };
     const tick = () => new Promise(r => setTimeout(r, 0));
-    const world = (answer) => { const w = { opened: [], closed: [], invokes: 0, after: 0, release: null };
+    const world = (answer) => { const w = { opened: [], closed: [], log: [], invokes: 0, after: 0, release: null };
       w.supabase = { auth: { signInWithOtp: async () => ({ error: null }), verifyOtp: async () => ({ data: { user: { id: 'u1' } }, error: null }), signOut: async () => ({}) },
         functions: { invoke: () => { w.invokes++; return new Promise(r => { w.release = () => r(answer); }); } } };
       w.deps = { supabase: w.supabase, email: () => 'aaron@example.com', userId: () => 'u1', signedIn: () => true, paidPlan: () => null,
-        openModal: (id) => w.opened.push(id), closeModal: (id) => w.closed.push(id), afterDeleted: async () => { w.after++; } };
+        openModal: (id) => { w.opened.push(id); w.log.push('open:' + id); }, closeModal: (id) => { if (id === SHEET) w.closed.push(id); w.log.push('close:' + id); }   /* w.closed: closes of the deletion sheet itself */, afterDeleted: async () => { w.after++; } };
       return w; };
     try {
       // a deletion that succeeds
@@ -574,6 +574,13 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
       ok(V.initAccountDeletion(w.deps, true) === true && el('delete-account-row').hidden === false && V.openDeleteAccount(true) === true && w.opened.join() === SHEET
          && el('del-step-confirm').hidden === false && el('del-step-code').hidden === true && el('del-step-close').hidden === true && /a•••@example\.com/.test(el('del-code-note').textContent),
         'D1h switched on, the entry shows and the sheet opens on its confirm step');
+      // Found in the owner's live test (2026-12-22): the entry sits in the account sheet and both sheets share one layer, so this sheet opened
+      // UNDER it and the tap looked dead. The account sheet must close first, every time the sheet opens.
+      ok(w.log.join() === 'close:modal-upgrade,open:' + SHEET, 'D1h2 opening the sheet first closes the account sheet it was opened from (one sheet at a time): ' + w.log.join());
+      { const w2 = world({ data: { ok: true }, error: null }); const d2 = { ...w2.deps, closeModal: () => { throw new Error('no such sheet'); } };
+        V._resetDeletionViewForTests(); V.initAccountDeletion(d2, true);
+        ok(V.openDeleteAccount(true) === true && w2.opened.join() === SHEET, 'D1h3 if closing the account sheet fails, the deletion sheet still opens');
+        V._resetDeletionViewForTests(); V.initAccountDeletion(w.deps, true); w.opened.length = 0; w.log.length = 0; V.openDeleteAccount(true); }
       await V.deleteAccountSendCode();
       ok(el('del-step-code').hidden === false && el('del-step-confirm').hidden === true && el('del-confirm-btn').disabled === false && !el(SHEET).dataset.required, 'D1i after the code is sent the sheet shows the code step, and nothing is locked');
       ok(el('del-code').focused === 1 && el('del-code').focusedWhileDisabled === 0, 'D1i2 the code field takes the keyboard focus once it is enabled again (re-check round 4)');

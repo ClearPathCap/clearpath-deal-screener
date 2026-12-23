@@ -343,6 +343,9 @@ for (const t of ['starter', 'admin', '', undefined]) {
     'P2 web: a "?plan=" visit only remembers the plan and opens the plans sheet (never over another sheet); it starts no checkout and makes no request');
   ok(/want !== 'investor' && want !== 'pro'\) return null/.test(rd0) && /history\.replaceState\(null, '', location\.pathname\)/.test(rd0) && (m.match(/\bhandlePlanLink\(\)/g) || []).length === 2 && /if \(planLink\) return;/.test(m),
     'P2 web: only "investor" or "pro" is accepted, the parameter is removed from the address, it runs once after sign-in state is known, and the first-visit market picker waits');
+  const ap = m.slice(m.indexOf('async function appPayment(op, tier)'), m.indexOf('async function startCheckout(tierName)'));
+  ok(/if \(r\.status === 'opened'\) armPlanRecheck\(\);/.test(ap) && /visibilityState === 'visible' && isSignedIn\(\)\) PAYMENT_DEPS\.sync\(\)/.test(ap) && /if \(_planRecheckArmed\) return;/.test(ap) && !/setCachedTier|localStorage/.test(ap),
+    'P2 app: after the web was opened for a plan, each return to the app re-reads the plan from the SERVER (one listener; nothing is set on the client)');
   ok(PLAT.deepLinkTarget('https://dealfit.clearpathcapfunding.com/?plan=pro') === 'index.html', 'P2 app: a "?plan=" link opened INTO the app is dropped (the app never follows its own purchase link)');
 }
 {

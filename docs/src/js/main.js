@@ -2169,8 +2169,16 @@ const PAYMENT_DEPS = {
   isSignedIn: () => isSignedIn(),
 };
 async function appPayment(op, tier) {
-  try { const m = await import('./payments.js'); return (await m.nativePayment(op, tier, PAYMENT_DEPS)).message; }
+  try { const m = await import('./payments.js'); const r = await m.nativePayment(op, tier, PAYMENT_DEPS); if (r.status === 'opened') armPlanRecheck(); return r.message; }
   catch { return NATIVE_PAYMENT_MESSAGE; }
+}
+// 2026-12-22: the app sent the person to the web to buy or manage a plan. Each time they come back to the app, read the plan
+// from the server again, so a plan bought on the web shows without restarting the app. The server stays the only source of a tier.
+let _planRecheckArmed = false;
+function armPlanRecheck() {
+  if (_planRecheckArmed) return;
+  _planRecheckArmed = true;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isSignedIn()) PAYMENT_DEPS.sync().catch(() => {}); });
 }
 async function startCheckout(tierName) {
   if (!paymentsInApp()) { showToast(await appPayment('purchase', tierName)); return; }   // native-readiness: no Stripe checkout request from the app; the app's adapter (refused until enabled) answers

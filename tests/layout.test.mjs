@@ -66,6 +66,13 @@ ok("tab bar layers above content and below sheets", /z-index:30/.test(tabRule) &
 ok("the four primary tabs keep the showPage contract",
    ['flip', 'rental', 'pipeline', 'guide'].every(t => new RegExp('<button class="nav-btn[^"]*" data-tab="' + t + '"[^>]*onclick="showPage\\(\'' + t + '\',this\\)"').test(html)));
 ok("page content clears the fixed tab bar", /body\{[^}]*padding-bottom:calc\(var\(--tabbar-h\) \+ var\(--safe-bottom\)/.test(css));
+// 3.5.13 (Aaron's Android test, 2026-12-23: the tab bar and the picker's last row sat UNDER the phone's button bar). The Android app shell
+// (Capacitor 8 System Bars, its default "css" handling) sets --safe-area-inset-* on the page because the web engine reports 0 for the button bar
+// on Android 10 to 14. --safe-top / --safe-bottom read that value first and fall back to env(); on the web the shell's variables are unset,
+// so nothing changes there. No rule may read the bottom inset from env() directly any more.
+ok("the safe-area variables read the app shell's value first, then env()",
+   /--safe-top:var\(--safe-area-inset-top,env\(safe-area-inset-top,0px\)\);--safe-bottom:var\(--safe-area-inset-bottom,env\(safe-area-inset-bottom,0px\)\);/.test(css));
+ok("no rule reads the bottom inset from env() directly", (css.match(/env\(safe-area-inset-bottom/g) || []).length === 1);
 ok("no banner JS remains in main.js", !/dev-mode-banner|updateDevModeIndicator\(/.test(mainJs.replace(/\/\/[^\n]*/g, "")));
 
 // 5. The util-bar stays in normal flow — it must scroll under the locked nav,

@@ -1458,3 +1458,7 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .owner-preview-msg{font-size:var(--fs-footnote);color:var(--text-2);min-height:1em}
 .owner-preview-notice{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin:0 0 var(--sp-3);padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-md);background:var(--warn-dim);color:var(--warn);font-size:var(--fs-footnote);font-weight:var(--fw-bold)}
 .owner-preview-notice-end{white-space:nowrap;flex-shrink:0}
+/* The store-review account's password step (reviewSignIn.js): built only for that one address, under the email row. */
+.review-signin{margin-top:8px;flex-wrap:wrap}
+.review-signin input{flex:1 1 100%;height:48px;font-size:16px;text-transform:none;letter-spacing:0}   /* 16px: an iPhone zooms the page on a smaller field */
+.review-signin .btn-redeem{flex:1 1 100%;height:48px}

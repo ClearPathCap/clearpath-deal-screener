@@ -339,7 +339,7 @@ for (const t of ['starter', 'admin', '', undefined]) {
   const m = src('docs/src/js/main.js').replace(/\r\n/g, '\n');
   const fn = m.slice(m.indexOf('function handlePlanLink()'), m.indexOf('// ─── Header tier badge'));
   const rd0 = m.slice(m.indexOf('function readPlanLink()'), m.indexOf('function handlePlanLink()'));
-  ok(fn.length > 50 && !/startCheckout|functions\.invoke|fetch\(|location\.href/.test(fn) && /planIntent\.note\(planLink\)/.test(fn) && /openUpgrade\('plan'\)/.test(fn) && /openUpgrade\('general'\)/.test(fn) && /_openModalCount !== 0\) return/.test(fn) && /Sign in with the email you use in the app\. Your plan attaches to that account\./.test(fn),
+  ok(fn.length > 50 && !/startCheckout|functions\.invoke|fetch\(|location\.href/.test(fn) && /planIntent\.note\(planLink\)/.test(fn) && /openUpgrade\('plan'\)/.test(fn) && /openUpgrade\('general'\)/.test(fn) && /_openModalCount !== 0\) return/.test(fn) && /Sign in with the email you use for DealFit\. Your plan attaches to that account\./.test(fn),
     'P2 web: a "?plan=" visit only remembers the plan and opens the plans sheet (never over another sheet); it starts no checkout and makes no request');
   ok(/want !== 'investor' && want !== 'pro'\) return null/.test(rd0) && /history\.replaceState\(null, '', location\.pathname\)/.test(rd0) && (m.match(/\bhandlePlanLink\(\)/g) || []).length === 2 && /if \(planLink\) return;/.test(m),
     'P2 web: only "investor" or "pro" is accepted, the parameter is removed from the address, it runs once after sign-in state is known, and the first-visit market picker waits');

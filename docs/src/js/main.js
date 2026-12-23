@@ -75,6 +75,7 @@ import { savedDealFor, wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo } from 
 import { TAX_JURISDICTIONS } from './propertyTax.js';
 import { initAccountDeletion, openDeleteAccount, closeDeleteAccount, deleteAccountSendCode, deleteAccountConfirm } from './accountDeletionView.js';   // account deletion: inert until ACCOUNT_DELETION_ENABLED
 import { initInsPlan, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure (Long-Term, BRRRR)
+import { initReviewSignIn } from './reviewSignIn.js';   // the store-review account's password step (appears for that one address only)
 import { initOwnerPreview } from './ownerPreview.js';   // DF-OWNER-01: owner-only Customer Experience Preview (server-verified; renders nothing for anyone else)
 import * as CPZ from './clearpath.js';   // DF-LOCATION: zipState — a ZIP is filled only when it agrees with the parsed state (namespace: test stubs of clearpath.js may lack it)
 
@@ -2283,7 +2284,7 @@ function handlePlanLink() {
   if (!planLink || _openModalCount !== 0) return;
   planIntent.note(planLink);
   // Review round 5, owner note: the link carries no identity, so the plan goes to whichever account signs in here.
-  if (!isSignedIn()) { openUpgrade('general'); showToast('Sign in with the email you use in the app. Your plan attaches to that account.', 6500); return; }
+  if (!isSignedIn()) { openUpgrade('general'); showToast('Sign in with the email you use for DealFit. Your plan attaches to that account.', 6500); return; }
   _planArmed = true;
   openUpgrade('plan');
 }
@@ -3606,6 +3607,14 @@ function refreshRentalTax(type) {
   }
 }
 try { initInsPlan(); } catch (e) { console.warn('Insurance planning figure unavailable:', e); }
+// The store-review account signs in with a password (reviewSignIn.js). Everyone else keeps the emailed code; nothing above changes.
+try {
+  initReviewSignIn({
+    supabase,
+    say: (msg, ok) => showRedeemMsg(document.getElementById('signin-msg'), { ok: !!ok, msg }),
+    afterSignIn: () => { refreshSheetAfterSignIn(); },   // no resume is armed: the review account has nothing to finish
+  });
+} catch (e) { console.warn('Review sign-in unavailable:', e); }
 // Account deletion (inert until ACCOUNT_DELETION_ENABLED). After the server deletes the account the app takes its own sign-out path.
 try {
   initAccountDeletion({

@@ -33,8 +33,9 @@ export function deletionCopy({ email, plan = null, storePlan = null, crmRelayAct
       ? { name: 'Google Play', where: 'Google Play → Payments & subscriptions' }
       : null;
   const keep = ['What we keep: payment records our payment processor must keep for tax and accounting.'];
-  // Review round 3 (2026-12-22), B4, and Clear Path's own account of what it keeps: a one-way fingerprint of the address, never the address.
-  if (crmRelayActive) keep.push('A record that this account was deleted, with a scrambled fingerprint of your email instead of the address, so Clear Path Capital removes your contact details and never emails that address again.');
+  // Owner ruling 2026-12-22 (late night): NO form of the email is kept after a deletion, not even a fingerprint. Someone who later
+  // requests funding or meets Clear Path Capital another way is an ordinary new contact.
+  if (crmRelayActive) keep.push('A record that this account was deleted, with no name or email address. Clear Path Capital removes the contact details it received from DealFit.');
   keep.push('A funding request you already sent to Clear Path Capital stays part of their records; ask them to delete it.');
   return {
     title: 'Delete your DealFit account?',

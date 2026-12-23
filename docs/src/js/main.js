@@ -2282,7 +2282,8 @@ function readPlanLink() {
 function handlePlanLink() {
   if (!planLink || _openModalCount !== 0) return;
   planIntent.note(planLink);
-  if (!isSignedIn()) { openUpgrade('general'); showToast('Sign in first — your plan attaches to your account.'); return; }
+  // Review round 5, owner note: the link carries no identity, so the plan goes to whichever account signs in here.
+  if (!isSignedIn()) { openUpgrade('general'); showToast('Sign in with the email you use in the app. Your plan attaches to that account.', 6500); return; }
   _planArmed = true;
   openUpgrade('plan');
 }

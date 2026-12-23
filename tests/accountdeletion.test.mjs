@@ -12,6 +12,7 @@
 //      test — drives the REAL vendored SDK through the exact requests, on an in-process fake network.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { owner01Only } from './_owner01_repin.mjs';   // DF-OWNER-01 (migration 0029; checkout and portal with one inserted refusal each)
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { register } from 'node:module';
@@ -479,8 +480,11 @@ console.log('— §C migrations 0025 (unapplied) + 0018 (main\'s campaign-slot f
 const migs = readdirSync(join(root, 'supabase/migrations')).filter(f => f.endsWith('.sql')).sort();
 // RE-PINNED 2026-12-22 (a631bfd merged in): 0026 and 0027 (a revoked plan stays revoked; hidden-address sharing is Pro) now follow 0025.
 // Neither names prepare_account_deletion or the campaign slots (their own pins: tests/revokesticks), so C2 to C4 are unchanged.
-ok(migs.slice(-4).join() === '0025_account_deletion.sql,0026_revoke_sticks.sql,0027_share_hidden_pro.sql,0028_deleted_user_events.sql' && migs.filter(f => /account_deletion|campaign_slot_grant_fk/.test(f)).join() === '0018_campaign_slot_grant_fk.sql,0025_account_deletion.sql',
-  'C1 0025 is followed only by 0026, 0027 and 0028, and there is exactly one deletion-support migration and one campaign-slot fix (main\'s 0018)');
+// RE-PINNED 2026-12-22 (DF-OWNER-01 on the main line): 0029, the owner-only preview, now follows 0028. It names neither prepare_account_deletion
+// nor the campaign slots, and its three tables reference accounts ON DELETE CASCADE, so deleting an account is not blocked by it.
+ok(migs.slice(-5).join() === '0025_account_deletion.sql,0026_revoke_sticks.sql,0027_share_hidden_pro.sql,0028_deleted_user_events.sql,0029_owner_customer_preview.sql'
+  && !/prepare_account_deletion|campaign_slot/.test(src('supabase/migrations/0029_owner_customer_preview.sql')) && (src('supabase/migrations/0029_owner_customer_preview.sql').match(/references (auth\.users\(id\)|public\.owner_principals\(user_id\)) on delete cascade/g) || []).length === 3 && migs.filter(f => /account_deletion|campaign_slot_grant_fk/.test(f)).join() === '0018_campaign_slot_grant_fk.sql,0025_account_deletion.sql',
+  'C1 0025 is followed only by 0026, 0027, 0028 and 0029 (whose account references all cascade), and there is exactly one deletion-support migration and one campaign-slot fix (main\'s 0018)');
 const sqlCode = (f) => src('supabase/migrations/' + f).replace(/--[^\n]*/g, '');
 const stmts = (c) => (c.match(/^\s*(delete from|update|insert into|alter table|drop|truncate|create table|create or replace function|create function|grant|revoke)\s+[\w.]+/gim) || []).map(s => s.trim().replace(/\s+/g, ' '));
 const m18code = sqlCode('0025_account_deletion.sql'), m19code = sqlCode('0018_campaign_slot_grant_fk.sql');   // names kept from the branch: m18code = deletion support, m19code = the slot fix
@@ -507,7 +511,11 @@ if (haveBase) {
   // only difference from the base; tests/webhookdeleted and the byte guards pin the rest of the file.
   const hookNow = src('supabase/functions/stripe-webhook/index.ts'), hookBase = execFileSync('git', ['-C', root, 'show', '21c8325:supabase/functions/stripe-webhook/index.ts'], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
   const hookOnlyComment = hookNow.split('migration 0028 lists those events').length === 2 && hookNow.replace('migration 0028 lists those events', () => 'migration 0019 lists those events') === hookBase;
-  ok(all.length > 0 && all.every(l => /^A\t(supabase\/migrations\/0025_account_deletion\.sql|supabase\/functions\/delete-account\/(index\.ts|deletion\.mjs))$/.test(l) || (l === 'M\tsupabase/functions/stripe-webhook/index.ts' && hookOnlyComment)),
+  // Re-pinned 2026-12-22 (DF-OWNER-01): supabase/ may also differ by exactly that re-pin (tests/_owner01_repin.mjs): migration 0029 and its
+  // local-only suite as new pinned files, and ONE inserted refusal in each of checkout and portal.
+  const showBase = (p) => { try { return execFileSync('git', ['-C', root, 'show', '21c8325:' + p], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { return null; } };
+  const ownerOk = (l) => { const p = l.slice(2); return /^[AM]\t/.test(l) && owner01Only(p, () => src(p), () => showBase(p)); };
+  ok(all.length > 0 && all.every(l => /^A\t(supabase\/migrations\/0025_account_deletion\.sql|supabase\/functions\/delete-account\/(index\.ts|deletion\.mjs))$/.test(l) || (l === 'M\tsupabase/functions/stripe-webhook/index.ts' && hookOnlyComment) || ownerOk(l)),
     'C5 against release 3.5.8 plus the database fixes and the deleted-account events change (21c8325) supabase/ only GAINS the three new files, and the webhook differs by one comment word; every migration and other function is byte-identical (' + all.join(' | ') + ')');
 } else ok(true, 'C5 skipped: 21c8325 not in this clone');
 
@@ -597,9 +605,11 @@ ok(c0.plan === '' && c0.store === '' && /saved deals and notes, your market choi
 // Re-pinned 2026-12-22 (owner ruling: no refund on deletion; cancelling instead keeps access through the paid period): the plan line now says both.
 // Re-pinned 2026-12-22 (review round 3, B4): the plan line is true for a paid plan and for a complimentary one, and it keeps the refunds the law requires.
 ok(cP.plan === 'Your Pro plan ends now. If you pay for it, you won’t be charged again, and no refund is given for the time left except where the law requires one. To keep a paid plan through the end of the period you paid for, cancel it instead of deleting your account.' && /doesn’t cancel a subscription bought through the App Store/.test(cP.store), 'D3 a web plan ends now; a store subscription is NOT cancelled by deletion and the copy says where to cancel it');
-// Re-pinned 2026-12-22 (review round 3, B4; Clear Path keeps a one-way fingerprint of the address, never the address).
-ok(!/fingerprint/.test(c0.keep) && /with a scrambled fingerprint of your email instead of the address, so Clear Path Capital removes your contact details and never emails that address again\./.test(cC.keep) && /payment processor must keep/.test(c0.keep) && /ask them to delete it/.test(c0.keep),
-  'D3 the Clear Path sentence appears only when the CRM relay is live, and says a fingerprint is kept, not the address');
+// Re-pinned 2026-12-22, late night (owner ruling: no form of the email is kept after a deletion, not even a fingerprint; the sheet
+// must not promise that the address is never emailed again, because nothing is kept to enforce that).
+ok(!/Clear Path Capital removes/.test(c0.keep) && /A record that this account was deleted, with no name or email address\. Clear Path Capital removes the contact details it received from DealFit\./.test(cC.keep)
+   && !/fingerprint|never emails|hash/i.test(cC.keep + c0.keep) && /payment processor must keep/.test(c0.keep) && /ask them to delete it/.test(c0.keep),
+  'D3 the Clear Path sentence appears only when the CRM relay is live; it says no name or email is kept and promises nothing that needs one');
 const allCopy = JSON.stringify([c0, cP, cC, AD.DELETION_ERRORS]);
 ok(!/anonym|approv|qualif|lend(er|ing)|guarantee/i.test(allCopy) && (allCopy.match(/refund/gi) || []).length === 1 && /no refund is given for the time left except where the law requires one/.test(allCopy), 'D3 no "anonymous" claim (a hashed email is not anonymous), no lending or approval words; the only mention of a refund is that none is given except where the law requires one (owner ruling 2026-12-22; review round 3, B4)');
 ok(/If you already deleted this account, it is gone/.test(AD.DELETION_ERRORS.send) && /If you already deleted this account, it is gone/.test(AD.DELETION_ERRORS.refused) && !/wasn\u2019t deleted/.test(AD.DELETION_ERRORS.refused)

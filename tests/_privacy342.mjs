@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const PRIVACY = 'docs/privacy.html', PLACEHOLDER = '[PUBLICATION DATE]';
-export const PRIVACY_SHA256 = 'fe64256dbb6896097434ded92c23a02160e48c8ff68eba0fc2b42da076d0ebc3';   // with the placeholder in the Effective Date
+export const PRIVACY_SHA256 = '683f9bed5517065abf4bd49f186a85461cf95010a2b1c4060d7bf11a2ad7cff7';   // with the placeholder in the Effective Date
 export const TEXT_FIRST_DAY = '2026-12-22';   // the first day this text could have been published
 const SLOT = /(<p class="legal-effective">Effective Date: )([^<]*)(<\/p>)/g;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

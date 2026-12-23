@@ -94,7 +94,16 @@ export function deleteAccountConfirm() {
 export function initAccountDeletion(d, enabled = ACCOUNT_DELETION_ENABLED) {
   deps = d;
   if (!enabled) return false;
-  try { if (new URLSearchParams(location.search).get('delete') === '1') sessionStorage.setItem(INTENT_KEY, '1'); } catch { /* no storage: the entry in the sheet still works */ }
+  // The link is read once and then removed from the address (review round 9, L2): a reload, or the next person to sign in on this tab,
+  // must not get the sheet again. The intent itself is single use (takeIntent).
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('delete') === '1') {
+      sessionStorage.setItem(INTENT_KEY, '1');
+      q.delete('delete'); const rest = q.toString();
+      history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    }
+  } catch { /* no storage: the entry in the sheet still works */ }
   // The entry sits inside #account-row, which the sign-in code shows only to a signed-in account, so switching it on is
   // enough. A "?delete=1" visitor gets the sheet as soon as that row appears (signed in already, or right after sign-in).
   // The sign-in code itself is not touched: this only watches the row it shows.
@@ -105,6 +114,10 @@ export function initAccountDeletion(d, enabled = ACCOUNT_DELETION_ENABLED) {
   tryIntent();
   return true;
 }
+
+// A visitor who came by the deletion link and is NOT signed in (review round 9, L3): true until the sheet has opened once. main.js asks
+// once sign-in state is known, and then opens the sign-in sheet with one line saying why.
+export function deleteIntentPending(enabled = ACCOUNT_DELETION_ENABLED) { return !!enabled && takeIntent(false); }
 
 // Tests only: forget the module's state between cases.
 export function _resetDeletionViewForTests() { deps = null; flow = null; working = null; }

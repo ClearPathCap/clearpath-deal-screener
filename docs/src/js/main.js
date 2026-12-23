@@ -73,7 +73,7 @@ import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';   // underwriting audit C1
 import { stateOptions, toStateCode, stateName, zipFromAddress, cleanZip, cleanCounty, locationStatus, countiesFor, placeSuggestions, splitCityState, countySuggestion, zipCountyLookup, zipCountyData, loadZipCounty, addressGuess, nearPlace } from './location.js';   // DF-LOCATION (owner direction 2026-12-10)
 import { savedDealFor, wsReveal, wsOpen, wsClose, wsPick, wsRecalc, wsGo } from './pipeline.js';   // 3.5.0: update-in-place label and wholesaler sharing (kept off the first import block, which dealparity D5 measures)
 import { TAX_JURISDICTIONS } from './propertyTax.js';
-import { initAccountDeletion, openDeleteAccount, closeDeleteAccount, deleteAccountSendCode, deleteAccountConfirm } from './accountDeletionView.js';   // account deletion: inert until ACCOUNT_DELETION_ENABLED
+import { initAccountDeletion, openDeleteAccount, closeDeleteAccount, deleteAccountSendCode, deleteAccountConfirm, deleteIntentPending } from './accountDeletionView.js';   // account deletion: inert until ACCOUNT_DELETION_ENABLED
 import { initInsPlan, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure (Long-Term, BRRRR)
 import { initReviewSignIn } from './reviewSignIn.js';   // the store-review account's password step (appears for that one address only)
 import { initOwnerPreview } from './ownerPreview.js';   // DF-OWNER-01: owner-only Customer Experience Preview (server-verified; renders nothing for anyone else)
@@ -2863,6 +2863,7 @@ function initOnboarding() {
   // the first-launch picker would cover it before any value. The inline "Pick Market" chip stays,
   // and the picker simply reappears on the next plain visit (nothing is stored).
   if (toolLink) return;
+  if (deleteLinkVisit) return;   // the public deletion page's link: the picker waits for a plain visit
   if (planLink) return;     // 2026-12-22: a visitor sent by the app's plans sheet asked for the plans; the picker waits for a plain visit
   if (sharedOpen) return;   // 3.5.2: a visitor who opened a shared deal asked to see that deal; the picker waits for a plain visit
   if (localStorage.getItem('primaryMarket') || localStorage.getItem('onboardingSkipped')) return;
@@ -3043,6 +3044,9 @@ renderGuideMarketIntel();   // item 4: build region intel from selected markets
 // /?tool=<name>: open that analyzer and strip the parameter. Nothing is
 // prefilled, stored or opened as a modal; an unknown name is ignored. The
 // first-launch market picker also waits for the next plain visit (Commercial C1).
+// The public deletion page's link (/?delete=1): the visit is about that, so the first-launch market picker waits (review round 9, L3).
+// Read here, before anything rewrites the address; accountDeletionView.js keeps the intent and removes the parameter.
+const deleteLinkVisit = (() => { try { return new URLSearchParams(location.search).get('delete') === '1'; } catch { return false; } })();
 const planLink = readPlanLink();   // 2026-12-22: a "?plan=" link from the iPhone app's plans sheet
 const toolLink = consumeToolLink();
 if (toolLink) {
@@ -3165,6 +3169,8 @@ initAuthAndEntitlement().then(() => {
   renderAuthChip();
   if (!showPendingAuthLink()) resumePendingSignIn();   // overnight A
   handlePlanLink();   // 2026-12-22: a "?plan=" link from the iPhone app, once sign-in state is known
+  // The deletion link, signed out: say what to do. Signed in, accountDeletionView.js has already opened its sheet.
+  if (deleteLinkVisit && !isSignedIn() && deleteIntentPending() && _openModalCount === 0) { openUpgrade('general'); showToast('Sign in to delete your account.', 6500); }
 });
 
 // Keep the (account-scoped) pipeline in step with auth: pull it from the server on

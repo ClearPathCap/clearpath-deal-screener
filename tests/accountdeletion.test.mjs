@@ -522,7 +522,7 @@ if (haveBase) {
 
 // ─── §D the client flow ──────────────────────────────────────────────────────
 // The public deletion page (Google Play requires one). Pinned whole: a changed word is a reviewed change.
-ok(createHash('sha256').update(src('docs/delete-account.html'), 'utf8').digest('hex') === 'bd4acc3c184f8de914c0b0b737e2e8c88303da7e174d44a6015cbb30cc342165', 'D0 docs/delete-account.html is the reviewed page, byte for byte');
+ok(createHash('sha256').update(src('docs/delete-account.html'), 'utf8').digest('hex') === 'f7872dc37a19f5fe30e78b20006bcc90b3f2ea8a38ef7882eaf4636895cc65b2', 'D0 docs/delete-account.html is the reviewed page, byte for byte');
 { const pg = src('docs/delete-account.html');
   ok(/<a href="\.\/\?delete=1">Open DealFit to delete my account<\/a>/.test(pg) && /Delete account permanently/.test(pg) && /support@clearpathcapfunding\.com/.test(pg) && /href="privacy\.html"/.test(pg) && /href="terms\.html"/.test(pg)
      && !/<script|<form|<input/i.test(pg) && /a record that the account was deleted, with no name or email address/.test(pg) && /an opt-out you gave Clear Path Capital separately/.test(pg),
@@ -544,7 +544,7 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
   ok(JSON.stringify(viewUsers) === JSON.stringify(['docs/src/js/main.js']), 'D1b2 only main.js imports the sheet module (' + viewUsers.join(', ') + ')');
   ok(/<div id="delete-account-row" class="del-entry" hidden>/.test(html) && html.indexOf('id="delete-account-row"') > html.indexOf('<div id="account-row" style="display:none">') && html.indexOf('id="delete-account-row"') < html.indexOf('id="redeem-block"'),
     'D1c the entry ships hidden, inside the signed-in row of the Account sheet');
-  ok(/if \(!enabled\) return false;\n  try \{ if \(new URLSearchParams/.test(view) && /export function openDeleteAccount\(enabled = ACCOUNT_DELETION_ENABLED\) \{\n  if \(!enabled \|\| !deps \|\| !deps\.signedIn\(\)\) return false;/.test(view),
+  ok(/if \(!enabled\) return false;\n  \/\/ The link is read once and then removed from the address/.test(view) && /export function openDeleteAccount\(enabled = ACCOUNT_DELETION_ENABLED\) \{\n  if \(!enabled \|\| !deps \|\| !deps\.signedIn\(\)\) return false;/.test(view),
     'D1d switched off, start-up returns before it shows the entry or reads the link, and the sheet refuses to open');
   const V = await import('../docs/src/js/accountDeletionView.js');
   ok(V.initAccountDeletion({ signedIn: () => true }, false) === false && V.openDeleteAccount(false) === false, 'D1e run for real with the switch passed as off: start-up does nothing and the sheet does not open, even for a signed-in account');
@@ -605,6 +605,31 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
       const p3 = V.deleteAccountConfirm(); await tick(); await tick(); w.release(); await p3;
       ok(el('del-msg').textContent === 'Your account was deleted.' && w.after === 1, 'D1p B2: when another request already deleted the account, this one says it was deleted');
     } finally { globalThis.document = realDoc; V._resetDeletionViewForTests(); }
+    // The public page's link, "?delete=1" (review round 9, L2 and L3), run for real against a stand-in address bar and tab storage.
+    { const realLoc = Object.getOwnPropertyDescriptor(globalThis, 'location'), realHist = Object.getOwnPropertyDescriptor(globalThis, 'history'), realSS = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+      const put = (k, v) => Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
+      const restore = (k, d) => { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; };
+      const mk = (search) => { const loc = { pathname: '/', search, hash: '' }, store = new Map(), hist = [];
+        put('location', loc); put('history', { replaceState: (a, b, u) => { hist.push(u); const i = u.indexOf('?'); loc.search = i < 0 ? '' : u.slice(i); } });
+        put('sessionStorage', { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) });
+        globalThis.document = { getElementById: () => null }; return { loc, store, hist }; };
+      try {
+        let signedIn = false; const opened = [];
+        const d = { signedIn: () => signedIn, supabase: {}, email: () => 'a@example.test', userId: () => UID, paidPlan: () => null, openModal: (id) => opened.push(id), closeModal: () => {}, afterDeleted: () => {} };
+        let w = mk('?delete=1&tool=flip'); V._resetDeletionViewForTests();
+        ok(V.initAccountDeletion(d, true) === true && w.hist.length === 1 && w.hist[0] === '/?tool=flip' && w.loc.search === '?tool=flip' && V.deleteIntentPending(true) === true && opened.length === 0,
+          'D1q the deletion link is read once and removed from the address (another parameter stays); signed out, nothing opens and the intent waits');
+        ok(V.deleteIntentPending(false) === false, 'D1q … and with the switch passed as off there is no intent to act on');
+        signedIn = true; const first = V.openDeleteAccount(true);
+        ok(first === true && V.deleteIntentPending(true) === false, 'D1r once the sheet has opened the intent is used up: a reload or the next sign-in on this tab does not reopen it');
+        w = mk('?delete=2'); V._resetDeletionViewForTests(); V.initAccountDeletion(d, true);
+        ok(w.hist.length === 0 && V.deleteIntentPending(true) === false, 'D1s any other value is ignored and the address is left alone');
+        w = mk('?delete=1'); V._resetDeletionViewForTests(); V.initAccountDeletion(d, false);
+        ok(w.hist.length === 0 && w.store.size === 0, 'D1t with the switch passed as off the link is neither read nor removed');
+      } finally { restore('location', realLoc); restore('history', realHist); restore('sessionStorage', realSS); globalThis.document = realDoc; V._resetDeletionViewForTests(); } }
+    ok(/const deleteLinkVisit = \(\(\) => \{ try \{ return new URLSearchParams\(location\.search\)\.get\('delete'\) === '1'; \} catch \{ return false; \} \}\)\(\);\nconst planLink = readPlanLink\(\);/.test(mainJs)
+       && /if \(deleteLinkVisit\) return;/.test(mainJs) && /if \(deleteLinkVisit && !isSignedIn\(\) && deleteIntentPending\(\) && _openModalCount === 0\) \{ openUpgrade\('general'\); showToast\('Sign in to delete your account\.', 6500\); \}/.test(mainJs),
+      'D1u main.js: a deletion-link visit skips the first-visit market picker, and a signed-out visitor gets the sign-in sheet with one line saying why (never over another sheet)');
   }
   ok((html.match(/id="modal-delete-account"/g) || []).length === 1 && /<div class="modal" role="dialog" aria-modal="true" aria-labelledby="del-title">/.test(html) && /id="del-code"[^>]*autocomplete="one-time-code"/.test(html)
      && /<div id="del-msg" class="redeem-msg" role="status" aria-live="polite"><\/div>/.test(html), 'D1h the sheet is a titled modal dialog with a one-time-code field and a spoken status line'); }

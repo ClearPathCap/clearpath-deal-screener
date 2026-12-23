@@ -22,6 +22,10 @@ ok(privacyDated(root), `R4 the date belongs to this text and this release: not b
 ok(!app.includes('id="signin-notice"') || (/<h3>Your Contact Record at Clear Path Capital<\/h3>/.test(html) && /You can stop marketing email at any time with the unsubscribe link/.test(html)),
   'R5 the sign-in notice is never there without the privacy text that covers it');
 ok(!/PUBLICATION DATE|\[[A-Z ]{6,}\]/.test([app, rd('docs/terms.html'), rd('docs/shared.html'), rd('docs/src/js/main.js')].join('\n')), 'R6 no other served page holds a placeholder');
+// Review round 9, L5: on the release that first carries this text, BOTH legal pages are dated the release day itself; moving only
+// version.json to another day turns this red.
+{ const termsDay = (rd('docs/terms.html').match(/<p class="legal-effective">Effective Date: ([^<]+)<\/p>/) || [])[1] || '';
+  ok(v.version !== '3.5.10' || (isoDay(page.dates[0]) === v.released && isoDay(termsDay) === v.released), `R4b release 3.5.10 dates the Privacy Policy and the Terms on its own release day (${v.released}; privacy ${page.dates[0]}; terms ${termsDay})`); }
 // The deletion text and the switch travel together: the page says what is removed and kept, and the app offers the deletion.
 ok(/<strong>If you delete your DealFit account, Clear Path Capital removes the contact details it holds only because of your DealFit registration\.<\/strong>/.test(html)
    && !/Clear Path Capital keeps this contact record, including your email address/.test(html) && /^export const ACCOUNT_DELETION_ENABLED = true;/m.test(rd('docs/src/js/accountDeletion.js')),

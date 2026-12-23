@@ -101,7 +101,7 @@ export function initAccountDeletion(d, enabled = ACCOUNT_DELETION_ENABLED) {
     if (q.get('delete') === '1') {
       sessionStorage.setItem(INTENT_KEY, '1');
       q.delete('delete'); const rest = q.toString();
-      history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+      history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);   // the entry's own state stays: the view stack's Back-button marker lives there (re-check round 10, N1)
     }
   } catch { /* no storage: the entry in the sheet still works */ }
   // The entry sits inside #account-row, which the sign-in code shows only to a signed-in account, so switching it on is

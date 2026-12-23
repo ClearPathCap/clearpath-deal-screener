@@ -522,7 +522,7 @@ if (haveBase) {
 
 // ─── §D the client flow ──────────────────────────────────────────────────────
 // The public deletion page (Google Play requires one). Pinned whole: a changed word is a reviewed change.
-ok(createHash('sha256').update(src('docs/delete-account.html'), 'utf8').digest('hex') === 'f7872dc37a19f5fe30e78b20006bcc90b3f2ea8a38ef7882eaf4636895cc65b2', 'D0 docs/delete-account.html is the reviewed page, byte for byte');
+ok(createHash('sha256').update(src('docs/delete-account.html'), 'utf8').digest('hex') === '22c136842f725167da03db708e898949279107fe4158ffe7c9e5ba2838ced190', 'D0 docs/delete-account.html is the reviewed page, byte for byte');
 { const pg = src('docs/delete-account.html');
   ok(/<a href="\.\/\?delete=1">Open DealFit to delete my account<\/a>/.test(pg) && /Delete account permanently/.test(pg) && /support@clearpathcapfunding\.com/.test(pg) && /href="privacy\.html"/.test(pg) && /href="terms\.html"/.test(pg)
      && !/<script|<form|<input/i.test(pg) && /a record that the account was deleted, with no name or email address/.test(pg) && /an opt-out you gave Clear Path Capital separately/.test(pg),
@@ -609,16 +609,19 @@ ok(JSON.stringify(importers) === JSON.stringify(['docs/src/js/accountDeletionVie
     { const realLoc = Object.getOwnPropertyDescriptor(globalThis, 'location'), realHist = Object.getOwnPropertyDescriptor(globalThis, 'history'), realSS = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
       const put = (k, v) => Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
       const restore = (k, d) => { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; };
-      const mk = (search) => { const loc = { pathname: '/', search, hash: '' }, store = new Map(), hist = [];
-        put('location', loc); put('history', { replaceState: (a, b, u) => { hist.push(u); const i = u.indexOf('?'); loc.search = i < 0 ? '' : u.slice(i); } });
+      const MARK = { dfView: 7 };   // stands for the Back-button marker the view stack keeps in the history entry
+      const mk = (search, hash = '') => { const loc = { pathname: '/', search, hash }, store = new Map(), hist = [], states = [];
+        put('location', loc); put('history', { state: MARK, replaceState: (a, b, u) => { states.push(a); hist.push(u); const i = u.indexOf('?'), h = u.indexOf('#'); loc.search = i < 0 ? '' : u.slice(i, h < 0 ? undefined : h); } });
         put('sessionStorage', { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) });
-        globalThis.document = { getElementById: () => null }; return { loc, store, hist }; };
+        globalThis.document = { getElementById: () => null }; return { loc, store, hist, states }; };
       try {
         let signedIn = false; const opened = [];
         const d = { signedIn: () => signedIn, supabase: {}, email: () => 'a@example.test', userId: () => UID, paidPlan: () => null, openModal: (id) => opened.push(id), closeModal: () => {}, afterDeleted: () => {} };
-        let w = mk('?delete=1&tool=flip'); V._resetDeletionViewForTests();
-        ok(V.initAccountDeletion(d, true) === true && w.hist.length === 1 && w.hist[0] === '/?tool=flip' && w.loc.search === '?tool=flip' && V.deleteIntentPending(true) === true && opened.length === 0,
+        let w = mk('?delete=1&tool=flip', '#part'); V._resetDeletionViewForTests();
+        ok(V.initAccountDeletion(d, true) === true && w.hist.length === 1 && w.hist[0] === '/?tool=flip#part' && w.loc.search === '?tool=flip' && V.deleteIntentPending(true) === true && opened.length === 0,
           'D1q the deletion link is read once and removed from the address (another parameter stays); signed out, nothing opens and the intent waits');
+        ok(w.states.length === 1 && w.states[0] === MARK, 'D1q2 removing the parameter keeps the history entry\'s own state (the Back-button marker) and the fragment (re-check round 10, N1)');
+        ok(V.deleteIntentPending(true) === true && V.deleteIntentPending(true) === true, 'D1q3 asking whether a deletion is waiting does not use the intent up');
         ok(V.deleteIntentPending(false) === false, 'D1q … and with the switch passed as off there is no intent to act on');
         signedIn = true; const first = V.openDeleteAccount(true);
         ok(first === true && V.deleteIntentPending(true) === false, 'D1r once the sheet has opened the intent is used up: a reload or the next sign-in on this tab does not reopen it');

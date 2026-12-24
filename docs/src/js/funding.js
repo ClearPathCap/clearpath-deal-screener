@@ -40,6 +40,9 @@ export function buildCpcUrl(deal) {
                 // BRR-06 (owner ruling 2026-12-21): a BRRRR's purchase (bridge) loan, amount in dollars, rate and points
                 // in whole percents. Present only on a BRRRR with a purchase loan entered.
                 acqLoan:'acqLoan', acqRate:'acqRate', acqPoints:'acqPoints',
+                // Short-term rental (2026-12-24): yearly revenue at 100% occupancy in whole dollars, and occupancy as a percent.
+                // Present only on a short-term hand-off, each only when usable.
+                strRevenueAnnual:'strRevenueAnnual', strOccupancyPct:'strOccupancyPct',
                 screenerNoi:'screenerNoi', screenerDscr:'screenerDscr',
                 screenerCashFlowAnnual:'screenerCashFlowAnnual', screenerCashFlowMonthly:'screenerCashFlowMonthly',
                 screenerCapRate:'screenerCapRate', screenerVerdict:'screenerVerdict' };

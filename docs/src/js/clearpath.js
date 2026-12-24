@@ -299,6 +299,19 @@ function econHandoff(r) {
 
 // ─── Normalize an analyzer result into the CPC deal-param object ──────────────
 // Numbers raw integers (no commas/$). Address passed whole — URLSearchParams encodes.
+// Short-term hand-off (2026-12-24). Revenue: a finite figure of at least one whole dollar, rounded; anything else is omitted.
+function strRevenueHandoff(v) {
+  if (v == null || v === '' || typeof v === 'boolean') return undefined;
+  const n = Math.round(+v);
+  return Number.isFinite(n) && n >= 1 && n <= 999999999999 ? n : undefined;
+}
+// Occupancy: a finite percent above 0 and at most 100, kept to two decimals (the form reads no more); anything else is omitted.
+function strOccupancyHandoff(v) {
+  if (v == null || v === '' || typeof v === 'boolean') return undefined;
+  const n = Math.round(+v * 100) / 100;
+  return Number.isFinite(n) && n > 0 && n <= 100 ? n : undefined;
+}
+
 function buildDealParams(r) {
   const { city, state } = addressHandoff(r);   // A1: structured fields first, parser fallback for pre-A1 records
   if (r.type === 'flip') {
@@ -398,6 +411,11 @@ function buildDealParams(r) {
     hoaStatus: hoaBasisHandoff(monthlyHoaHandoff(r.hoa)),
     ptype:   optionalPtypeHandoff(r.ptype),      // A4: only when supplied
     units:   optionalUnitsHandoff(r.units),      // A4: only when supplied
+    // Clear Path funding form part 2 (key names confirmed by the owner 2026-12-24): a short-term request states its income the
+    // way the analysis holds it. Two ADDITIVE keys: the yearly revenue at 100% occupancy in whole dollars, and the occupancy
+    // as a percent above 0 and at most 100 (two decimals at most). Each is sent only when usable; never repaired, never 0.
+    strRevenueAnnual: strRevenueHandoff(r.rent),
+    strOccupancyPct:  strOccupancyHandoff(r.occ),
     addr:    r.addr || undefined,
     city, state,
     purpose: 'str',

@@ -148,7 +148,7 @@ console.log('— §3 STR —');
   const p = paramsOf(u);
   eq(p.annualUtilities, '1200', '3: STR handoff carries annualUtilities=1200');
   eq(p.purpose, 'str', 'purpose str'); eq(p.exit, 'hold', 'exit hold');
-  eq(keysOf(u), 'addr,annualUtilities,city,exit,loan,pp,purpose,src,state', 'STR key set = banked set + annualUtilities only (no other economics added)');
+  eq(keysOf(u), 'addr,annualUtilities,city,exit,loan,pp,purpose,src,state,strOccupancyPct,strRevenueAnnual', 'STR key set = banked set + annualUtilities + the two short-term income keys of 2026-12-24 (§14), nothing else');
   eq(viaPipeline(r, 3), u, 'STR pipeline path identical');
   eq(Math.round(s.util), 1200, 'STR engine carried util (canonical expense calc)');
 }
@@ -265,7 +265,7 @@ console.log('— §11 Wave A · A2: STR states its HOA basis (2026-09-06) —');
   const p0 = paramsOf(viaAnalyzer(strRec(0)));
   eq(p0.hoaStatus, 'none', '§11 [A2] a $0-HOA STR analysis states none (confirmed zero — the explicit default)');
   eq(p0.monthlyHoa, '0', '§11 [A2] monthlyHoa travels as "0" (same wire as LTR/BRRRR)');
-  eq(keysOf(viaAnalyzer(strRec(0))), 'addr,annualUtilities,city,exit,hoaStatus,loan,monthlyHoa,pp,purpose,src,state', '§11 [A2] STR key set = banked 10 + monthlyHoa + hoaStatus, nothing else');
+  eq(keysOf(viaAnalyzer(strRec(0))), 'addr,annualUtilities,city,exit,hoaStatus,loan,monthlyHoa,pp,purpose,src,state,strOccupancyPct,strRevenueAnnual', '§11 [A2] STR key set = banked 10 + monthlyHoa + hoaStatus + the two short-term income keys (§14), nothing else');
   const p150 = paramsOf(viaPipeline(strRec(150), 40));
   eq(p150.hoaStatus, 'applies', '§11 [A2] a positive STR HOA states applies'); eq(p150.monthlyHoa, '150', '§11 [A2] the monthly amount travels (CPC converts ×12 once)');
   eq(viaPipeline(strRec(150), 40), viaAnalyzer(strRec(150)), '§11 [A2] analyzer and pipeline paths build the identical STR URL');
@@ -278,7 +278,7 @@ console.log('— §11 Wave A · A2: STR states its HOA basis (2026-09-06) —');
   const lNeg = ltrResult({ ...ORANGE_IN, down: 25, util: 0 }); lNeg.hoa = -5;
   ok(!('monthlyHoa' in paramsOf(viaPipeline(lNeg, 46))), '§11 [A2] the same law now holds for LTR / BRRRR: a negative saved HOA ships no amount');
   const pLegacy = paramsOf(viaPipeline(strRec(undefined), 42));
-  eq(pLegacy.hoaStatus, undefined, '§11 [A2] legacy STR record: no token'); eq(keysOf(viaPipeline(strRec(undefined), 42)), 'addr,annualUtilities,city,exit,loan,pp,purpose,src,state', '§11 [A2] legacy STR key set is byte-identical to the pre-A2 contract');
+  eq(pLegacy.hoaStatus, undefined, '§11 [A2] legacy STR record: no token'); eq(keysOf(viaPipeline(strRec(undefined), 42)), 'addr,annualUtilities,city,exit,loan,pp,purpose,src,state,strOccupancyPct,strRevenueAnnual', '§11 [A2] legacy STR key set is the pre-A2 contract plus the two short-term income keys (§14): still no HOA keys');
   const s150 = STR.computeStr({ price: 400000, rent: 90000, down: 0.2, occ: 0.65, mgmt: 0.03, pm: 0.08, tax: 4000, maint: 2000, furnish: 15000, tgtCoc: 6, interestRate: 0.0675, util: 0, hoa: 150 });
   const s0 = STR.computeStr({ price: 400000, rent: 90000, down: 0.2, occ: 0.65, mgmt: 0.03, pm: 0.08, tax: 4000, maint: 2000, furnish: 15000, tgtCoc: 6, interestRate: 0.0675, util: 0 });
   ok(Math.abs((s0.noi - s150.noi) - 1800) < 1e-9, '§11 [A2] the engine charges HOA exactly once, annualized (150 × 12 = 1,800 off NOI)');
@@ -292,7 +292,7 @@ console.log('— §12 Wave A · A4: optional property facts on STR / F&F — unk
   // Blank facts (the analyzer stores null) → no keys, never a default.
   const pS = paramsOf(viaAnalyzer(strRec({ ptype: null, units: null })));
   ok(!('ptype' in pS) && !('units' in pS) && !('band' in pS), '§12 [A4] STR with unknown type / units sends no ptype, units or band (never SFR / 1)');
-  eq(keysOf(viaAnalyzer(strRec({ ptype: null, units: null }))), 'addr,annualUtilities,city,exit,hoaStatus,loan,monthlyHoa,pp,purpose,src,state', '§12 [A4] STR key set unchanged when the facts are unknown');
+  eq(keysOf(viaAnalyzer(strRec({ ptype: null, units: null }))), 'addr,annualUtilities,city,exit,hoaStatus,loan,monthlyHoa,pp,purpose,src,state,strOccupancyPct,strRevenueAnnual', '§12 [A4] STR key set gains no property fact when the facts are unknown');
   const pF = paramsOf(viaAnalyzer(flipRec({ ptype: null, units: null })));
   ok(!('ptype' in pF) && !('units' in pF) && !('band' in pF), '§12 [A4] F&F with unknown type / units sends no ptype, units or band');
   eq(keysOf(viaAnalyzer(flipRec({ ptype: null, units: null }))), 'addr,arv,city,exit,loan,pp,purpose,rehab,src,state', '§12 [A4] F&F contract (minus tier, C2) unchanged when the facts are unknown');
@@ -307,7 +307,7 @@ console.log('— §12 Wave A · A4: optional property facts on STR / F&F — unk
   ok(!('ptype' in paramsOf(viaPipeline(strRec({ ptype: '   ' }), 56))), '§12 [A4] a whitespace type is omitted');
   // Pre-A4 records (no keys at all) behave exactly as before.
   const legacy = strRec({}); delete legacy.ptype; delete legacy.units;
-  eq(keysOf(viaPipeline(legacy, 57)), 'addr,annualUtilities,city,exit,hoaStatus,loan,monthlyHoa,pp,purpose,src,state', '§12 [A4] a pre-A4 STR record keeps its key set');
+  eq(keysOf(viaPipeline(legacy, 57)), 'addr,annualUtilities,city,exit,hoaStatus,loan,monthlyHoa,pp,purpose,src,state,strOccupancyPct,strRevenueAnnual', '§12 [A4] a pre-A4 STR record gains no property fact');
   // LTR / BRRRR are untouched by A4 (their type / units law was already in force).
   const pL = paramsOf(viaPipeline(ltrResult({ ...ORANGE_IN, down: 25, util: 0 }), 58));
   eq(pL.ptype, 'SFR', '§12 [A4] LTR still sends its selected type'); eq(pL.units, '1', '§12 [A4] LTR still sends its unit count'); eq(pL.band, '1-4', '§12 [A4] LTR still sends band');
@@ -510,6 +510,54 @@ console.log('— §13 Wave A · A1: City / State — hardened parser (prefer bla
   eq((cpSrc.replace(/\/\/[^\n]*/g, '').match(/parseCityState\(r\.addr\)/g) || []).length, 1, '§13 the address is parsed directly in exactly one place — the helper\'s pre-A1 fallback');
   const ltrSrc = readFileSync(join(ROOT, 'docs', 'src', 'js', 'ltr.js'), 'utf8'), brrrSrc = readFileSync(join(ROOT, 'docs', 'src', 'js', 'brrr.js'), 'utf8');
   ok(/\.\.\.addressHandoff\(info\)/.test(ltrSrc) && /\.\.\.addressHandoff\(info\)/.test(brrrSrc), '§13 the 9+ referral handoffs carry the structured City / State (they used to send addr only)');
+}
+
+// RE-PIN 2026-12-24: the five short-term key-set pins above gained strOccupancyPct and strRevenueAnnual. Reason: Clear Path's funding
+// form part 2 reads a short-term request's income as yearly revenue at full occupancy plus occupancy (owner ruling 2026-12-22;
+// key names confirmed 2026-12-24). The keys are additive: a receiver that does not know them ignores them. §14 pins the new behaviour.
+console.log('— §14 short-term rental states its income (Clear Path funding form part 2, key names confirmed 2026-12-24) —');
+{
+  const strRec = (extra) => ({ type: 'rental', addr: '5 Shore Rd, Wilmington NC 28401', price: 400000, down: 20, rent: 90000, occ: 65, mgmt: 3, pm: 8, tax: 4000, taxStatus: 'valid', maint: 2000, furnish: 15000, util: 0, hoa: 0,
+    tgtCoc: 6, interestRate: 0.0675, cashflow: 1000, coc: 5, capRate: 6, noi: 30000, debt: 25000, downAmt: 80000, dscr: 1.2, verdict: 'x', cls: 'warm', hot: false, ...extra });
+  const pA = paramsOf(viaAnalyzer(strRec()));
+  eq(pA.strRevenueAnnual, '90000', '§14 the yearly revenue at 100% occupancy travels in whole dollars (the figure in the Annual revenue box)');
+  eq(pA.strOccupancyPct, '65', '§14 the occupancy travels as a percent');
+  eq(viaPipeline(strRec(), 70), viaAnalyzer(strRec()), '§14 analyzer and pipeline paths build the identical URL');
+  // The receiver's own readers (clearpath-capital-site app/_lib/shortTermRental.ts: handoffStrRevenue, parseStrOccupancy).
+  const cpcRevenue = (s) => /^\d{1,12}(\.\d+)?$/.test(s) && Math.round(Number(s)) > 0;
+  const cpcOccupancy = (s) => /^\d{1,3}(\.\d{1,2})?$/.test(s) && Number(s) > 0 && Number(s) <= 100;
+  for (const [rent, occ, wantRev, wantOcc] of [[90000, 65, '90000', '65'], [90000.6, 62.5, '90001', '62.5'], [1, 100, '1', '100'], [123456, 62.333, '123456', '62.33'], [50000, 33.3, '50000', '33.3'], [50000, 0.5, '50000', '0.5'], ['90000', '65', '90000', '65']]) {
+    const p = paramsOf(viaPipeline(strRec({ rent, occ }), 71));
+    eq(p.strRevenueAnnual, wantRev, `§14 revenue ${rent} is sent as ${wantRev}`); eq(p.strOccupancyPct, wantOcc, `§14 occupancy ${occ} is sent as ${wantOcc}`);
+    ok(cpcRevenue(p.strRevenueAnnual) && cpcOccupancy(p.strOccupancyPct), `§14 ${wantRev} / ${wantOcc} are values the Clear Path form reads`);
+  }
+  // Unusable figures are left out, never repaired and never sent as 0; the other key still travels.
+  for (const occ of [0, -5, 150, 100.01, 'abc', '', null, undefined, NaN, Infinity, true, 0.004]) {
+    const p = paramsOf(viaPipeline(strRec({ occ }), 72));
+    ok(!('strOccupancyPct' in p) && p.strRevenueAnnual === '90000', `§14 occupancy ${String(occ)} is omitted; the revenue still travels`);
+  }
+  for (const rent of [0, -90000, 0.4, 'abc', '', null, undefined, NaN, Infinity, true, 1e13]) {
+    const p = paramsOf(viaPipeline(strRec({ rent }), 73));
+    ok(!('strRevenueAnnual' in p) && p.strOccupancyPct === '65', `§14 revenue ${String(rent)} is omitted; the occupancy still travels`);
+  }
+  // A record saved before 3.5.2 could hold occupancy 0 for a blank box (the analysis ran at 65%): the hand-off does not guess it.
+  const old = strRec(); delete old.occ;
+  eq(keysOf(viaPipeline(old, 74)), 'addr,annualUtilities,city,exit,hoaStatus,loan,monthlyHoa,pp,purpose,src,state,strRevenueAnnual', '§14 a record with no occupancy sends the revenue alone');
+  // Nothing else about a short-term hand-off moved, and no other deal type carries the keys.
+  const pS = paramsOf(viaPipeline(strRec(), 75));
+  eq(pS.purpose, 'str', '§14 purpose is still str'); eq(pS.exit, 'hold', '§14 exit is still hold'); eq(pS.loan, '320000', '§14 the loan is unchanged'); ok(!('monthlyRent' in pS) && !('dscr' in pS), '§14 no monthly rent or DSCR is sent for a short-term rental (Clear Path derives the booked monthly figure itself)');
+  const pL = paramsOf(viaPipeline(ltrResult({ ...ORANGE_IN, down: 25, util: 0 }), 76));
+  ok(!('strRevenueAnnual' in pL) && !('strOccupancyPct' in pL), '§14 a long-term rental sends neither key');
+  const pF = paramsOf(viaPipeline({ type: 'flip', addr: '12 Orange St, Bridgeport CT 06604', ask: 200000, rep: 50000, arv: 400000, loan: 180000, rent: 90000, occ: 65 }, 77));
+  ok(!('strRevenueAnnual' in pF) && !('strOccupancyPct' in pF), '§14 a Fix & Flip sends neither key, even with stray rent / occupancy on the record');
+  const pB = paramsOf(viaPipeline({ type: 'brrr', addr: '12 Orange St, Bridgeport CT 06604', price: 200000, rehabTotal: 50000, arv: 400000, refiLoan: 300000, rent: 2500, occ: 65, units: 1 }, 78));
+  ok(!('strRevenueAnnual' in pB) && !('strOccupancyPct' in pB), '§14 a BRRRR sends neither key');
+  const cpSrc = readFileSync(join(ROOT, 'docs', 'src', 'js', 'clearpath.js'), 'utf8'), fuSrc = readFileSync(join(ROOT, 'docs', 'src', 'js', 'funding.js'), 'utf8');
+  eq((cpSrc.match(/strRevenueAnnual: strRevenueHandoff\(r\.rent\),/g) || []).length, 1, '§14 the revenue key is built in exactly one place');
+  eq((cpSrc.match(/strOccupancyPct:  strOccupancyHandoff\(r\.occ\),/g) || []).length, 1, '§14 the occupancy key is built in exactly one place');
+  ok(cpSrc.indexOf('strRevenueAnnual: strRevenueHandoff') > cpSrc.indexOf('// Rental — STR is the active rental product'), '§14 both keys live in the short-term branch');
+  ok(/strRevenueAnnual:'strRevenueAnnual', strOccupancyPct:'strOccupancyPct',/.test(fuSrc), '§14 the URL builder passes both keys under the confirmed names');
+  eq(new URL(FU.buildCpcUrl({ pp: 400000, loan: 320000, purpose: 'str', exit: 'hold' })).searchParams.has('strRevenueAnnual'), false, '§14 the URL builder adds nothing when the keys are absent');
 }
 
 console.log(`\nhandoffutil: ${pass} passed, ${fail} failed`);

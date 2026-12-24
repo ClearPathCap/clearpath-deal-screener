@@ -42,7 +42,7 @@ export const UW1_SWAPS = {
 "                units:'units', band:'band',\n                // Economics carried so CPC displays the screener's operator-view math"
 ],
 [
-"                loanRate:'loanRate', amortYears:'amortYears', pointsPct:'pointsPct', closingPct:'closingPct',\n                // BRR-06 (owner ruling 2026-12-21): a BRRRR's purchase (bridge) loan, amount in dollars, rate and points\n                // in whole percents. Present only on a BRRRR with a purchase loan entered.\n                acqLoan:'acqLoan', acqRate:'acqRate', acqPoints:'acqPoints',\n                screenerNoi:'screenerNoi', screenerDscr:'screenerDscr',",
+"                loanRate:'loanRate', amortYears:'amortYears', pointsPct:'pointsPct', closingPct:'closingPct',\n                // BRR-06 (owner ruling 2026-12-21): a BRRRR's purchase (bridge) loan, amount in dollars, rate and points\n                // in whole percents. Present only on a BRRRR with a purchase loan entered.\n                acqLoan:'acqLoan', acqRate:'acqRate', acqPoints:'acqPoints',\n                // Short-term rental (2026-12-24): yearly revenue at 100% occupancy in whole dollars, and occupancy as a percent.\n                // Present only on a short-term hand-off, each only when usable.\n                strRevenueAnnual:'strRevenueAnnual', strOccupancyPct:'strOccupancyPct',\n                screenerNoi:'screenerNoi', screenerDscr:'screenerDscr',",
 "                loanRate:'loanRate', amortYears:'amortYears', pointsPct:'pointsPct', closingPct:'closingPct',\n                screenerNoi:'screenerNoi', screenerDscr:'screenerDscr',"
 ],
 // AUDIT-350 docs/src/js/funding.js END
@@ -50,12 +50,20 @@ export const UW1_SWAPS = {
 "docs/src/js/clearpath.js": [
 // AUDIT-350 docs/src/js/clearpath.js BEGIN
 [
+"// Numbers raw integers (no commas/$). Address passed whole — URLSearchParams encodes.\n// Short-term hand-off (2026-12-24). Revenue: a finite figure of at least one whole dollar, rounded; anything else is omitted.\nfunction strRevenueHandoff(v) {\n  if (v == null || v === '' || typeof v === 'boolean') return undefined;\n  const n = Math.round(+v);\n  return Number.isFinite(n) && n >= 1 && n <= 999999999999 ? n : undefined;\n}\n// Occupancy: a finite percent above 0 and at most 100, kept to two decimals (the form reads no more); anything else is omitted.\nfunction strOccupancyHandoff(v) {\n  if (v == null || v === '' || typeof v === 'boolean') return undefined;\n  const n = Math.round(+v * 100) / 100;\n  return Number.isFinite(n) && n > 0 && n <= 100 ? n : undefined;\n}\n\nfunction buildDealParams(r) {",
+"// Numbers raw integers (no commas/$). Address passed whole — URLSearchParams encodes.\nfunction buildDealParams(r) {"
+],
+[
 "      units:   optionalUnitsHandoff(r.units),      // A4: only when supplied\n      // 3.5.5: the square footage the investor entered for the repair estimate, a positive whole number, only when entered\n      // (the Clear Path form reads `sqft` since 2026-12-22; anything else is left out, never sent as 0).\n      sqft:    Number.isFinite(+r.sqft) && +r.sqft >= 1 ? Math.round(+r.sqft) : undefined,\n      addr:    r.addr || undefined,",
 "      units:   optionalUnitsHandoff(r.units),      // A4: only when supplied\n      addr:    r.addr || undefined,"
 ],
 [
 "      loanRate: r.refiRate, amortYears: r.refiAmort, closingPct: r.reficost,\n      // BRR-06 (owner ruling 2026-12-21, \"Yes, both loans\"): a BRRRR request covers the purchase (bridge) loan as well as the\n      // refinance. Three ADDITIVE keys, sent only when the investor entered a purchase loan; `loan` stays the refinance, so\n      // today's CPC form (which reads its own named keys and ignores the rest) behaves exactly as before.\n      ...(r.acqLoan > 0 ? { acqLoan: Math.round(r.acqLoan), acqRate: r.acqRate, acqPoints: r.acqPoints } : {}),\n      addr:    r.addr || undefined,",
 "      loanRate: r.refiRate, amortYears: r.refiAmort, closingPct: r.reficost,\n      addr:    r.addr || undefined,"
+],
+[
+"    units:   optionalUnitsHandoff(r.units),      // A4: only when supplied\n    // Clear Path funding form part 2 (key names confirmed by the owner 2026-12-24): a short-term request states its income the\n    // way the analysis holds it. Two ADDITIVE keys: the yearly revenue at 100% occupancy in whole dollars, and the occupancy\n    // as a percent above 0 and at most 100 (two decimals at most). Each is sent only when usable; never repaired, never 0.\n    strRevenueAnnual: strRevenueHandoff(r.rent),\n    strOccupancyPct:  strOccupancyHandoff(r.occ),\n    addr:    r.addr || undefined,",
+"    units:   optionalUnitsHandoff(r.units),      // A4: only when supplied\n    addr:    r.addr || undefined,"
 ],
 [
 "    'Assumed Rate / Amortization: ' + r.rate + '% / ' + r.amort + ' yr',\n    'Property Taxes (annual): ' + (tStat === INS_MISSING ? 'Pending' : '$' + Math.round(r.tax).toLocaleString()) + '   Insurance (annual' + (r.insPlan ? ', planning figure, est.' : '') + '): ' + (insStatus === INS_MISSING ? 'Pending' : insStatus === INS_EXPLICIT_ZERO ? '$0 — confirm' : '$' + Math.round(r.ins).toLocaleString()),\n    (r.util > 0 ? 'Owner-Paid Utilities (annual): $' + Math.round(r.util).toLocaleString() : null),",

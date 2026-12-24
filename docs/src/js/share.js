@@ -3,6 +3,7 @@
 import { fmt, pct } from './format.js';
 import { getDeals, pipelineSaveInFlight } from './storage.js';
 import { toStored, isAddressHidden } from './wholesale.js';
+import { repIsEstimate } from './dealStats.js';   // handoff 2026-12-24 F3
 import { supabase } from './supabaseClient.js';
 import { noteServerResult, serverUnreachable } from './connectivity.js';
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
@@ -64,8 +65,8 @@ export async function openShareApp() {
 // the OS share sheet's contact picker. The redesign:
 //   A. navigator.share environments → the OS share sheet directly (Messages,
 //      recent contacts, Mail — whatever the OS exposes). No contacts access.
-//   B. everywhere else → a clean fallback: Copy Share Link / Email / Copy Deal
-//      Summary. The sms: protocol is GONE from the deal path.
+//   B. everywhere else → a clean fallback: Copy Share Link / Text message (copies the message) / WhatsApp / Email /
+//      Copy Deal Summary. The sms: protocol is GONE from the deal path.
 // The message is concise opportunity copy carrying a deal-specific read-only
 // link (server-minted opaque token, migration 0014) instead of the analysis
 // dump; the recipient views the deal without an account.
@@ -131,6 +132,17 @@ export async function shareDeal(id) {
       icon: shareIconSVG('copy'), name: 'Copy Share Link', desc: isAddressHidden(own) ? 'A read-only view. The address is hidden' : 'A read-only view of this deal',
       action: () => { navigator.clipboard.writeText(url); window.showToast && window.showToast('Share link copied'); closeModal('modal-share-deal'); },
     } : null,
+    // Handoff 2026-12-24 F8 (owner: "Yes, build them"): a deal can go out by text or WhatsApp from this sheet too. Text copies the
+    // ready-to-send message for the person's own texting app: the sms: protocol stays out of this path (on a Windows desktop it
+    // dead-ends in "Pick an app", UX wave finding 5), and a phone reaches Messages through the share sheet above.
+    {
+      icon: shareIconSVG('copy'), name: 'Text message', desc: 'Copies a ready-to-send message. Paste it into your texting app',
+      action: () => { navigator.clipboard.writeText(fullMsg); window.showToast && window.showToast('Message copied. Paste it into your texting app.', 3200); closeModal('modal-share-deal'); },
+    },
+    {
+      icon: shareIconSVG('whatsapp'), name: 'WhatsApp', desc: 'Pick the contact in WhatsApp',
+      href: 'https://wa.me/?text=' + encodeURIComponent(fullMsg),
+    },
     {
       icon: shareIconSVG('email'), name: 'Email', desc: 'Send to your partner or lender',
       href: 'mailto:?subject=' + encodeURIComponent('Deal: ' + deal.name) + '&body=' + encodeURIComponent(fullMsg),
@@ -173,7 +185,7 @@ export function buildDealSummaryText(d) {
   if (d.type === 'flip') {
     lines.push('FIX & FLIP ANALYSIS');
     lines.push((data.ws === true ? 'Price to you: ' : 'Asking: ') + money(data.ask) + '  |  ARV: ' + money(data.arv));
-    lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : ''));
+    lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : '') + (repIsEstimate(data) ? ' (planning estimate)' : ''));
     { const d = data; lines.push('Financing: ' + ((d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)' : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash')); }   // 2026-12-10: the financing mode travels with the deal
     lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));
     lines.push('Max offer (' + (data.self ? '75' : '70') + '% rule): ' + money(data.maxOffer));

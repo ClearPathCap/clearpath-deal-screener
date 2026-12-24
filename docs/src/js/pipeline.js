@@ -2,6 +2,7 @@
 
 import { fmt, pct, escapeHtml, parseComma } from './format.js';
 import { buildDealStats as dealStats, freshDealStats, cashLeftStat } from './dealStats.js';
+import { keptInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3
 import { isAddressHidden, neutralDealName, wholesaleFee, buyerPrice, applyWholesaleChoice, sheetStartsHidden, sheetPending, repairsOf, ownsRepairs } from './wholesale.js';
 import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the plain-words bottom line (loan, cash, monthly cost, what is left)
 import { getDeals, saveDeals, hydratePipeline, pipelineLoadState, pipelineLoadFailure, PIPELINE_ALLOWANCE } from './storage.js';
@@ -1074,6 +1075,10 @@ export async function saveDealEdits(id) {
     marginOfSafety, stressedProfit, verdict, cls, hot: cls === 'hot',
   };
   if (zeroEntered.length) newData.zeroEntered = zeroEntered; else delete newData.zeroEntered;   // RF-P1: optional provenance, never left stale
+  // Handoff 2026-12-24 F3: a figure changed in this editor is the investor's now, so its "assumed" tag goes; an untouched one keeps
+  // its tag; a repair budget the estimator owns is a planning estimate.
+  { const tags = keptInputSrc(old, newData); if (repSource === 'estimator') tags.rep = 'estimate'; else if (rep !== old.rep) delete tags.rep;
+    if (Object.keys(tags).length) newData.inputSrc = tags; else delete newData.inputSrc; }
   // The mode the form was saved in: percentages (kept or chosen) or a dollar loan (kept or chosen).
   if (keepPct) { newData.loanMode = 'pct'; newData.levPurchase = levPurchase; newData.levRehab = levRehab; }
   else { delete newData.loanMode; delete newData.levPurchase; delete newData.levRehab; }

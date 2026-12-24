@@ -7,7 +7,7 @@
   --warn:#ffb547;--warn-dim:rgba(255,181,71,0.1);
   --danger:#ff6b6b;--danger-dim:rgba(255,107,107,0.1);
   --info:#57c4ff;--info-dim:rgba(87,196,255,0.1);
-  --font:'Inter',system-ui,sans-serif;--mono:'DM Mono',monospace;
+  --font:'Inter',system-ui,sans-serif;--mono:'Inter',system-ui,sans-serif;
 }
 /* ═══ DEALFIT DESIGN SYSTEM — TOKENS (design-system wave, 2026-11-24) ═════════
    One source for type, space, shape, touch, layers and motion. The full
@@ -19,8 +19,8 @@
 :root{
   /* Text roles beyond the palette: secondary text that passes 4.5:1 on --bg and
      --surface (#9a9a9a was already used ad hoc), and the placeholder tone. */
-  --text-2:#9a9a9a;--placeholder:#8a8a8a;   /* 5.3:1 on --surface; values stay --text in DM Mono */
-  /* Type scale — 8 steps. Inter for UI text (owner, 2026-12-24; Syne before), DM Mono for numbers and values. */
+  --text-2:#9a9a9a;--placeholder:#8a8a8a;   /* 5.3:1 on --surface; values stay --text */
+  /* Type scale — 8 steps. Inter for UI text and for numbers (owner, 2026-12-24; Syne and DM Mono before); figures are tabular, see the rule after body. */
   --fs-eyebrow:10px;   /* uppercase section eyebrows only */
   --fs-caption:11px;   /* hints, footnotes, tab labels */
   --fs-footnote:12px;  /* secondary copy */
@@ -68,6 +68,9 @@
    the fixed tab bar below (browser focus-scrolling honours it). */
 html{background:var(--bg);scroll-padding-top:calc(var(--appbar-h) + var(--safe-top) + var(--sp-4));scroll-padding-bottom:calc(var(--tabbar-h) + var(--safe-bottom) + var(--sp-4));-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;max-width:500px;margin:0 auto;padding-bottom:calc(var(--tabbar-h) + var(--safe-bottom) + var(--sp-10));padding-top:env(safe-area-inset-top);-webkit-font-smoothing:antialiased}
+/* Numbers are set in Inter too (owner, 2026-12-24: "Yes, build them"; DM Mono before). Tabular figures keep money and percentages in
+   even columns, as the monospaced face did. Form controls do not inherit it, so they are named. */
+body,input,select,textarea,button{font-variant-numeric:tabular-nums}
 /* <body> keeps the status-bar inset for every page that uses this stylesheet (legal, SEO, shared). The app bar
    pulls itself up over it (negative margin) and carries the inset as its own padding instead, so when it sticks
    at top:0 its background covers the status bar. No :has() needed (older iOS / Firefox lack it). */
@@ -543,7 +546,7 @@ select{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='htt
   #signin-email,#signin-code{font-size:16px}
   #signin-email,#signin-email-step .btn-redeem-fixed,#signin-code-step .btn-redeem-fixed{height:48px}
   /* Side by side, the 150px action left the field 112px of text width for a
-     133px placeholder (measured at 375px, 16px DM Mono): "YOU@EMAIL.COM" was
+     133px placeholder (measured at 375px, 16px DM Mono, the number face until 2026-12-24): "YOU@EMAIL.COM" was
      clipped mid-word, and at the old 13px it was already clipping. Wrapping the
      row gives the field the modal's full width and makes the primary free
      action a full-width tap target — which is what it now is. */
@@ -711,7 +714,7 @@ input.input-invalid{border-color:var(--danger)!important}
 input.auto-filled{border-color:var(--accent)!important;transition:border-color .3s}
 
 /* PLACEHOLDER COLOR — example values must never read as entered values
-   (banked UX item 4): entered values render in DM Mono at --text; analyzer
+   (banked UX item 4): entered values render in the number face at --text; analyzer
    placeholders render in the UI face, regular weight, at --placeholder, and the
    markup prefixes pure examples with "e.g.". Modals (sign-in) keep their face. */
 input::placeholder,textarea::placeholder{color:var(--placeholder)!important;opacity:1}
@@ -951,6 +954,9 @@ button.deal-badge{font-family:var(--font)}
 .firstlook .fl-list .fl-v{font-family:var(--mono);text-align:right;color:var(--text)}
 .firstlook .fl-src{display:block;font-family:var(--font);font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:#9a9a9a}
 .firstlook .fl-src.assumed{color:var(--warn)}
+/* Handoff 2026-12-24 F3: the same mark on the shared page, beside a figure that was an estimate or a starting value. */
+.src-tag{display:inline-block;margin-left:6px;font-family:var(--font);font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--warn);white-space:nowrap}
+.src-note{margin-top:8px;font-size:12px;line-height:1.45;color:var(--text-2)}
 .firstlook .fl-missing{font-size:12px;line-height:1.5;color:#9a9a9a;margin-top:8px}
 .firstlook .fl-missing:empty{display:none}
 .firstlook .fl-open{display:block;width:100%;min-height:44px;margin-top:10px;background:transparent;border:1px solid var(--border-strong);border-radius:8px;color:var(--text);font-family:var(--font);font-size:12px;font-weight:700;letter-spacing:.04em;cursor:pointer}
@@ -1008,7 +1014,7 @@ button.deal-badge{font-family:var(--font)}
 .use-estimate{color:var(--accent)}
 .picker-back{margin-bottom:0}
 
-/* ── Inputs ── one control height and radius; DM Mono for values. */
+/* ── Inputs ── one control height and radius; the number face (--mono) for values. */
 .field select,.field input[type=number],.field input[type=text],.field input[type=tel]{border-radius:var(--r-sm)}
 input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0 3px var(--accent-dim)}
 
@@ -1309,7 +1315,7 @@ body.beginner-mode .gterm:focus-visible{outline:2px solid var(--accent);outline-
 .gterm-row{display:block;margin:0 0 8px}
 .gterm-row[hidden]{display:none}
 .gterm-k{display:block;font-size:11px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--text-2,#9aa4b2);margin-bottom:2px}
-.gterm-ex .gterm-v{font-family:'DM Mono',ui-monospace,monospace;font-size:12.5px}
+.gterm-ex .gterm-v{font-family:var(--mono);font-size:12.5px}
 .gterm-foot{margin:6px 0 0;font-size:11px;color:var(--text-2,#9aa4b2)}
 .gexp-btn{display:none;background:none;border:0;padding:4px 0;margin:0;color:var(--accent);font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:28px;text-align:left}
 body.beginner-mode .gexp>.gexp-btn{display:inline-block}

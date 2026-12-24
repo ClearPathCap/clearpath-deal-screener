@@ -66,6 +66,7 @@ import { pendingSave, createPlanIntent, saveResumeDecision,
          RESUME_DROP_MSG, RESUME_WAIT_MSG, RESUME_SAVED_MSG } from './resumeIntent.js';   // Commercial C2: finish the task that needed sign-in
 import { undoRepairEstimate, refreshUseEstimateLabel, clearRepairNote } from './repair.js';
 import { refreshFlipHolding, HOLD_ITEM_IDS, setFlipHoldingFrozen, setFlipDealMarket, getFlipDealMarket, flipCarryIsEstimate, getFlipMarket } from './flip.js';
+import { setFlipSavedSources } from './flip.js';   // handoff 2026-12-24 F3 (its own line: the lines above are pinned)
 import { suggestMarket, dealMarketPlan, METRO_PLACES } from './dealMarket.js';
 import { initUwSteps, touchSelects, uwRefresh, uwShow } from './uwSteps.js';
 import { peSwitchFinMode, pctConsistent } from './pipeline.js';
@@ -520,6 +521,7 @@ function reviewDeal(id, shared) {
   //    lacks resets to the analyzer default.
   const filled = [];
   if (type === 'flip' && typeof resetLoanMode === 'function') resetLoanMode();   // review r1 H1: the saved loan is written into a plain dollar box
+  if (type === 'flip' && typeof setFlipSavedSources === 'function') setFlipSavedSources(data.inputSrc);   // handoff 2026-12-24 F3: which of its inputs were assumed comes back with the deal
   for (const [fid, key, kind, statusKey] of REVIEW_FIELDS[type]) {
     if (reviewSetField(fid, data[key], kind, statusKey ? data[statusKey] : undefined)) filled.push(fid);
     else reviewResetField(fid, kind);
@@ -593,7 +595,7 @@ function reviewDeal(id, shared) {
   // 5. Banner + Save → "Update Saved Deal".  6. Wait for the user.
   const banner = document.getElementById(type + '-review-banner');
   if (banner) {
-    banner.innerHTML = `<strong>Reviewing “${escapeHtml(deal.name || '')}”</strong> — review the saved inputs, then analyze with current DealFit. Your saved deal will not change until you tap <strong>Update Saved Deal</strong>. <button type="button" class="review-cancel" onclick="cancelDealReview('${type}')">Cancel review</button>`;
+    banner.innerHTML = `<strong>Reviewing “${escapeHtml(deal.name || '')}”</strong> — review the saved inputs, then analyze with current DealFit. Your saved deal will not change until you tap <strong>Update Saved Deal</strong>. <button type="button" class="review-cancel" onclick="cancelReviewAndClear('${type}')">Cancel review</button>`;
     if (shared) { banner.innerHTML = '<strong>Shared with you.</strong> These are the sender’s numbers. Change anything, then tap Analyze. Nothing here is saved unless you save it.'; if (banner.dataset) banner.dataset.shared = '1'; }
     banner.style.display = 'block';
   }
@@ -620,6 +622,16 @@ function cancelDealReview(type) {
   releaseReviewProtection(type);
   return { status: 'cancelled' };
 }
+// Handoff 2026-12-24 F7 (owner: "Yes, build them"): the Cancel review BUTTON also empties the analyzer. Left on the form, the
+// reviewed deal's numbers, with any edits made during the review, read as a fresh entry with nothing to say where they came from.
+// clearNewDeal releases the protections and opens Step 1; the saved deal is never touched. (cancelDealReview alone still leaves the
+// values: the account-switch and delete paths rely on that.)
+function cancelReviewAndClear(type) {
+  cancelDealReview(type);
+  clearNewDeal(type);
+  try { window.scrollTo(0, 0); } catch { /* not in a browser */ }
+  return { status: 'cancelled', cleared: true };
+}
 function releaseReviewProtection(type) {
   // Ending or cancelling a review releases the protections the PREFILL set —
   // userEdited and the A1 explicitBlank marker (verification corrective, pass 2)
@@ -639,6 +651,7 @@ function releaseReviewProtection(type) {
   }
   reviewPrefilledIds[type] = [];
   if (type === 'flip') { const s = document.getElementById('self-reno'); if (s && s.dataset) delete s.dataset.reviewPrefill; }   // DF-P1
+  if (type === 'flip' && typeof setFlipSavedSources === 'function') setFlipSavedSources(null);   // F3: the tags leave with the review
 }
 // 3.5.1 "Share as a wholesaler": the buyer's price was changed in the sheet, so the saved deal is run again at that price
 // through the SAME steps a person takes by hand (Review & Re-analyze, Analyze, Update Saved Deal). Nothing is recalculated
@@ -2941,6 +2954,7 @@ Object.assign(window, {
   peSwitchFinMode,   // 2026-12-10: the editor's explicit financing-mode switch
   reviewDeal,
   cancelDealReview,
+  cancelReviewAndClear,   // handoff 2026-12-24 F7: the banner's Cancel review button
   // repair-provenance corrective: governed self-toggle swap + explicit estimator re-adopt
   dealEditSelfToggled,
   dealEditUseEstimate,

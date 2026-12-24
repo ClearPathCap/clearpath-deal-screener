@@ -45,7 +45,7 @@ Deal Screener is co-branded as a Clear Path Capital tool. Working title: **"Deal
 Existing color palette is already aligned:
 - Background: `#0a0a0a` (matches Clear Path dark theme)
 - Accent: `#b8ff57` lime-green (already matches Clear Path mark)
-- Type: Inter (text; Syne until 2026-12-24) + DM Mono (numbers)
+- Type: Inter for text and numbers, tabular figures (Syne and DM Mono until 2026-12-24)
 
 Brand elements to add:
 - Clear Path logo in header or footer

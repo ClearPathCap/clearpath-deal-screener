@@ -8,6 +8,7 @@ import { RF_TAX_FALLBACK_PCT } from './rapidFire.js';
 import { updateRepairRangesForMarket, repairEstimateSnapshot, clearRepairNote } from './repair.js';
 import { maybeShowFundingButton } from './clearpath.js';
 import { showBottomLine } from './bottomLine.js';
+import { cleanInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3: which inputs were assumed travels with the saved deal
 import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,
          flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';
 
@@ -182,6 +183,10 @@ let _presetText = { 'f-carry': null, 'f-target': null };
 // the property's address is in a different place from the market behind its holding cost and profit target.
 let _presetMarket = null;
 let _adoptedTarget = null;
+// Handoff 2026-12-24 F3: the tags of the saved (or shared) deal now on the form. Read only for a field that still holds its
+// review prefill, so a figure the investor retypes is theirs again. Set by reviewDeal, emptied when the review ends.
+let _savedSrc = {};
+export function setFlipSavedSources(m) { _savedSrc = cleanInputSrc(m); }
 
 export function getLastFlipResult() { return lastFlipResult; }
 // Saved-deal review: entering a review invalidates the last result so an
@@ -434,14 +439,15 @@ export function analyzeFlip() {
   const fieldDefault = (id) => { const x = document.getElementById(id); return x && x.defaultValue != null ? String(x.defaultValue) : ''; };
   const flag = (id, k) => { const x = document.getElementById(id); return !!(x && x.dataset && x.dataset[k]); };
   const FL_IDS = ['f-hold', 'f-cc1', 'f-cc2', 'f-carry', 'f-target', 'f-rate', 'f-points'];
-  renderFlipFirstLook(flipFirstLookModel({
+  const flModel = flipFirstLookModel({
     used: { hold, cc1: cc1 * 100, cc2: cc2 * 100, carry, target, rate: rate * 100, points: points * 100, loan, rep, self, financed, levPurchase, levRehab },
     raw: Object.fromEntries(FL_IDS.map(id => [id, fieldRaw(id)])),
     defaults: Object.fromEntries(FL_IDS.map(id => [id, fieldDefault(id)])),
     userEdited: Object.fromEntries(FL_IDS.map(id => [id, flag(id, 'userEdited')])),
     // A saved-deal review prefill marks fields userEdited (to protect them from
     // presets) AND reviewPrefill; a real keystroke clears reviewPrefill.
-    prefilled: Object.fromEntries(FL_IDS.concat(['f-loan', 'self-reno', 'f-lev-p', 'f-lev-r']).map(id => [id, flag(id, 'reviewPrefill')])),
+    prefilled: Object.fromEntries(FL_IDS.concat(['f-loan', 'self-reno', 'f-lev-p', 'f-lev-r', 'f-rep']).map(id => [id, flag(id, 'reviewPrefill')])),
+    savedSrc: _savedSrc,   // F3: a prefilled figure keeps the tag its saved deal carried
     legacyZero: Object.fromEntries(FL_IDS.map(id => [id, !flag(id, 'zeroEntered')])),   // RF-P1 / 7j: a zero without positive entry provenance
     // Rapid Fire carry-over: a loan made from its DEFAULT loan percent is a DealFit default, not the user's entry.
     assumedLoan: flag('f-loan', 'rfDefault'),
@@ -451,7 +457,11 @@ export function analyzeFlip() {
     cls,
     addr, state: lastFlipResult.state, ptype,
     shared: (() => { const b = document.getElementById('flip-review-banner'); return !!(b && b.dataset && b.dataset.shared); })(),   // 3.5.5
-  }));
+  });
+  // F3: the record keeps which of its inputs were assumed (never the investor's own entries), so a review and the shared page can say so.
+  { const tags = {}; for (const i of flModel.items) if (i.assumed) tags[i.key] = i.src;
+    const kept = cleanInputSrc(tags); if (Object.keys(kept).length) lastFlipResult.inputSrc = kept; }
+  renderFlipFirstLook(flModel);
   refreshFlipSummaries();
 
   const r = document.getElementById('flip-results');
@@ -502,22 +512,25 @@ const FL_SRC = { entry: 'Your entry', adopted: 'DealFit suggestion you adopted',
 // Not counted as assumptions: the user's own entry or adopted choice, and a
 // saved deal's value (its origin is unknown — the lead asks the user to confirm it).
 const FL_NOT_ASSUMED = new Set(['entry', 'adopted', 'saved']);
-export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, legacyZero = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype, shared = false }) {
+export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited = {}, prefilled = {}, legacyZero = {}, presetText = {}, adoptedTarget = null, assumedLoan = false, repSource, cls, addr, state, ptype, shared = false, savedSrc = {} }) {
   // 3.5.5: `shared` = the form was filled from a shared link, so a prefilled value is the SENDER's: "the shared deal".
   const savedDeal = shared ? 'the shared deal' : 'your saved deal';
   const pctTxt = (v) => (Math.round(v * 100) / 100) + '%';
+  const FL_KEY = { 'f-target': 'target', 'f-hold': 'hold', 'f-carry': 'carry', 'f-cc1': 'cc1', 'f-cc2': 'cc2', 'f-rate': 'rate', 'f-points': 'points' };
+  const carried = new Set();   // F3: inputs whose tag came with the saved deal
   const sourceOf = (id, { marketDriven = false } = {}) => {
     const r = String(raw[id] ?? '').trim();
     if (!(FLIP_ZERO_OK.includes(id) && isExplicitZero(r) && !legacyZero[id]) && (r === '' || !(parseComma(r) > 0))) return 'default';       // the analyzer's `||` fallback stood in (RF-P1: never for an entered zero; a legacy saved zero keeps the fallback)
     if (id === 'f-target' && adoptedTarget != null && r === String(adoptedTarget)) return 'adopted';
-    if (prefilled[id]) return 'saved';                              // review prefill: never claimed as typed
+    if (prefilled[id]) { const t = savedSrc[FL_KEY[id]]; if (t) { carried.add(FL_KEY[id]); return t; } return 'saved'; }   // review prefill: never claimed as typed; F3: it keeps the tag it was saved with
     if (userEdited[id]) return 'entry';
     if (marketDriven && presetText[id] != null && r === String(presetText[id])) return 'market';
     return r === String(defaults[id] ?? '') ? 'default' : 'entry';
   };
   const items = [];
-  const add = (key, label, value, src) => items.push({ key, label, value, src, source: src === 'saved' && shared ? 'From the shared deal' : FL_SRC[src], assumed: !FL_NOT_ASSUMED.has(src) });
+  const add = (key, label, value, src) => items.push({ key, label, value, src, source: src === 'saved' && shared ? 'From the shared deal' : carried.has(key) ? FL_SRC[src] + ', from ' + savedDeal : FL_SRC[src], assumed: !FL_NOT_ASSUMED.has(src) });
   if (repSource === 'estimator') add('rep', 'Repair budget', fmt(used.rep), 'estimate');
+  else if (prefilled['f-rep'] && savedSrc.rep === 'estimate') { carried.add('rep'); add('rep', 'Repair budget', fmt(used.rep), 'estimate'); }   // F3: a saved estimator budget stays a planning estimate in review
   add('target', 'Min Profit Target', fmt(used.target), sourceOf('f-target', { marketDriven: true }));
   add('hold', 'Hold period', used.hold + ' mo', sourceOf('f-hold'));
   { const cs = sourceOf('f-carry', { marketDriven: true });   // 2026-12-10: the holding cost DealFit writes is this property's planning estimate
@@ -528,7 +541,7 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
   // "From your saved deal", like every other prefilled value. L3 (law §5): every
   // loan figure carries "(est.)".
   if (used.financed) {
-    add('loan', 'Loan amount', fmt(Math.round(used.loan)) + (used.levPurchase != null ? ' (' + used.levPurchase + '% of purchase + ' + used.levRehab + '% of rehab)' : '') + ' (est.)', used.levPurchase != null ? (prefilled['f-lev-p'] || prefilled['f-lev-r'] ? 'saved' : 'entry') : prefilled['f-loan'] ? 'saved' : assumedLoan ? 'default' : 'entry');   // review r1 L4: a percentage loan is the percentages' source
+    add('loan', 'Loan amount', fmt(Math.round(used.loan)) + (used.levPurchase != null ? ' (' + used.levPurchase + '% of purchase + ' + used.levRehab + '% of rehab)' : '') + ' (est.)', used.levPurchase != null ? (prefilled['f-lev-p'] || prefilled['f-lev-r'] ? 'saved' : 'entry') : prefilled['f-loan'] ? (savedSrc.loan ? (carried.add('loan'), savedSrc.loan) : 'saved') : assumedLoan ? 'default' : 'entry');   // review r1 L4: a percentage loan is the percentages' source
     add('rate', 'Loan rate (interest-only)', pctTxt(used.rate) + ' (est.)', sourceOf('f-rate'));
     add('points', 'Points', pctTxt(used.points) + ' (est.)', sourceOf('f-points'));
   } else {

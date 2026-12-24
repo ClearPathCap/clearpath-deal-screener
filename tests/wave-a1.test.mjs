@@ -39,6 +39,7 @@ const STUBS = {
     export const redeemServerCode = async () => ({ ok: false, msg: '' });
     export const syncEntitlement = async () => 'starter';`,
   'flip.js': `export const getLastFlipResult = () => globalThis.__lastResults.flip;
+    export const setFlipSavedSources=()=>{};
     export const analyzeFlip=()=>{},setFlipPreset=()=>{},resetFlip=()=>{},getFlipMarket=()=>({}),clearLastFlipResult=()=>{},refreshFlipSummaries=()=>{},openFlipDetails=()=>{},flipCarryForMarket=()=>900,isExplicitZero=()=>false,FLIP_ZERO_OK=[],flipZeroEntered=()=>false,markFlipLegacyZeros=()=>{},refreshFlipHolding=()=>null,HOLD_ITEM_IDS={},setFlipHoldingFrozen=()=>{},setFlipDealMarket=()=>{},getFlipDealMarket=()=>null,flipCarryIsEstimate=()=>false;`,   // RF-P1 legacy-zero correction: main.js imports these
   'rental.js': `export const getLastRentalResult = () => globalThis.__lastResults.rental;
     export const analyzeRental=()=>{},setRentalPreset=()=>{},resetRental=()=>{},clearLastRentalResult=()=>{},strMarketStart=()=>null;`,   // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): main.js imports strMarketStart

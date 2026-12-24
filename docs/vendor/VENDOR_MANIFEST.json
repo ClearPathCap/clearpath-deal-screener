@@ -63,21 +63,14 @@
       "version": "5.3.2",
       "license": "OFL-1.1",
       "integrity": "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="
-    },
-    {
-      "name": "@fontsource/dm-mono",
-      "version": "5.3.0",
-      "license": "OFL-1.1",
-      "integrity": "sha512-OINjI8C1S/wpchhQxl7njZdMn4+hnDCpQ4YtvvOpKNARo+0J8O1x1IcrChxNjHOhfVv1by8C/FQoy3hXK+C1Ug=="
     }
   ],
   "replaces": {
     "https://esm.sh/@supabase/supabase-js@2.112.3": "vendor/supabase-js-2.112.3.js",
-    "https://fonts.googleapis.com/css2 (text face Inter since 2026-12-24, formerly Syne 400-800; DM Mono 400/500; Outfit was requested by shared.html but never used)": "vendor/fonts.css"
+    "https://fonts.googleapis.com/css2 (Inter for text and numbers since 2026-12-24, formerly Syne 400-800 and DM Mono 400/500; Outfit was requested by shared.html but never used)": "vendor/fonts.css"
   },
   "outputs": {
     "LICENSES/@fontsource-variable__inter__LICENSE": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
-    "LICENSES/@fontsource__dm-mono__LICENSE": "d2766c396a8534cba53340f8af2037749b6a0a1dd3587348c917a70e779d2e32",
     "LICENSES/@supabase__auth-js__LICENSE": "334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936",
     "LICENSES/@supabase__functions-js__LICENSE": "334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936",
     "LICENSES/@supabase__phoenix__LICENSE.md": "41a686069f0199ff369d7e5277d5267385cc54d9199f1efc960bacbe2e799255",
@@ -87,13 +80,9 @@
     "LICENSES/@supabase__supabase-js__LICENSE": "334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936",
     "LICENSES/iceberg-js__LICENSE": "e6e972dba808fb9d80863fe90ca222a47710cb850f6e6e2af95cdc0d022f79bd",
     "LICENSES/tslib__LICENSE.txt": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
-    "fonts/dm-mono-latin-400-normal.woff2": "e1896b13b2b1bb112fac2f9571bd6c40e118746e77a4511edbf43fbb41bf3e1e",
-    "fonts/dm-mono-latin-500-normal.woff2": "9964608a849396bd00c4bfd7034afe03486469dcf20b4f6b8cbdfdd310369951",
-    "fonts/dm-mono-latin-ext-400-normal.woff2": "a52e19ebe0398c9c0f8fa28a0c5e9a6bc324f35d9f0881c9aa407d10af447175",
-    "fonts/dm-mono-latin-ext-500-normal.woff2": "8711f938c3f04f91e35ae64ebc7f2eecd800d2ae1c3542f6c837c758a50422f5",
     "fonts/inter-latin-ext-wght-normal.woff2": "8bfb02595f5ea5b0869793008207c2b3cd9f8bebb4760c53f761c23c5d80b110",
     "fonts/inter-latin-wght-normal.woff2": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
-    "fonts.css": "ea24e4e62c66760703c23bca7c6ea743cf0aeff56fc25a0867fd47236ecd72ec",
+    "fonts.css": "b95f92edfb0a93f4de3b31a8a55a363f60e71f4992155252ea4fd96b73f713cc",
     "supabase-js-2.112.3.js": "077d6798d9f226bd9bcc17eda467ec7de735409bce38d22ea5457ee28f0bcb27"
   }
 }

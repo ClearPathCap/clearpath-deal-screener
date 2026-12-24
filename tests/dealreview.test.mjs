@@ -1025,5 +1025,52 @@ console.log('— §RV a reviewed flip and its own market —');
   await storage.saveDeals(storage.getDeals().filter(d => d.id !== 9101 && d.id !== 9102));
 }
 
+// ── §SRC · handoff of 2026-12-24 F3 and F7 (owner: "Yes, build them") ───────────────────────────────────────────────
+// F3: which inputs of a saved flip were assumed comes back in a review, stays with a figure that is not retyped, and leaves
+// with a figure that is. F7: the Cancel review button empties the analyzer; the saved deal is untouched.
+console.log('— §SRC saved input tags through a review; Cancel review clears —');
+{ const TAGS = { rep: 'estimate', target: 'market', hold: 'default', carry: 'estimate', cc1: 'default', cc2: 'default', rate: 'default', points: 'default' };
+  const TF = { ...FLIP, id: 9201, name: '5 Pine St — Lexington (tagged)', data: { ...FLIP.data, inputSrc: { ...TAGS } } };
+  const OF = { ...FLIP, id: 9202, name: '5 Pine St — Lexington (older record)', data: { ...FLIP.data } };
+  await storage.saveDeals([...storage.getDeals(), TF, OF]);
+  const before = snapshot();
+  const srcText = () => String(el('fl-list').innerHTML || '').replace(/<[^>]+>/g, ' ');
+  globalThis.reviewDeal(9201); globalThis.analyzeFlip();
+  const r1 = flip.getLastFlipResult();
+  ok(r1 && JSON.stringify(Object.entries(r1.inputSrc || {}).sort()) === JSON.stringify(Object.entries(TAGS).sort()),
+     'SRC1 a reviewed deal re-analyzed untouched keeps every tag it was saved with, and adds none (got ' + JSON.stringify(r1 && r1.inputSrc) + ')');
+  ok(/Planning estimate, from your saved deal/.test(srcText()) && /DealFit default, from your saved deal/.test(srcText()) && /Market estimate, from your saved deal/.test(srcText()),
+     'SRC2 the result names each carried tag and where it came from');
+  ok(/plus 8 assumed inputs/.test(String(el('fl-lead').textContent || '')) && /Repair budget/.test(srcText()), 'SRC3 the lead counts them as assumed again, the repair budget included (got: ' + String(el('fl-lead').textContent || '').slice(0, 90) + ')');
+  ok(/1 value comes from your saved deal/.test(String(el('fl-lead').textContent || '')), 'SRC3b the loan, which carried no tag, still reads as a saved value');
+  // The investor retypes the hold period and the repair budget: those two are theirs now.
+  for (const [id, val] of [['f-hold', '7'], ['f-rep', '41,000']]) { el(id).value = val; delete el(id).dataset.reviewPrefill; el(id).dataset.userEdited = '1'; }
+  globalThis.analyzeFlip();
+  const r2 = flip.getLastFlipResult();
+  ok(r2 && r2.inputSrc && !('hold' in r2.inputSrc) && !('rep' in r2.inputSrc) && r2.inputSrc.cc1 === 'default' && r2.inputSrc.target === 'market', 'SRC4 a retyped figure loses its tag; the untouched ones keep theirs (got ' + JSON.stringify(r2 && r2.inputSrc) + ')');
+  ok(snapshot() === before, 'SRC5 reviewing and analyzing stored nothing');
+  // A record saved before the field existed claims nothing it cannot know.
+  globalThis.reviewDeal(9202); globalThis.analyzeFlip();
+  const r3 = flip.getLastFlipResult();
+  ok(r3 && !('inputSrc' in r3) && /No input listed below is assumed/.test(String(el('fl-lead').textContent || '')), 'SRC6 an older record reviews as before: saved values, no invented tag (got ' + JSON.stringify(r3 && r3.inputSrc) + ')');
+  // The tags leave with the review: the next deal on the form is not described by them.
+  globalThis.cancelDealReview('flip'); globalThis.reviewDeal(9201); globalThis.cancelDealReview('flip'); globalThis.analyzeFlip();
+  const r4 = flip.getLastFlipResult();
+  ok(r4 && !/from your saved deal/.test(srcText()), 'SRC7 once the review is cancelled nothing on the form is described by the saved deal\'s tags');
+  // F7: the banner's button.
+  globalThis.reviewDeal(9201);
+  ok(/onclick="cancelReviewAndClear\('flip'\)">Cancel review<\/button>/.test(String(el('flip-review-banner').innerHTML || '')), 'CR1 the banner\'s Cancel review button calls the clearing cancel');
+  el('f-ask').value = '123,456'; delete el('f-ask').dataset.reviewPrefill;
+  const out = globalThis.cancelReviewAndClear('flip');
+  ok(out && out.status === 'cancelled' && out.cleared === true && pipeline.getReviewingDealId() === null, 'CR2 the review is over');
+  ok(v('f-ask') === '' && v('f-arv') === '' && v('f-rep') === '' && v('f-addr') === '' && v('flip-deal-name') === '' && v('flip-notes') === '', 'CR3 the analyzer is empty: price, ARV, repairs, address, name and notes (got ask "' + v('f-ask') + '", name "' + v('flip-deal-name') + '")');
+  ok(el('flip-review-banner').style.display === 'none' && el('flip-save-btn').textContent === 'Save' && !el('f-rep').dataset.reviewPrefill, 'CR4 the banner is gone, Save is Save again and no field is still marked as prefilled');
+  ok(snapshot() === before, 'CR5 the saved deal was not touched');
+  const stay = (() => { globalThis.reviewDeal(9201); const r = globalThis.cancelDealReview('flip'); return r.status === 'cancelled' && v('f-ask') === '200,000'; })();
+  ok(stay, 'CR6 the plain cancel used by sign-out and delete still leaves the values (only the button clears)');
+  globalThis.clearNewDeal('flip');
+  await storage.saveDeals(storage.getDeals().filter(d => d.id !== 9201 && d.id !== 9202));
+}
+
 console.log(`\ndealreview: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

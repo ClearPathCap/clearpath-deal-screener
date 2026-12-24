@@ -52,7 +52,7 @@ ok(/qbddbblhduzwcfwslbac\.supabase\.co/.test(client) && /sb_publishable_-9yLyv7r
 const manifest = JSON.parse(rd('docs/vendor/VENDOR_MANIFEST.json'));
 const sha = (p) => createHash('sha256').update(readFileSync(join(DOCS, 'vendor', p))).digest('hex');
 const mismatched = Object.entries(manifest.outputs).filter(([p, h]) => !existsSync(join(DOCS, 'vendor', p)) || sha(p) !== h).map(([p]) => p);
-ok(Object.keys(manifest.outputs).length >= 19 && mismatched.length === 0,   // 19 since 2026-12-24: Inter ships two font files where Syne shipped three
+ok(Object.keys(manifest.outputs).length >= 14 && mismatched.length === 0,   // 14 since 2026-12-24: two Inter files; the four DM Mono files and their licence no longer ship
    'V5 every vendored file matches its manifest SHA-256 (' + Object.keys(manifest.outputs).length + ' files; mismatched: ' + (mismatched.join(',') || 'none') + ')');
 const vendored = readdirSync(join(DOCS, 'vendor'));
 ok(vendored.sort().join(',') === ['LICENSES', 'VENDOR_MANIFEST.json', 'fonts', 'fonts.css', 'supabase-js-2.112.3.js'].join(','), 'V6 docs/vendor holds exactly the SDK, fonts.css, fonts/, LICENSES/ and the manifest — no node_modules copy');
@@ -63,15 +63,15 @@ const lic = readdirSync(join(DOCS, 'vendor', 'LICENSES'));
 ok(manifest.packages.every(p => lic.some(f => f.startsWith(p.name.replace('/', '__') + '__'))), 'V8 a license file ships for every vendored package (' + lic.length + ')');
 const fontsCss = rd('docs/vendor/fonts.css');
 const faces = [...fontsCss.matchAll(/@font-face\{font-family:'([^']+)';[^}]*font-weight:([^;]+);src:url\(\.\/fonts\/([^)]+)\)/g)].map(m => ({ fam: m[1], w: m[2], file: m[3] }));
-ok(faces.every(f => existsSync(join(DOCS, 'vendor', 'fonts', f.file))) && faces.length === 6, 'V9 every @font-face points at a shipped woff2 (' + faces.length + ' faces)');
-// RE-PINNED 2026-12-24 (owner: "B, Inter"): the text face is Inter (variable; Latin and Latin Extended), no Syne file ships. DM Mono is unchanged.
+ok(faces.every(f => existsSync(join(DOCS, 'vendor', 'fonts', f.file))) && faces.length === 2, 'V9 every @font-face points at a shipped woff2 (' + faces.length + ' faces)');
+// RE-PINNED 2026-12-24 (owner: "B, Inter"): the text face is Inter (variable; Latin and Latin Extended), no Syne file ships. Same day, later (owner: "Yes, build them"): numbers are set in Inter too, so no DM Mono file ships.
 ok(faces.some(f => f.fam === 'Inter' && f.w === '100 900') && !faces.some(f => f.fam === 'Syne') && !faces.some(f => f.fam === 'Outfit')
-   && faces.some(f => f.fam === 'DM Mono' && f.w === '400') && faces.some(f => f.fam === 'DM Mono' && f.w === '500') && /display:swap|font-display:swap/.test(fontsCss),
-   'V10 the families the stylesheets use: Inter (variable), DM Mono 400/500, font-display swap (Syne and Outfit are not shipped)');
-ok(/--font:'Inter',system-ui,sans-serif;--mono:'DM Mono',monospace;/.test(rd('docs/src/css/styles.css')), 'V11 the stylesheet names exactly the shipped families (Inter for text since 2026-12-24, DM Mono for numbers)');
+   && !faces.some(f => f.fam === 'DM Mono') && faces.every(f => f.fam === 'Inter') && /display:swap|font-display:swap/.test(fontsCss),
+   'V10 the one family the stylesheets use: Inter (variable), font-display swap (Syne, DM Mono and Outfit are not shipped)');
+ok(/--font:'Inter',system-ui,sans-serif;--mono:'Inter',system-ui,sans-serif;/.test(rd('docs/src/css/styles.css')) && !/DM Mono['"]?,/.test(rd('docs/src/css/styles.css').replace(/\/\*[\s\S]*?\*\//g, '')), 'V11 the stylesheet names exactly the shipped family (Inter for text and numbers since 2026-12-24); no rule asks for DM Mono');
 ok(/^docs\/vendor\/\*\* -text$/m.test(rd('.gitattributes')), 'V12 vendored bytes are protected from line-ending conversion');
 const tool = rd('tools/vendor/package.json');
-ok(['"@supabase/supabase-js": "2.112.3"', '"esbuild": "0.28.2"', '"@fontsource-variable/inter": "5.3.2"', '"@fontsource/dm-mono": "5.3.0"'].every(x => tool.includes(x))
+ok(['"@supabase/supabase-js": "2.112.3"', '"esbuild": "0.28.2"', '"@fontsource-variable/inter": "5.3.2"'].every(x => tool.includes(x)) && !tool.includes('dm-mono')
    && existsSync(join(ROOT, 'tools/vendor/package-lock.json')) && /--verify/.test(rd('tools/vendor/build.mjs')), 'V13 the regeneration tool pins exact versions, has a lockfile and a byte-verify mode');
 
 // ── shims for the real modules ───────────────────────────────────────────────

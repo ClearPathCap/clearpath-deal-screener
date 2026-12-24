@@ -700,5 +700,69 @@ const strf = await import(JS + 'strFinance.js');
   ok(/if \(live && live\.textContent === 'Required \u2014 enter ' \+ f\.label\) live\.textContent = '';/.test(mn), 'HO-F6 filling a required box also clears its message from the status region');
 }
 
+// ── §HO2 · the four items the owner approved on 2026-12-24 ("Yes, build them"): numbers in Inter, F3, F7, F8 ──────────────
+{ const ds = await import(JS + 'dealStats.js'), fl = await import(JS + 'flip.js'), sv = await import(JS + 'sharedView.js'), sh = await import(JS + 'share.js');
+  const css = src('docs/src/css/styles.css'), shs = src('docs/src/js/share.js'), uw = src('docs/src/js/uwSteps.js'), mn = src('docs/src/js/main.js'), pl = src('docs/src/js/pipeline.js');
+  // Numbers in Inter
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  ok(/--mono:'Inter',system-ui,sans-serif;/.test(rules) && !/DM Mono/.test(rules) && !/monospace/.test(rules), 'NUM1 numbers are set in Inter; no rule asks for DM Mono or a monospaced face');
+  ok(/\nbody,input,select,textarea,button\{font-variant-numeric:tabular-nums\}/.test(rules.replace(/\r/g, '')), 'NUM2 figures are tabular on the page and in form controls, so columns of money still line up');
+  ok(!/dm-mono/.test(src('docs/vendor/fonts.css')) && !/dm-mono/i.test(src('docs/vendor/VENDOR_MANIFEST.json').replace(/formerly[^"]*/g, '')), 'NUM3 no DM Mono file is bundled or listed');
+  // F3 helpers
+  ok(JSON.stringify(ds.cleanInputSrc({ rep: 'estimate', hold: 'default', target: 'market', addr: 'default', cc1: 'entry', cc2: '<b>', rate: ['default'], points: null, loan: 'toString' })) === '{"rep":"estimate","target":"market","hold":"default"}',
+     'F3-1 only known inputs with a known tag are kept (unknown key, unknown tag, markup, a non-string and a prototype name are dropped)');
+  ok(JSON.stringify(ds.cleanInputSrc(null)) === '{}' && JSON.stringify(ds.cleanInputSrc('x')) === '{}' && JSON.stringify(ds.cleanInputSrc(['default'])) === '{}', 'F3-2 a missing or malformed field is no tags');
+  const oldD = { rep: 30000, hold: 5, cc1: 2, cc2: 5, carry: 900, inputSrc: { rep: 'estimate', hold: 'default', cc1: 'default', carry: 'estimate' } };
+  ok(JSON.stringify(ds.keptInputSrc(oldD, { ...oldD, hold: 7, carry: 1200 })) === '{"rep":"estimate","cc1":"default"}', 'F3-3 after a card edit a changed figure loses its tag and an unchanged one keeps it');
+  ok(JSON.stringify(ds.keptInputSrc({ rep: 1 }, { rep: 1 })) === '{}' && ds.repIsEstimate({ repSource: 'estimator' }) && ds.repIsEstimate({ inputSrc: { rep: 'estimate' } }) && !ds.repIsEstimate({ repSource: 'manual' }) && !ds.repIsEstimate(null),
+     'F3-4 a record with no tags gains none; a repair budget is an estimate by its tag or by the estimator owning it');
+  ok(/const tags = keptInputSrc\(old, newData\); if \(repSource === 'estimator'\) tags\.rep = 'estimate'; else if \(rep !== old\.rep\) delete tags\.rep;/.test(pl) && /if \(Object\.keys\(tags\)\.length\) newData\.inputSrc = tags; else delete newData\.inputSrc;/.test(pl),
+     'F3-5 the Pipeline card editor keeps, drops or sets the tags and never leaves a stale field');
+  // F3 model
+  const D = { 'f-hold': '5', 'f-cc1': '2', 'f-cc2': '5', 'f-carry': '900', 'f-target': '40,000', 'f-rate': '10', 'f-points': '3' };
+  const args = { used: { hold: 5, cc1: 2, cc2: 5, carry: 900, target: 40000, rate: 10, points: 3, loan: 150000, rep: 30000, self: false, financed: true }, raw: { ...D }, defaults: D, userEdited: {}, presetText: {}, repSource: 'manual', cls: 'warm', addr: 'a', state: 'SC', ptype: 'SFR',
+    prefilled: { 'f-hold': true, 'f-cc1': true, 'f-cc2': true, 'f-carry': true, 'f-target': true, 'f-rate': true, 'f-points': true, 'f-loan': true, 'f-rep': true } };
+  const plain = fl.flipFirstLookModel(args), it = (m, k) => m.items.find(i => i.key === k);
+  ok(plain.assumed === 0 && !it(plain, 'rep') && it(plain, 'hold').source === 'From your saved deal', 'F3-6 without saved tags a review reads as before: saved values, none assumed, no repair line');
+  const tagged = fl.flipFirstLookModel({ ...args, savedSrc: { hold: 'default', rep: 'estimate', target: 'market', loan: 'default' } });
+  ok(it(tagged, 'hold').src === 'default' && it(tagged, 'hold').assumed && it(tagged, 'hold').source === 'DealFit default, from your saved deal' && it(tagged, 'rep').source === 'Planning estimate, from your saved deal'
+     && it(tagged, 'target').source === 'Market estimate, from your saved deal' && it(tagged, 'loan').src === 'default' && it(tagged, 'cc1').source === 'From your saved deal' && tagged.assumed === 4,
+     'F3-7 with saved tags each tagged figure is assumed again and says so; an untagged one stays a saved value');
+  const retyped = fl.flipFirstLookModel({ ...args, savedSrc: { hold: 'default', rep: 'estimate' }, prefilled: { ...args.prefilled, 'f-hold': false, 'f-rep': false }, userEdited: { 'f-hold': true }, raw: { ...D, 'f-hold': '7' } });
+  ok(it(retyped, 'hold').src === 'entry' && !it(retyped, 'rep'), 'F3-8 a figure retyped in the review is the investor\'s own entry; its saved tag is not used');
+  ok(/'DealFit default, from the shared deal'/.test(JSON.stringify(fl.flipFirstLookModel({ ...args, shared: true, savedSrc: { hold: 'default' } }).items.map(i => i.source)).replace(/"/g, "'")), 'F3-9 a form filled from a shared link names the shared deal');
+  // F3 shared page
+  const flipDeal = (data) => ({ name: 'F', type: 'flip', verdict: 'x', cls: 'warm', date: 'Dec 24, 2026', data: { ask: 139900, arv: 242000, rep: 192000, hold: 5, cc1: 2, cc2: 6, carry: 632, loan: 169400, profit: -122518, roi: -67.8, maxOffer: -22600, totalIn: 335478, sellCost: 14520, target: 27000, ...data } });
+  const pTag = sv.buildSharedDealHTML(flipDeal({ inputSrc: { rep: 'estimate', hold: 'default', cc1: 'default', cc2: 'default', carry: 'estimate', rate: 'default', points: 'default', target: 'market' } }));
+  ok(/Repair budget<\/span><span class="dv">\$192,000 <span class="src-tag">Planning estimate<\/span>/.test(pTag) && /5 months <span class="src-tag">DealFit default<\/span>/.test(pTag) && /\$632 <span class="src-tag">Planning estimate<\/span>/.test(pTag),
+     'F3-10 the shared page marks the repair budget, the hold period and the carrying cost');
+  ok(/2% \/ 6% <span class="src-tag">DealFit default<\/span>/.test(pTag) && (pTag.match(/class="src-tag"/g) || []).length === 4, 'F3-11 buying and selling costs share one tag when both are defaults; four tags in all');
+  ok(/class="src-note">A tagged figure was DealFit’s estimate or starting value when this deal was analyzed, not a number the sender entered\./.test(pTag), 'F3-12 one line under the figures says what a tag means');
+  ok(!/Market estimate/.test(pTag) && !/Loan rate|Points/.test(pTag), 'F3-13 the shared page still shows no profit target, rate or points (owner: not on the shared page)');
+  const pOld = sv.buildSharedDealHTML(flipDeal({}));
+  ok(!/src-tag/.test(pOld) && !/src-note/.test(pOld), 'F3-14 a deal with no tags shows none and no note');
+  const pEst = sv.buildSharedDealHTML(flipDeal({ repSource: 'estimator' }));
+  ok(/\$192,000 <span class="src-tag">Planning estimate<\/span>/.test(pEst) && (pEst.match(/class="src-tag"/g) || []).length === 1 && /src-note/.test(pEst), 'F3-15 a deal saved before the field, whose repair budget the estimator owned, is still marked');
+  const pMix = sv.buildSharedDealHTML(flipDeal({ inputSrc: { cc1: 'default' } }));
+  ok(/2% <span class="src-tag">DealFit default<\/span> \/ 6%<\/span>/.test(pMix), 'F3-16 only the buying cost tagged: the tag sits beside it');
+  const pBad = sv.buildSharedDealHTML(flipDeal({ inputSrc: { rep: '<img src=x onerror=1>', hold: 'DEFAULT', extra: 'default' } }));
+  ok(!/src-tag/.test(pBad) && !/<img/.test(pBad), 'F3-17 a tampered field puts nothing on the page');
+  ok(!/src-tag/.test(sv.buildSharedDealHTML({ name: 'R', type: 'rental', verdict: 'x', cls: 'warm', date: 'd', data: { price: 400000, rent: 90000, occ: 65, inputSrc: { rep: 'estimate', hold: 'default' } } })), 'F3-18 the rental pages carry no tags (the field is Fix & Flip only)');
+  ok(/\.src-tag\{[^}]*text-transform:uppercase;color:var\(--warn\);white-space:nowrap\}/.test(css) && /\.src-note\{/.test(css), 'F3-19 the tag and its note are styled');
+  const sum = sh.buildDealSummaryText({ name: 'F', type: 'flip', verdict: 'x', data: flipDeal({ repSource: 'estimator' }).data });
+  ok(/Repairs: \$192,000 \(planning estimate\)/.test(sum) && !/planning estimate/.test(sh.buildDealSummaryText({ name: 'F', type: 'flip', verdict: 'x', data: flipDeal({ repSource: 'manual' }).data })), 'F3-20 the copied summary says the same about the repair budget');
+  ok(/if \(type === 'flip' && typeof setFlipSavedSources === 'function'\) setFlipSavedSources\(data\.inputSrc\);/.test(mn) && /setFlipSavedSources\(null\);/.test(mn), 'F3-21 a review hands the saved tags to the analyzer and takes them back when it ends');
+  // F7
+  ok(/onclick="cancelReviewAndClear\('\$\{type\}'\)">Cancel review<\/button>/.test(mn) && /function cancelReviewAndClear\(type\) \{\r?\n  cancelDealReview\(type\);\r?\n  clearNewDeal\(type\);/.test(mn) && /\n  cancelReviewAndClear,/.test(mn.replace(/\r/g, '')), 'F7-1 the Cancel review button ends the review and clears the form');
+  ok(/\n  uwGoTo\(1\); renderLive\(\);\n\}/.test(uw.replace(/\r/g, '')) && !/sessionStorage/.test(uw), 'F7-2 a page load opens Step 1; no step is stored');
+  // F8
+  const code = shs.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');   // whole-line comments out (a URL holds // too)
+  ok(/name: 'Text message', desc: 'Copies a ready-to-send message\. Paste it into your texting app',\s+action: \(\) => \{ navigator\.clipboard\.writeText\(fullMsg\);/.test(code), 'F8-1 the deal share sheet offers a text message: it copies the ready-to-send message');
+  ok(/name: 'WhatsApp', desc: 'Pick the contact in WhatsApp',\s+href: 'https:\/\/wa\.me\/\?text=' \+ encodeURIComponent\(fullMsg\),/.test(code), 'F8-2 and WhatsApp, with the same message');
+  ok(!/sms:/.test(code), 'F8-3 the sms: protocol is still nowhere in the share code (it dead-ends on a Windows desktop)');
+  const order = [...code.slice(code.indexOf('export async function shareDeal')).matchAll(/name: '([^']+)'/g)].map(m => m[1]);
+  ok(order.join('|') === 'Copy Share Link|Text message|WhatsApp|Email|Copy Deal Summary', 'F8-4 the sheet reads: link, text, WhatsApp, email, summary (' + order.join('|') + ')');
+}
+
 console.log(`audit350: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

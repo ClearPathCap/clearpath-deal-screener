@@ -46,3 +46,26 @@ export function freshDealStats(type, data) {
   if (!need || !need.every((k) => fin(x[k]))) return null;
   try { return buildDealStats(type, x); } catch { return null; }
 }
+
+// ─── Which inputs of a saved Fix & Flip were not the investor's own figure (handoff 2026-12-24 F3; owner: "Yes, build them") ───
+// Optional `inputSrc` on a flip record, written by the analyzer: { rep: 'estimate', target: 'market', hold: 'default', … }.
+// Only inputs that were ASSUMED when the deal was analyzed are listed. An absent key says nothing, and neither does a record
+// saved before the field existed. Presentation only: no figure is computed from it.
+export const INPUT_SRC_LABEL = { market: 'Market estimate', default: 'DealFit default', estimate: 'Planning estimate' };
+const INPUT_SRC_KEYS = ['rep', 'target', 'hold', 'carry', 'cc1', 'cc2', 'loan', 'rate', 'points'];
+// A stored value is untrusted shape: only the known inputs with a known tag come back.
+export function cleanInputSrc(m) {
+  const out = {};
+  if (m && typeof m === 'object' && !Array.isArray(m)) {
+    for (const k of INPUT_SRC_KEYS) if (Object.hasOwn(m, k) && typeof m[k] === 'string' && Object.hasOwn(INPUT_SRC_LABEL, m[k])) out[k] = m[k];
+  }
+  return out;
+}
+// After an edit outside the analyzer (the Pipeline card's editor): a tag stays only while its figure is still the one it described.
+export function keptInputSrc(oldData, newData) {
+  const src = cleanInputSrc(oldData && oldData.inputSrc), out = {};
+  for (const k of Object.keys(src)) if (oldData[k] === (newData || {})[k]) out[k] = src[k];
+  return out;
+}
+// The repair budget of a saved flip: tagged by the field above, or (every record since the estimator kept ownership) by repSource.
+export function repIsEstimate(d) { return !!d && (cleanInputSrc(d.inputSrc).rep === 'estimate' || d.repSource === 'estimator'); }

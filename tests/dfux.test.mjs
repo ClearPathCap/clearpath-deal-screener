@@ -31,8 +31,10 @@ const uw = src('docs/src/js/uwSteps.js');
 
 // ── UX-08 · fresh guided sessions begin at Step 1; same-tab resume kept ─────────────────────────────────────────────
 { const main = src('docs/src/js/main.js');
-  ok(/let start = 1; try \{[^\n]*\n\s*const s = \+sessionStorage\.getItem\('uwStep'\); if \(s >= 1 && s <= 7\) start = s;/.test(uw) || /let start = 1; try \{[^}]*sessionStorage\.getItem\('uwStep'\)/.test(uw),
-     'U08a a fresh session starts at Step 1; a stored step in this tab (deliberate resume) still wins');
+  // RE-PINNED 2026-12-24 (handoff F7, owner: "Yes, build them"): the same-tab resume is gone. A reload empties the form, so a resumed
+  // step showed "Step 7 of 7" over an empty analyzer; every page load now opens Step 1 and no step is stored.
+  ok(/\n  uwGoTo\(1\); renderLive\(\);\n\}/.test(uw.replace(/\r/g, '')) && !/uwStep'/.test(uw) && !/sessionStorage/.test(uw),
+     'U08a every page load starts at Step 1; no step is stored or resumed');
   ok(!/let start = 2/.test(uw), 'U08b the old Step 2 start is gone');
   ok(/uwRefresh\(\);[^\n]*\n\s*if \(typeof uwShow === 'function'\) uwShow\(1\);/.test(main) && /import \{ initUwSteps, touchSelects, uwRefresh, uwShow \} from '\.\/uwSteps\.js';/.test(main),
      'U08c Clear & New Deal returns the guide to Step 1'); }

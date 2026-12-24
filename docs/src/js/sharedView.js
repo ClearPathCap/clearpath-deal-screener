@@ -9,7 +9,7 @@ import { supabase } from './supabaseClient.js';
 import { isNetworkFailure } from './connectivity.js';
 import { fmt, pct, escapeHtml } from './format.js';
 import { flipProfitClass, flipNegotiationGuidance } from './finance.js';
-import { freshDealStats } from './dealStats.js';
+import { freshDealStats, cleanInputSrc, repIsEstimate, INPUT_SRC_LABEL } from './dealStats.js';
 import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the same plain-words bottom line as the Pipeline card
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 import { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too
@@ -28,13 +28,17 @@ export function buildSharedDealHTML(deal) {
   const typeLabel = deal.type === 'flip' ? 'Fix & Flip'
     : deal.type === 'ltr' ? 'Long-Term Rental' : deal.type === 'brrr' ? 'BRRRR' : 'Short-Term Rental';
 
+  // Handoff 2026-12-24 F3: a figure that was DealFit's estimate or starting value when the deal was analyzed says so here.
+  const src = deal.type === 'flip' ? { ...cleanInputSrc(d.inputSrc), ...(repIsEstimate(d) ? { rep: 'estimate' } : {}) } : {};
+  const tag = (k) => (src[k] ? ' <span class="src-tag">' + INPUT_SRC_LABEL[src[k]] + '</span>' : '');
+  const tagged = ['rep', 'hold', 'cc1', 'cc2', 'carry'].some(k => src[k]);
   const rows = deal.type === 'flip' ? [
     [d.ws === true ? 'Price to you' : 'Asking price', money(d.ask)],
     ['After Repair Value (ARV)', money(d.arv)],
-    ['Repair budget', d.rep != null ? money(d.rep) + (d.self ? ' (self-perform)' : '') : '—'],
-    ['Hold period', d.hold ? esc(d.hold) + ' months' : '—'],
-    ['Buying costs / Selling costs', esc(d.cc1 ?? '?') + '% / ' + esc(d.cc2 ?? '?') + '%'],
-    ['Carrying cost/mo', money(d.carry)],
+    ['Repair budget', d.rep != null ? money(d.rep) + (d.self ? ' (self-perform)' : '') + tag('rep') : '—'],
+    ['Hold period', d.hold ? esc(d.hold) + ' months' + tag('hold') : '—'],
+    ['Buying costs / Selling costs', esc(d.cc1 ?? '?') + '%' + (src.cc1 !== src.cc2 ? tag('cc1') : '') + ' / ' + esc(d.cc2 ?? '?') + '%' + tag('cc2')],
+    ['Carrying cost/mo', money(d.carry) + tag('carry')],
     ...(sharedFixedLoanFlag(d) ? [['Leverage check', '<span class="neg">' + sharedFixedLoanFlag(d) + '</span>']] : []),   // C2 §4A M2: the analyzer's flag travels with the deal
     ['Financing', (d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)'   /* final review B: percentages only when they reproduce the stored loan */
       : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash'],   // 2026-12-10: the deal's financing mode travels with it
@@ -71,6 +75,7 @@ export function buildSharedDealHTML(deal) {
       <div class="detail-section" style="margin-top:12px">
         ${rows.map(([l, v]) => `<div class="detail-row"><span class="dl">${l}</span><span class="dv">${v}</span></div>`).join('')}
       </div>
+      ${tagged ? '<div class="src-note">A tagged figure was DealFit’s estimate or starting value when this deal was analyzed, not a number the sender entered. Confirm it before relying on the result.</div>' : ''}
       <div class="shared-sub" style="margin:10px 0 0">Saved ${escapeHtml(String(deal.date ?? ''))}${deal.updated ? ' · Updated ' + escapeHtml(String(deal.updated)) : ''}</div>
     </div>
     <a class="shared-cta" href="index.html" data-open-deal="1">Run this deal yourself in DealFit, free</a>

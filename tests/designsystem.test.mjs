@@ -50,7 +50,7 @@ const reduced = (css.match(/@media \(prefers-reduced-motion:reduce\)\{[\s\S]*?\n
 ok(/--dur-base:1ms/.test(reduced) && /animation-duration:1ms!important/.test(reduced), 'A5 reduced motion collapses every duration and animation');
 // RE-PINNED 2026-12-24 (owner, after a side-by-side of Syne, Inter and IBM Plex Sans on four real screens: "B, Inter"; his reason: Syne did not look
 // professional or institutional). The TEXT face is Inter; the palette and the number face are unchanged. A font change still needs the owner's word.
-ok(/--font:'Inter',system-ui,sans-serif;--mono:'DM Mono',monospace;/.test(css) && /--accent:#22c55e/.test(css), 'A6 palette unchanged; text face Inter by the owner\'s ruling of 2026-12-24, number face DM Mono (brand law)');
+ok(/--font:'Inter',system-ui,sans-serif;--mono:'Inter',system-ui,sans-serif;/.test(css) && /body,input,select,textarea,button\{font-variant-numeric:tabular-nums\}/.test(css) && /--accent:#22c55e/.test(css), 'A6 palette unchanged; text and number face Inter by the owner\'s rulings of 2026-12-24 ("B, Inter"; then "Yes, build them" for figures), figures tabular');
 const doc = existsSync(join(root, 'DESIGN_SYSTEM.md')) ? src('DESIGN_SYSTEM.md') : '';
 for (const h of ['Type scale', 'Spacing', 'Buttons', 'Inputs', 'Cards', 'Sheets', 'Chips', 'States', 'Motion', 'Navigation'])
   ok(new RegExp('^#+ .*' + h, 'mi').test(doc), `A7 DESIGN_SYSTEM.md documents ${h}`);

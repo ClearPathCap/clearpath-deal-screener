@@ -128,7 +128,6 @@ export function uwGoTo(n) {
     if (el.tagName === 'DETAILS' && steps.includes(_active)) el.open = true;
   }
   renderNav(); renderLive();   // final review A: every step change shows the live result for the form as it is now
-  try { sessionStorage.setItem('uwStep', String(_active)); } catch { /* private mode */ }
 }
 function renderNav() {
   const list = $('uw-steplist'), bar = $('uw-stepbar');
@@ -220,9 +219,9 @@ export function initUwSteps({ analyze } = {}) {
   let t = null;
   const live = () => { clearTimeout(t); t = setTimeout(() => { renderLive(); renderNav(); }, 120); };
   page.addEventListener('input', live); page.addEventListener('change', live);
-  let start = 1; try {   // DF-UX UX-08: a fresh guided session begins at Step 1; a same-tab reload resumes its own step
-  const s = +sessionStorage.getItem('uwStep'); if (s >= 1 && s <= 7) start = s; } catch { /* private mode */ }
-  uwGoTo(start); renderLive();
+  // Handoff 2026-12-24 F7 (owner: "Yes, build them"): a page load always opens Step 1. A reload empties the form, so resuming a
+  // stored step showed "Step 7 of 7" and Analyze over an empty analyzer. (DF-UX UX-08 kept a same-tab resume until then.)
+  uwGoTo(1); renderLive();
 }
 // After a Rapid Fire transfer or a saved-deal review: show the numbers that just arrived.
 export function uwShow(n) { if (_on) { uwGoTo(n); renderLive(); } }

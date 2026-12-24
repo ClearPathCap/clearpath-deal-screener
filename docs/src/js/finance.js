@@ -182,6 +182,13 @@ export function plausibilityWarnings(m) {
   if (m && m.capRate != null && m.capRate > 20) {
     w.push({ field: 'cap', label: 'Cap rate', message: 'looks unusually high — double-check the numbers.' });
   }
+  // Handoff 2026-12-24, the corner F1 left untested: a BRRRR purchase loan had no check at all. Notes only; nothing is blocked and
+  // no figure changes. (Long-term results carry no acqLoan, so this applies to BRRRR alone.)
+  if (m && m.acqLoan > 0 && m.allInCost > 0 && m.acqLoan > m.allInCost) {
+    w.push({ field: 'b-acqloan', label: 'Purchase loan', message: money(m.acqLoan) + ' is more than the all-in cost (' + money(m.allInCost) + '), which makes the cash invested negative — check the loan.' });
+  } else if (m && m.acqLoan > 0 && m.arv > 0 && m.acqLoan > m.arv) {
+    w.push({ field: 'b-acqloan', label: 'Purchase loan', message: money(m.acqLoan) + ' is more than the ARV (' + money(m.arv) + '). A purchase loan is sized against the value, so a loan this large is not realistic — check the loan, the ARV and the rehab budget.' });
+  }
   return w;
 }
 

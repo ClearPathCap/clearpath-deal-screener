@@ -681,6 +681,12 @@ const strf = await import(JS + 'strFinance.js');
   ok(/% rule price', v: d\.maxOffer != null \? fmt\(Math\.max\(0, d\.maxOffer\)\) : /.test(pl) && /% rule price', d\.maxOffer != null \? money\(Math\.max\(0, d\.maxOffer\)\) : /.test(sv) && !/Max offer \(/.test(sv),
     'HO-F4 the rule price has one name and never shows below $0 on the card or the shared page (the result already floors it)');
   ok(/\{ l: d\.ltvLabel \|\| \(\+d\.loan > 0 \? 'Loan \/ ARV' : 'Price \/ ARV'\), v: /.test(pl) && !/LTV at asking/.test(pl), 'HO-F5 the card names the ratio as the result does: Loan / ARV, or Price / ARV with no loan');
+  // The corner F1 left untested: a BRRRR purchase loan above the all-in cost or above the ARV is named (a note; nothing is blocked).
+  { const pw = (m) => fin.plausibilityWarnings(m).filter(x => x.field === 'b-acqloan');
+    ok(pw({ acqLoan: 200000, allInCost: 160000, arv: 220000, dscr: 1.2, capRate: 8 }).length === 1 && /more than the all-in cost \(\$160,000\), which makes the cash invested negative/.test(pw({ acqLoan: 200000, allInCost: 160000, arv: 220000 })[0].message)
+      && pw({ acqLoan: 230000, allInCost: 260000, arv: 220000 }).length === 1 && /more than the ARV \(\$220,000\)/.test(pw({ acqLoan: 230000, allInCost: 260000, arv: 220000 })[0].message)
+      && pw({ acqLoan: 150000, allInCost: 160000, arv: 220000 }).length === 0 && pw({ dscr: 1.3, capRate: 7 }).length === 0,
+      'HO-F1f a BRRRR purchase loan above the all-in cost, or above the ARV, carries a note; a normal loan and a long-term result carry none'); }
   // F6: the polite status region no longer keeps "Required — enter …" after the box is filled.
   ok(/if \(live && live\.textContent === 'Required \u2014 enter ' \+ f\.label\) live\.textContent = '';/.test(mn), 'HO-F6 filling a required box also clears its message from the status region');
 }

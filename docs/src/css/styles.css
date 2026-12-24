@@ -1435,13 +1435,13 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .signin-help .signin-junk{display:block;margin-top:2px}
 /* ACCT-04: the signed-in email ran off the right edge in wide capitals */
 #account-email{text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
-.redeem-label .sign-out-link{display:block;margin-top:6px}
+.redeem-label .sign-out-link{display:flex;width:max-content;margin-top:6px}   /* its own line, but only as wide as its words: as a full-width block the whole row signed the account out */
 /* RF-05 (owner phone audit 2026-12-21): both Rapid Fire checkboxes use the app's green, at one size. */
 .rf-fin input{width:20px;height:20px;accent-color:var(--accent);vertical-align:middle;margin-right:6px}
 .ins-plan-offer{margin:10px 0}.ins-plan-use{text-align:left}.ins-plan-offer[hidden]{display:none}.ins-plan-btn{width:100%;height:auto;min-height:44px;padding:10px 12px;line-height:1.35;white-space:normal}
 
 /* Account deletion (inert until switched on): a quiet entry under the signed-in line, and the confirmation sheet. */
-.del-entry{margin-top:6px}.del-entry[hidden]{display:none}.del-link{color:var(--muted);font-size:13px}
+.del-entry{margin-top:20px}.del-entry[hidden]{display:none}.del-link{color:var(--muted);font-size:13px}
 #modal-delete-account .modal p{margin-bottom:10px}#modal-delete-account [hidden]{display:none}
 .del-code{width:100%;min-height:44px;padding:10px 12px;margin:6px 0 12px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;letter-spacing:.08em}
 #modal-delete-account .modal-actions .btn-confirm{white-space:normal;height:auto;min-height:44px;line-height:1.3}

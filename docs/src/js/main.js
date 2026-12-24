@@ -565,10 +565,6 @@ function reviewDeal(id, shared) {
       if (typeof refreshFinNote === 'function') refreshFinNote();
     }
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(true);   // the saved deal's figures stand
-    // Handoff 2026-12-24 F2: the deal's own market was restored above, but the benchmarks in use stayed the selected region's, so after
-    // a fresh load the result said they came from Charlotte for a Jacksonville deal. Re-read them for the deal's market, as choosing a
-    // market does on a live deal. Saved figures are untouched: every prefilled box is the user's, and the holding cost is frozen.
-    try { renderMarketSlots('flip-slots', 'flip'); } catch { /* sliced test pages */ }
     try { holdReplacedNote(''); } catch { /* sliced test pages */ }
     { const c = document.getElementById('f-carry'); if (c && String(c.value).trim() === '') c.value = '900'; }
     if (typeof uwRefresh === 'function') uwRefresh();   // final review A: the live result shows the reviewed deal   // a record with no holding cost keeps the $900 it always had (the old form default), never an estimate
@@ -2235,7 +2231,7 @@ async function manageSubscription() {
     if (!error && data?.url) { if (openPaymentPage(data.url)) return; showToast(NATIVE_PAYMENT_MESSAGE); return; }
     let code = null;
     try { code = (await error?.context?.clone()?.json())?.error ?? null; } catch { /* non-JSON or no body */ }
-    if (code === 'no_subscription') { showToast('There’s no paid subscription on this account. A complimentary plan has nothing to manage.'); return; }
+    if (code === 'no_subscription') { showToast('We couldn’t find a paid subscription linked to this account. A complimentary plan has nothing to manage.'); return; }
     if (error) logFunctionsFailure('portal', error);
   } catch (e) { logFunctionsFailure('portal', e); }
   finally { manageSubscription._busy = false; }
@@ -3675,8 +3671,11 @@ function refreshFinNote() {
   const none = String(loan.value).trim() === '' || !(parseComma(loan.value) > 0);
   note.hidden = !none;
   { const w = document.getElementById('f-loan-warn');   // handoff 2026-12-24 F1: a loan above the ARV is named here, before Analyze
-    if (w) { const L = parseComma(loan.value) || 0, A = parseComma(document.getElementById('f-arv')?.value || '') || 0; const over = L > 0 && A > 0 && L > A;
-      const t = over ? 'Loan: ' + loanOverArvText(L, A) : ''; if (w.textContent !== t) w.textContent = t; w.hidden = !over; } }
+    if (w) { const arvEl = document.getElementById('f-arv'), typingArv = !!arvEl && document.activeElement === arvEl;   // a half-typed ARV never flashes the note (review round 11, note 7)
+      const L = Math.round(parseComma(loan.value) || 0), A = parseComma(arvEl?.value || '') || 0; const over = L > 0 && A > 0 && L > A;
+      if (!typingArv || !over) { const t = over ? 'Loan: ' + loanOverArvText(L, A) : ''; if (w.textContent !== t) w.textContent = t; w.hidden = !over;
+        if (over) { if (loan.setAttribute) loan.setAttribute('aria-describedby', 'f-loan-warn'); loan.dataset.loanWarn = '1'; }
+        else if (loan.dataset.loanWarn) { if (loan.removeAttribute) loan.removeAttribute('aria-describedby'); delete loan.dataset.loanWarn; } } } }
   const derived = pct ? 'pct' : none ? null : 'amount';   // the fields decide; with no numbers yet, the method the investor picked stands
   if (derived) _finChosen = derived;
   // Wave 2026-12-13 (DF-UX r1 I2 / r2 N1): a loan method picked with nothing typed yet is analyzed as all cash — say so, and
@@ -3742,6 +3741,7 @@ function resetLoanMode() {
   _finChosen = null; if (_finStash) _finStash.loan = _finStash.p = _finStash.r = '';   // DF-UX UX-04: a cleared form or a reviewed deal shows its own method
 }
 for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep', 'sqft', 'f-arv']) document.getElementById(id)?.addEventListener('input', refreshFinNote);   // f-arv: the loan-over-ARV note follows the ARV too
+document.getElementById('f-arv')?.addEventListener('blur', refreshFinNote);   // …once the ARV box is left (it waits while the ARV is being typed)
 document.getElementById('page-flip')?.addEventListener('click', (e) => { if (e && e.target && e.target.closest && e.target.closest('#f-fin-method')) return; refreshFinNote(); });   // DF-UX UX-04: a method click is handled by its own change   // scope cards and estimator buttons write Repair costs in code (review r1 L2)
 document.getElementById('page-flip')?.addEventListener('change', refreshFinNote);
 refreshFinNote();

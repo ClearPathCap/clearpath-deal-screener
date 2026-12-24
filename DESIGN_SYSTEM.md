@@ -4,7 +4,7 @@ The rules every DealFit screen follows. The tokens live at the top of `docs/src/
 the component layer sits at the end of the same file. `tests/designsystem.test.mjs` pins the structure.
 
 Standard: the craftsmanship of the best native iOS apps, delivered by the web app first and by the Capacitor shell
-later (feasibility record §9). Dark theme, one accent, Syne for interface text, DM Mono for numbers.
+later (feasibility record §9). Dark theme, one accent, Inter for interface text (owner ruling 2026-12-24; Syne before), DM Mono for numbers.
 
 ## Compliance (applies to every component)
 
@@ -34,7 +34,7 @@ Contrast rule: all text meets WCAG AA (4.5:1; 3:1 only for text at 18px+ or 14px
 
 ## Type scale
 
-Eight steps. Syne for interface text; DM Mono for values, money and percentages.
+Eight steps. Inter for interface text; DM Mono for values, money and percentages.
 
 | Token | Size | Role |
 |---|---|---|
@@ -109,7 +109,7 @@ Press feedback is a 2% scale (`--dur-instant`); focus is a 2px accent ring.
 - Height `--control-h`, radius `--r-sm`, `--surface` fill, `--border`; focus = accent border + a 3px `--accent-dim` ring.
 - **Values** render in DM Mono at `--text`. On phones every analyzer input renders at 16px (no iOS zoom).
 - **Placeholders** are examples, never values: the markup prefixes a pure example with "e.g." (`e.g. 185,000`,
-  `e.g. Charlotte`), and analyzer placeholders render in Syne, regular weight, at `--placeholder`. A field whose
+  `e.g. Charlotte`), and analyzer placeholders render in Inter, regular weight, at `--placeholder`. A field whose
   placeholder repeats its default value (`value="5" placeholder="5"`) is a default, not an example, and has no "e.g.".
 - **Labels** sit above the field: `--fs-label`, semibold, `--text-2`, sentence case. Qualifiers ("(optional)",
   "(annual)") are regular weight at `--placeholder`.

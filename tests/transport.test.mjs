@@ -330,7 +330,7 @@ c = freshCfg({ functions: { portal: { data: null, error: { name: 'FunctionsHttpE
 errCalls.length = 0; toastEl.textContent = '';
 await globalThis.manageSubscription();
 ok("[LAUNCH BLOCKER] unmapped caller gets the truthful no-subscription copy",
-   /no paid subscription on this account/i.test(toastEl.textContent) && /complimentary plan has nothing to manage/i.test(toastEl.textContent) && !/stripe/i.test(toastEl.textContent));   // RE-PINNED 2026-12-24 (owner "Yes, reword it"): same fact, said for a customer; it is true for every account without a paid subscription, complimentary or not, and no longer names the payment processor
+   /couldn’t find a paid subscription linked to this account/i.test(toastEl.textContent) && /complimentary plan has nothing to manage/i.test(toastEl.textContent) && !/stripe/i.test(toastEl.textContent));   // RE-PINNED 2026-12-24 (owner "Yes, reword it"): same fact, said for a customer; it is true for every account without a paid subscription, complimentary or not, and no longer names the payment processor
 ok("[LAUNCH BLOCKER] no_subscription is server truth, not a transport diagnostic", errCalls.length === 0);
 ok("[LAUNCH BLOCKER] no_subscription never falls back to checkout",
    !(c.invokeCalls ?? []).some(x => x.name === 'checkout'));

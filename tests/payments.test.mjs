@@ -112,7 +112,7 @@ const NATIVE_SUBS = [
   // RE-PINNED 2026-12-24 (owner: "Yes, reword it"): the answer to an account with no paid subscription named Stripe, which a comp-code
   // holder or a store reviewer has never met in DealFit. This ONE line only; the request, its handling and every other line are unchanged.
   ["    if (code === 'no_subscription') { showToast('No Stripe subscription is linked to this account.'); return; }",
-   "    if (code === 'no_subscription') { showToast('There’s no paid subscription on this account. A complimentary plan has nothing to manage.'); return; }"],
+   "    if (code === 'no_subscription') { showToast('We couldn’t find a paid subscription linked to this account. A complimentary plan has nothing to manage.'); return; }"],
 ];
 const withNative = (t) => {
   let w = webPath(t), n = 0;
@@ -120,7 +120,7 @@ const withNative = (t) => {
   w = w.replace(/^(async function startCheckout\(tierName\) \{)\n/m, '$1\n' + GUARD_TOKEN + '\n').replace(/^(async function manageSubscription\(\) \{)\n/m, '$1\n' + GUARD_TOKEN + '\n');
   return n === NATIVE_SUBS.length ? w : null;
 };
-const WEB_PATH_SHA256 = 'c6e5de0237e3e67a39f5ed80dc54cf8fb9815201d56e2420330e46aa8f9ca42a';   // integrated web path at native-on-c2 (base 77671f8), plus the message after checkout, plus the reworded no-subscription line (2026-12-24; was 324ad4cc…)
+const WEB_PATH_SHA256 = '77934f170b3540bc9324588e20506703a78463c5c10acbfbb5535ba6a09526be';   // integrated web path at native-on-c2 (base 77671f8), plus the message after checkout, plus the reworded no-subscription line (2026-12-24, reworded once more after review round 11; was 324ad4cc… before both)
 ok(createHash('sha256').update(webPath(mainNow)).digest('hex') === WEB_PATH_SHA256,
   'P1 main.js startCheckout / manageSubscription (outside the guard line) and handleCheckoutReturn hash to the reviewed integrated web path');
 if (mainBase) ok(withNative(mainBase) !== null && webPath(mainNow) === withNative(mainBase), 'P1 … and equal the integration base\'s web path plus only this wave\'s guard and redirect substitutions and the message after checkout (git comparison)');

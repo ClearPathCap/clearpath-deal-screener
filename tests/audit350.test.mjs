@@ -657,7 +657,7 @@ const strf = await import(JS + 'strFinance.js');
   const base = { ask: 139900, rep: 192000, price: 139900, arv: 242000, cc1: 2, cc2: 6, rate: 10, points: 3, hold: 5, holdTyped: '5', carry: 632 };
   const over = fin.validateInputs('flip', { ...base, loan: 310915, levPurchase: 85, levRehab: 100 });
   const w = over.warnings.find(x => x.field === 'f-loan');
-  ok(over.errors.length === 0 && !!w && w.label === 'Loan' && w.message === fin.loanOverArvText(310915, 242000) && /^\$310,915 is more than the ARV \(\$242,000\)\. A flip loan is sized against the after-repair value/.test(w.message),
+  ok(over.errors.length === 0 && !!w && w.label === 'Loan' && w.message === fin.loanOverArvText(310915, 242000) && /^\$310,915 is more than the ARV \(\$242,000\), more than the finished property would be worth \u2014 check the loan or its percentages, the ARV and the repair budget\.$/.test(w.message) && !/lender/i.test(w.message),
     'HO-F1a a loan above the ARV is named on the result (it still runs: the loan is within purchase plus repairs)');
   ok(!fin.validateInputs('flip', { ...base, loan: 169400 }).warnings.some(x => x.field === 'f-loan') && !fin.validateInputs('flip', { ...base, loan: 242000 }).warnings.some(x => x.field === 'f-loan'),
     'HO-F1b a loan at or below the ARV carries no such note');
@@ -673,10 +673,17 @@ const strf = await import(JS + 'strFinance.js');
     seen++; if (c.profit >= 0 || v.cls === 'hot' || v.cls === 'warm') positive++;
   }
   ok(seen >= 8 && positive === 0, 'HO-F1d with a loan above the ARV the profit is negative and the verdict is never a positive one (' + seen + ' cases, ' + positive + ' positive)');
-  ok(/<div class="field-hint fin-warn" id="f-loan-warn" role="status" hidden><\/div>/.test(html) && /const over = L > 0 && A > 0 && L > A;/.test(mn) && /'Loan: ' \+ loanOverArvText\(L, A\)/.test(mn)
+  // Review round 11: the step note is tied to the loan box and is not a live region (the result's own check announces); it waits while the ARV is typed.
+  ok(/<div class="field-hint fin-warn" id="f-loan-warn" hidden><\/div>/.test(html) && /const over = L > 0 && A > 0 && L > A;/.test(mn) && /'Loan: ' \+ loanOverArvText\(L, A\)/.test(mn)
+    && /typingArv = !!arvEl && document\.activeElement === arvEl/.test(mn) && /if \(loan\.setAttribute\) loan\.setAttribute\('aria-describedby', 'f-loan-warn'\); loan\.dataset\.loanWarn = '1';/.test(mn) && /getElementById\('f-arv'\)\?\.addEventListener\('blur', refreshFinNote\)/.test(mn)
     && /\['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep', 'sqft', 'f-arv'\]/.test(mn), 'HO-F1e the Financing step says the same sentence before Analyze, and follows the ARV as well as the loan');
   // F2: after a fresh load, a reviewed deal named the selected region as the source of its benchmarks.
-  ok(/setFlipHoldingFrozen\(true\);[^\n]*\n(?:[^\n]*\n){3}    try \{ renderMarketSlots\('flip-slots', 'flip'\); \}/.test(mn), 'HO-F2 a reviewed flip re-reads the benchmarks for its own market, after its holding cost is frozen');
+  // Review round 11 finding 1: no preset is re-read in a review (it could write an unprotected target); the check reads the deal's own market.
+  { const fl = src('docs/src/js/flip.js');
+    ok(/market: _dealMarket && _dealMarket\.name \? \{ slug: _dealMarket\.id, name: _dealMarket\.name, state: /.test(fl) && !/renderMarketSlots\('flip-slots', 'flip'\); \} catch \{ \/\* sliced test pages \*\/ \}\n    try \{ holdReplacedNote/.test(mn) && !/Re-read them for the deal's market/.test(mn),
+      'HO-F2 a deal with its own market is checked against that market, and a review re-reads no preset (tests/dealreview RV1-RV3 run it)'); }
+  ok(fin.validateInputs('flip', { ...base, loan: 242000.25 }).warnings.every(x => x.field !== 'f-loan') && fin.validateInputs('flip', { ...base, loan: 242000.6 }).warnings.some(x => x.field === 'f-loan' && /^\$242,001 is more than the ARV \(\$242,000\)/.test(x.message)),
+    'HO-F1g the result compares the rounded loan, as the Financing step shows it: 242,000.25 against 242,000 is not "more than"');
   // F4 + F5: one figure, one name, in the result, on the pipeline card and on the shared page.
   ok(/% rule price', v: d\.maxOffer != null \? fmt\(Math\.max\(0, d\.maxOffer\)\) : /.test(pl) && /% rule price', d\.maxOffer != null \? money\(Math\.max\(0, d\.maxOffer\)\) : /.test(sv) && !/Max offer \(/.test(sv),
     'HO-F4 the rule price has one name and never shows below $0 on the card or the shared page (the result already floors it)');
@@ -684,7 +691,7 @@ const strf = await import(JS + 'strFinance.js');
   // The corner F1 left untested: a BRRRR purchase loan above the all-in cost or above the ARV is named (a note; nothing is blocked).
   { const pw = (m) => fin.plausibilityWarnings(m).filter(x => x.field === 'b-acqloan');
     ok(pw({ acqLoan: 200000, allInCost: 160000, arv: 220000, dscr: 1.2, capRate: 8 }).length === 1 && /more than the all-in cost \(\$160,000\), which makes the cash invested negative/.test(pw({ acqLoan: 200000, allInCost: 160000, arv: 220000 })[0].message)
-      && pw({ acqLoan: 230000, allInCost: 260000, arv: 220000 }).length === 1 && /more than the ARV \(\$220,000\)/.test(pw({ acqLoan: 230000, allInCost: 260000, arv: 220000 })[0].message)
+      && pw({ acqLoan: 230000, allInCost: 260000, arv: 220000 }).length === 1 && /more than the ARV \(\$220,000\), more than the finished property would be worth/.test(pw({ acqLoan: 230000, allInCost: 260000, arv: 220000 })[0].message) && !/lender/i.test(pw({ acqLoan: 230000, allInCost: 260000, arv: 220000 })[0].message)
       && pw({ acqLoan: 150000, allInCost: 160000, arv: 220000 }).length === 0 && pw({ dscr: 1.3, capRate: 7 }).length === 0,
       'HO-F1f a BRRRR purchase loan above the all-in cost, or above the ARV, carries a note; a normal loan and a long-term result carry none'); }
   // F6: the polite status region no longer keeps "Required — enter …" after the box is filled.

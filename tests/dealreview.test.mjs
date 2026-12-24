@@ -1005,5 +1005,25 @@ console.log('— SP saved precision —');
   await storage.saveDeals(keep); Object.assign(globalThis.__authState, A0);
 }
 
+// ── §RV · handoff of 2026-12-24 F2, after independent review round 11 ─────────────────────────────────────────────
+// A flip saved with its OWN market (Charlotte), reviewed while the selected region is another one (Bridgeport). The result must
+// not say its benchmarks come from the region, and the review must write no input the record did not carry.
+console.log('— §RV a reviewed flip and its own market —');
+{ const KF = { ...FLIP, id: 9101, name: '9 Elm St — Charlotte NC', data: { ...FLIP.data, addr: '9 Elm St, Charlotte, NC 28205', city: 'Charlotte', state: 'NC', dealMarket: { id: 'charlotte-nc', regionalOnly: false } } };
+  const KL = { ...KF, id: 9102, name: '9 Elm St — Charlotte NC (no target)', data: { ...KF.data } }; delete KL.data.target;
+  await storage.saveDeals([...storage.getDeals(), KF, KL]);
+  globalThis.handleSlotClick(0, 'bridgeport-ct');
+  const beforeK = snapshot();
+  globalThis.reviewDeal(9101);
+  ok(v('f-target') === '40,000' && v('f-hold') === '5' && v('f-carry') === '900' && v('f-rep') === '30,000' && v('f-loan') === '150,000', 'RV1 the review shows the saved figures (target, hold, carry, repairs, loan)');
+  globalThis.analyzeFlip();
+  const kc = String(el('flip-checks').innerHTML || '');
+  ok(flip.getLastFlipResult() && !/benchmarks come from/.test(kc) && !/Bridgeport/.test(kc), 'RV2 the result does not say the benchmarks come from the selected region (got: ' + kc.replace(/<[^>]+>/g, ' ').slice(0, 120) + ')');
+  ok(snapshot() === beforeK, 'RV2b reviewing and analyzing stored nothing');
+  globalThis.reviewDeal(9102);
+  ok(v('f-target') === '40,000' && !ue('f-target') && v('f-hold') === '5', 'RV3 a record saved without a target keeps the form default in a review; no market preset writes it (got ' + v('f-target') + ')');
+  await storage.saveDeals(storage.getDeals().filter(d => d.id !== 9101 && d.id !== 9102));
+}
+
 console.log(`\ndealreview: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

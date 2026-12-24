@@ -311,7 +311,11 @@ export function analyzeFlip() {
     warnings: vErr.warnings, financed, carrySource: _presetText['f-carry'] != null && carryEl0 && String(carryEl0.value).trim() === _presetText['f-carry'] && !carryEl0.dataset.userEdited ? 'estimate' : 'other',
     taxEstimate: _holdEst ? _holdEst.tax : null,
     fixedLoanAt,
-    carry, market: _presetMarket, city: (document.getElementById('f-city')?.value || '').trim(), state: (document.getElementById('f-state')?.value || '').trim(),
+    // Handoff 2026-12-24 F2 (review round 11): a deal with its own market is checked against THAT market. A reviewed deal restores its
+    // market without re-reading the selected region's preset, so after a fresh load the note named the region (Charlotte) for a
+    // Jacksonville deal. No input is written here.
+    carry, market: _dealMarket && _dealMarket.name ? { slug: _dealMarket.id, name: _dealMarket.name, state: (String(_dealMarket.name).match(/\b([A-Z]{2})$/) || [])[1] || null } : _presetMarket,
+    city: (document.getElementById('f-city')?.value || '').trim(), state: (document.getElementById('f-state')?.value || '').trim(),
   }));
 
   document.getElementById('flip-verdict').className = 'verdict ' + cls;

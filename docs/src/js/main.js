@@ -521,7 +521,9 @@ function reviewDeal(id, shared) {
   //    lacks resets to the analyzer default.
   const filled = [];
   if (type === 'flip' && typeof resetLoanMode === 'function') resetLoanMode();   // review r1 H1: the saved loan is written into a plain dollar box
-  if (type === 'flip' && typeof setFlipSavedSources === 'function') setFlipSavedSources(data.inputSrc);   // handoff 2026-12-24 F3: which of its inputs were assumed comes back with the deal
+  // Handoff 2026-12-24 F3: which of its inputs were assumed comes back with the deal. A record saved before the field existed
+  // whose repair budget the estimator owned (repSource) is a planning estimate too (review round 12: its mark was lost on Update).
+  if (type === 'flip' && typeof setFlipSavedSources === 'function') setFlipSavedSources({ ...(data.inputSrc && typeof data.inputSrc === 'object' && !Array.isArray(data.inputSrc) ? data.inputSrc : {}), ...(data.repSource === 'estimator' ? { rep: 'estimate' } : {}) });
   for (const [fid, key, kind, statusKey] of REVIEW_FIELDS[type]) {
     if (reviewSetField(fid, data[key], kind, statusKey ? data[statusKey] : undefined)) filled.push(fid);
     else reviewResetField(fid, kind);

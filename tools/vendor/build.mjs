@@ -5,7 +5,7 @@
 //   • supabase-js-2.112.3.js — the exact pinned Supabase SDK (formerly
 //     https://esm.sh/@supabase/supabase-js@2.112.3) bundled with its transitive
 //     code into one browser ES module (esbuild, platform=browser).
-//   • fonts/*.woff2 + fonts.css — Inter (variable; the text face since 2026-12-24, formerly Syne) and DM Mono (400, 500):
+//   • fonts/*.woff2 + fonts.css — Inter (variable; text and numbers since 2026-12-24, formerly Syne and DM Mono):
 //     the families the stylesheets actually use, with the same weights and unicode
 //     subsets the pages previously requested from fonts.googleapis.com. (shared.html
 //     also requested Outfit, which no stylesheet ever referenced — not vendored.)

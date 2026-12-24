@@ -663,6 +663,21 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
   z = await zEdit(8005, { carry: '0', cc1: '0', cc2: '0', rate: '0', points: '0' }, FIVE);
   ok("[RF-P1 legacy] all five typed as 0: honored together and all five recorded",
      z.r.status === 'saved' && z.d.data.carry === 0 && z.d.data.profit === eng({ carry: 0, cc1: 0, cc2: 0, rate: 0, points: 0, loan: 150000 }) && JSON.stringify(z.d.data.zeroEntered) === JSON.stringify(FIVE));
+  // Handoff 2026-12-24 F3 (review round 12, finding 3: this was checked by source text only): the card editor and the saved tags,
+  // through the real save. A changed figure loses its tag, an unchanged one keeps it, and a record with no tags gains none.
+  { Z_DEALS.push(zDeal(8010, 'F3 tagged', { ...Z_BASE, carry: 900, repSource: 'manual', inputSrc: { rep: 'estimate', hold: 'default', cc1: 'default', carry: 'estimate' } }));
+    const tagsOf = (zz) => JSON.stringify(zz.d && zz.d.data.inputSrc);
+    let t = await zEdit(8010);
+    ok('[F3] a card save that changes no figure keeps every tag', t.r.status === 'saved' && tagsOf(t) === '{"rep":"estimate","hold":"default","carry":"estimate","cc1":"default"}');
+    t = await zEdit(8010, { hold: '7', carry: '1,200' });
+    ok('[F3] a hold period and holding cost changed on the card lose their tags; the others stay (' + tagsOf(t) + ')', t.r.status === 'saved' && t.d.data.hold === 7 && tagsOf(t) === '{"rep":"estimate","cc1":"default"}');
+    t = await zEdit(8010, { rep: '55,000' });
+    ok('[F3] a repair budget typed on the card is no longer a planning estimate (' + tagsOf(t) + ')', t.r.status === 'saved' && t.d.data.rep === 55000 && tagsOf(t) === '{"hold":"default","carry":"estimate","cc1":"default"}');
+    t = await zEdit(8010, { rep: '55,000', hold: '7', cc1: '3', carry: '1,200' });
+    ok('[F3] with every tagged figure changed the field itself is removed, never left empty or stale', t.r.status === 'saved' && !('inputSrc' in t.d.data));
+    t = await zEdit(8001, { hold: '7' });
+    ok('[F3] a record saved without tags gains none from a card edit', t.r.status === 'saved' && !('inputSrc' in t.d.data));
+    Z_DEALS.pop(); }
   const plSrcZ = src('docs/src/js/pipeline.js');
   ok("[RF-P1] the editor rule is pinned: only a typed or recorded zero bypasses the $900 fallback; hold and target are unchanged",
      /const zeroOwn = \(k\) => \{ const el = peField\(card, k\); return !!el && isExplicitZero\(el\.value\) && \(!!\(el\.dataset && el\.dataset\.zeroTyped\) \|\| oldEntered\.includes\(k\)\); \};/.test(plSrcZ)

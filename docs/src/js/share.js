@@ -137,7 +137,9 @@ export async function shareDeal(id) {
     // dead-ends in "Pick an app", UX wave finding 5), and a phone reaches Messages through the share sheet above.
     {
       icon: shareIconSVG('copy'), name: 'Text message', desc: 'Copies a ready-to-send message. Paste it into your texting app',
-      action: () => { navigator.clipboard.writeText(fullMsg); window.showToast && window.showToast('Message copied. Paste it into your texting app.', 3200); closeModal('modal-share-deal'); },
+      // Review round 12: copying is all this row does, so it says "copied" only once the copy has happened.
+      action: () => { const done = (ok) => { window.showToast && window.showToast(ok ? 'Message copied. Paste it into your texting app.' : 'Couldn’t copy the message. Use Copy Share Link instead.', 3200); closeModal('modal-share-deal'); };
+        try { Promise.resolve(navigator.clipboard.writeText(fullMsg)).then(() => done(true), () => done(false)); } catch { done(false); } },
     },
     {
       icon: shareIconSVG('whatsapp'), name: 'WhatsApp', desc: 'Pick the contact in WhatsApp',
@@ -226,7 +228,8 @@ function renderShareOpt(o, i, kind) {
       <div class="share-info"><div class="share-name">${o.name}</div><div class="share-desc">${o.desc}</div></div>
     </a>`;
   }
-  return `<div class="share-opt accent" onclick="(window._share${kind === 'app' ? 'App' : 'Deal'}Opts[${i}].action())">
+  // Review round 12: a row that acts (copy) is a button to a keyboard and a screen reader, as the link rows already are links.
+  return `<div class="share-opt accent" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" onclick="(window._share${kind === 'app' ? 'App' : 'Deal'}Opts[${i}].action())">
     <div class="share-icon">${o.icon}</div>
     <div class="share-info"><div class="share-name">${o.name}</div><div class="share-desc">${o.desc}</div></div>
   </div>`;

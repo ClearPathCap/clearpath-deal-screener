@@ -1069,7 +1069,28 @@ console.log('— §SRC saved input tags through a review; Cancel review clears �
   const stay = (() => { globalThis.reviewDeal(9201); const r = globalThis.cancelDealReview('flip'); return r.status === 'cancelled' && v('f-ask') === '200,000'; })();
   ok(stay, 'CR6 the plain cancel used by sign-out and delete still leaves the values (only the button clears)');
   globalThis.clearNewDeal('flip');
-  await storage.saveDeals(storage.getDeals().filter(d => d.id !== 9201 && d.id !== 9202));
+  // Review round 12, finding 1: a deal saved BEFORE the field existed, whose repair budget the estimator owned, keeps its mark
+  // through Review & Re-analyze (it used to come back as repSource 'manual' with no tag, so the shared page lost the mark).
+  const EF = { ...FLIP, id: 9204, name: '5 Pine St — Lexington (estimator, older)', data: { ...FLIP.data, repSource: 'estimator' } };
+  await storage.saveDeals([...storage.getDeals(), EF]);
+  globalThis.reviewDeal(9204); globalThis.analyzeFlip();
+  const r5 = flip.getLastFlipResult();
+  ok(r5 && r5.inputSrc && r5.inputSrc.rep === 'estimate' && Object.keys(r5.inputSrc).length === 1 && /Repair budget\s*Planning estimate, from your saved deal/.test(srcText()),
+     'SRC8 an older estimator deal re-analyzed in a review still says its repair budget is a planning estimate, and claims nothing else (got ' + JSON.stringify(r5 && r5.inputSrc) + ')');
+  el('f-rep').value = '33,000'; delete el('f-rep').dataset.reviewPrefill; el('f-rep').dataset.userEdited = '1'; globalThis.analyzeFlip();
+  ok(flip.getLastFlipResult() && !('inputSrc' in flip.getLastFlipResult()), 'SRC9 once that budget is retyped it is the investor\'s own and no tag is saved');
+  globalThis.cancelReviewAndClear('flip');
+  // Review round 12, finding 3: the clearing cancel on another analyzer's banner (it was exercised on Fix & Flip only).
+  const OL = { ...ORANGE, id: 9203, name: 'Orange copy for the clearing cancel' };
+  await storage.saveDeals([...storage.getDeals(), OL]);
+  const beforeL = snapshot();
+  globalThis.reviewDeal(9203);
+  ok(/onclick="cancelReviewAndClear\('ltr'\)">Cancel review<\/button>/.test(String(el('ltr-review-banner').innerHTML || '')) && v('l-price') !== '', 'CR7 the Long-Term banner carries the same clearing button, over a prefilled form');
+  const outL = globalThis.cancelReviewAndClear('ltr');
+  const rentAfter = v('l-rent'); globalThis.clearNewDeal('ltr');   // a fresh Long-Term form may show the selected market's rent estimate: the cancel must leave exactly that
+  ok(outL.cleared === true && pipeline.getReviewingDealId() === null && v('l-price') === '' && rentAfter !== '6,000' && rentAfter === v('l-rent') && v('l-addr') === '' && el('ltr-review-banner').style.display === 'none' && el('ltr-save-btn').textContent === 'Save' && snapshot() === beforeL,
+     'CR8 Cancel review on Long-Term ends the review and empties that analyzer; the saved deal is untouched (rent box "' + rentAfter + '", a fresh form\'s "' + v('l-rent') + '")');
+  await storage.saveDeals(storage.getDeals().filter(d => ![9201, 9202, 9203, 9204].includes(d.id)));
 }
 
 console.log(`\ndealreview: ${pass} passed, ${fail} failed`);

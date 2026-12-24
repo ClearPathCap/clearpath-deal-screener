@@ -751,16 +751,25 @@ const strf = await import(JS + 'strFinance.js');
   ok(/\.src-tag\{[^}]*text-transform:uppercase;color:var\(--warn\);white-space:nowrap\}/.test(css) && /\.src-note\{/.test(css), 'F3-19 the tag and its note are styled');
   const sum = sh.buildDealSummaryText({ name: 'F', type: 'flip', verdict: 'x', data: flipDeal({ repSource: 'estimator' }).data });
   ok(/Repairs: \$192,000 \(planning estimate\)/.test(sum) && !/planning estimate/.test(sh.buildDealSummaryText({ name: 'F', type: 'flip', verdict: 'x', data: flipDeal({ repSource: 'manual' }).data })), 'F3-20 the copied summary says the same about the repair budget');
-  ok(/if \(type === 'flip' && typeof setFlipSavedSources === 'function'\) setFlipSavedSources\(data\.inputSrc\);/.test(mn) && /setFlipSavedSources\(null\);/.test(mn), 'F3-21 a review hands the saved tags to the analyzer and takes them back when it ends');
+  ok(/setFlipSavedSources\(\{ \.\.\.\(data\.inputSrc && typeof data\.inputSrc === 'object' && !Array\.isArray\(data\.inputSrc\) \? data\.inputSrc : \{\}\), \.\.\.\(data\.repSource === 'estimator' \? \{ rep: 'estimate' \} : \{\}\) \}\);/.test(mn) && /setFlipSavedSources\(null\);/.test(mn),
+     'F3-21 a review hands the saved tags to the analyzer (an older estimator budget included, review round 12) and takes them back when it ends');
   // F7
   ok(/onclick="cancelReviewAndClear\('\$\{type\}'\)">Cancel review<\/button>/.test(mn) && /function cancelReviewAndClear\(type\) \{\r?\n  cancelDealReview\(type\);\r?\n  clearNewDeal\(type\);/.test(mn) && /\n  cancelReviewAndClear,/.test(mn.replace(/\r/g, '')), 'F7-1 the Cancel review button ends the review and clears the form');
   ok(/\n  uwGoTo\(1\); renderLive\(\);\n\}/.test(uw.replace(/\r/g, '')) && !/sessionStorage/.test(uw), 'F7-2 a page load opens Step 1; no step is stored');
   // F8
   const code = shs.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');   // whole-line comments out (a URL holds // too)
-  ok(/name: 'Text message', desc: 'Copies a ready-to-send message\. Paste it into your texting app',\s+action: \(\) => \{ navigator\.clipboard\.writeText\(fullMsg\);/.test(code), 'F8-1 the deal share sheet offers a text message: it copies the ready-to-send message');
+  ok(/name: 'Text message', desc: 'Copies a ready-to-send message\. Paste it into your texting app',\s+action: \(\) => \{ const done = /.test(code) && /navigator\.clipboard\.writeText\(fullMsg\)/.test(code), 'F8-1 the deal share sheet offers a text message: it copies the ready-to-send message');
   ok(/name: 'WhatsApp', desc: 'Pick the contact in WhatsApp',\s+href: 'https:\/\/wa\.me\/\?text=' \+ encodeURIComponent\(fullMsg\),/.test(code), 'F8-2 and WhatsApp, with the same message');
   ok(!/sms:/.test(code), 'F8-3 the sms: protocol is still nowhere in the share code (it dead-ends on a Windows desktop)');
   const order = [...code.slice(code.indexOf('export async function shareDeal')).matchAll(/name: '([^']+)'/g)].map(m => m[1]);
+  // Review round 12, finding 3: everything this sheet sends is built from `deal` (the hidden-address form of the record when the address is
+  // hidden), never from `own`. After the line that makes `deal`, `own` may appear once only: to word the Copy Share Link row.
+  { const body = shs.slice(shs.indexOf('const deal = isAddressHidden(own)'), shs.indexOf("openModal('modal-share-deal')")).split('\n').slice(1).filter(l => !/^\s*\/\//.test(l)).join('\n');
+    const owns = body.match(/\bown\b/g) || [];
+    ok(owns.length === 1 && /desc: isAddressHidden\(own\) \?/.test(body) && /: buildDealSummaryText\(deal\) \+ '\\n\\nAnalyzed with DealFit: ' \+ APP_URL;/.test(body) && /buildShareMessage\(deal, url\)/.test(body) && /writeText\(buildDealSummaryText\(deal\)/.test(body),
+       'F8-5 the link message, the no-link summary and the copied summary are all built from the address-safe deal (' + owns.length + ' other use of the owner record)'); }
+  ok(/Promise\.resolve\(navigator\.clipboard\.writeText\(fullMsg\)\)\.then\(\(\) => done\(true\), \(\) => done\(false\)\)/.test(shs) && /Couldn’t copy the message\. Use Copy Share Link instead\./.test(shs), 'F8-6 Text message says "copied" only after the copy; a refused copy says so');
+  ok(/class="share-opt accent" role="button" tabindex="0" onkeydown="if\(event\.key==='Enter'\|\|event\.key===' '\)\{event\.preventDefault\(\);this\.click\(\);\}"/.test(shs) && /\.share-opt:focus-visible\{outline:2px solid var\(--accent\)/.test(css), 'F8-7 a row that acts can be reached and pressed from the keyboard, with a visible focus ring');
   ok(order.join('|') === 'Copy Share Link|Text message|WhatsApp|Email|Copy Deal Summary', 'F8-4 the sheet reads: link, text, WhatsApp, email, summary (' + order.join('|') + ')');
 }
 

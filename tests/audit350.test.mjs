@@ -334,7 +334,8 @@ const strf = await import(JS + 'strFinance.js');
   // 3.5.11: the deletion sheet opened UNDER the account sheet (found in the owner's live test); it now closes the account sheet first.
   // 3.5.12 (Aaron 2026-12-23, "yes, give the deletion its own subject line"): the deletion code asks for its own email, and the code step can send a new one.
   // 3.5.13 (Aaron's Android test, 2026-12-23): in the Android app the bottom controls sat under the phone's button bar; the page now reads the bar height the app shell supplies.
-  ok(v.version === '3.5.13' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.13 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.14 (Aaron's Android passes, 2026-12-23): a long market name wraps; the shared and legal pages cover the phone's bars; Sign out no longer sits over Delete account.
+  ok(v.version === '3.5.14' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.14 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a

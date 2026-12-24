@@ -109,6 +109,10 @@ const NATIVE_SUBS = [
    "  if (flag !== 'success') return;\n  const before = getActiveTier();   // the plan this app last showed: the one held before checkout\n  showToast("],
   ["    .then(() => syncEntitlement())\n    .then(() => { refreshTierUI(); showToast('Your plan is active on this account.'); })\n",
    "    .then(() => syncEntitlement())\n    .then(() => supabase.auth.getSession().then(({ data, error }) => !error && !data?.session, () => false))\n    .then((signedOut) => { refreshTierUI(); showToast(...checkoutReturnToast(getActiveTier(), before, signedOut)); })\n"],
+  // RE-PINNED 2026-12-24 (owner: "Yes, reword it"): the answer to an account with no paid subscription named Stripe, which a comp-code
+  // holder or a store reviewer has never met in DealFit. This ONE line only; the request, its handling and every other line are unchanged.
+  ["    if (code === 'no_subscription') { showToast('No Stripe subscription is linked to this account.'); return; }",
+   "    if (code === 'no_subscription') { showToast('There’s no paid subscription on this account. A complimentary plan has nothing to manage.'); return; }"],
 ];
 const withNative = (t) => {
   let w = webPath(t), n = 0;
@@ -116,7 +120,7 @@ const withNative = (t) => {
   w = w.replace(/^(async function startCheckout\(tierName\) \{)\n/m, '$1\n' + GUARD_TOKEN + '\n').replace(/^(async function manageSubscription\(\) \{)\n/m, '$1\n' + GUARD_TOKEN + '\n');
   return n === NATIVE_SUBS.length ? w : null;
 };
-const WEB_PATH_SHA256 = '324ad4cc2a3a57dee23eea1848c235eb580ac3cce7fc1973cbeb8099d9e253d3';   // integrated web path at native-on-c2 (base 77671f8), plus the message after checkout
+const WEB_PATH_SHA256 = 'c6e5de0237e3e67a39f5ed80dc54cf8fb9815201d56e2420330e46aa8f9ca42a';   // integrated web path at native-on-c2 (base 77671f8), plus the message after checkout, plus the reworded no-subscription line (2026-12-24; was 324ad4cc…)
 ok(createHash('sha256').update(webPath(mainNow)).digest('hex') === WEB_PATH_SHA256,
   'P1 main.js startCheckout / manageSubscription (outside the guard line) and handleCheckoutReturn hash to the reviewed integrated web path');
 if (mainBase) ok(withNative(mainBase) !== null && webPath(mainNow) === withNative(mainBase), 'P1 … and equal the integration base\'s web path plus only this wave\'s guard and redirect substitutions and the message after checkout (git comparison)');

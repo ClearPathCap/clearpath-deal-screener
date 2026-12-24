@@ -273,8 +273,13 @@ if (have) {
     'takeAuthLinkFromUrl', 'showPendingAuthLink', 'finishLinkSignIn', 'doSignOut', 'updateAccountUI', 'setSigninFocus', 'codeStepOpen', 'closeCodeStep', 'showCodeStep',
     'renderResendState', 'resetStaleCodeStep', 'cancelResume', 'cancelResumeAndPlan', 'armResumeAfterSignIn', 'resumeAfterSignIn', 'continuePlanCheckout', 'renderPlanContinue',
     'startCheckout', 'manageSubscription', 'redeemTierCode', 'openModal', 'closeModal', 'authChipUI', 'handleAuthChipClick', 'refreshTierUI', 'saveDeal'];
-  const diffFns = SAME.filter(n => fnBody(bmj, n) !== fnBody(mj, n));
-  ok(diffFns.length === 0, 'F2 every sign-in, code, session, resume, checkout, redeem and sheet open/close function is byte-identical to 66bfeec (' + diffFns.join(', ') + ')');
+  // RE-PINNED 2026-12-24 (owner: "Yes, reword it"): ONE line of manageSubscription differs from the base, the sentence shown to an account with no
+  // paid subscription (it named Stripe). The base body with exactly that line swapped must equal today's; tests/payments P1 holds the same swap.
+  const NOSUB_SWAP = ["    if (code === 'no_subscription') { showToast('No Stripe subscription is linked to this account.'); return; }",
+    "    if (code === 'no_subscription') { showToast('There’s no paid subscription on this account. A complimentary plan has nothing to manage.'); return; }"];
+  const baseBody = (n) => { const b = fnBody(bmj, n); return n === 'manageSubscription' && b && b.split(NOSUB_SWAP[0]).length === 2 ? b.replace(NOSUB_SWAP[0], NOSUB_SWAP[1]) : b; };
+  const diffFns = SAME.filter(n => baseBody(n) !== fnBody(mj, n));
+  ok(diffFns.length === 0, 'F2 every sign-in, code, session, resume, checkout, redeem and sheet open/close function is byte-identical to 66bfeec, but for the one reworded no-subscription sentence (' + diffFns.join(', ') + ')');
   { const b = fnBody(bmj, 'configureUpgradeModal').split('\n'), c = fnBody(mj, 'configureUpgradeModal').split('\n');
     const added = c.filter(l => !b.includes(l)), removed = b.filter(l => !c.includes(l));
     const code = added.filter(l => !/^\s*\/\//.test(l));

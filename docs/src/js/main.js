@@ -2228,7 +2228,7 @@ async function manageSubscription() {
     if (!error && data?.url) { if (openPaymentPage(data.url)) return; showToast(NATIVE_PAYMENT_MESSAGE); return; }
     let code = null;
     try { code = (await error?.context?.clone()?.json())?.error ?? null; } catch { /* non-JSON or no body */ }
-    if (code === 'no_subscription') { showToast('No Stripe subscription is linked to this account.'); return; }
+    if (code === 'no_subscription') { showToast('There’s no paid subscription on this account. A complimentary plan has nothing to manage.'); return; }
     if (error) logFunctionsFailure('portal', error);
   } catch (e) { logFunctionsFailure('portal', e); }
   finally { manageSubscription._busy = false; }

@@ -11,6 +11,7 @@ import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT
 import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
 import { privacyOnly } from './_privacy342.mjs';
 import { plansLinkOnly } from './_planslink_pins.mjs';
+import { interOnly } from './_inter_repin.mjs';   // the text typeface is Inter (owner, 2026-12-24): the regenerated docs/vendor/ font files, byte-pinned
 import { owner01Only, OWNER01_CLIENT_NEW } from './_owner01_repin.mjs';   // DF-OWNER-01 (2026-12-22 on the main line)
 import { guard0024Only } from './_guard0024.mjs';   // migration 0024: the two pinned new supabase files   // release 3.4.2: the new privacy text, pinned whole
 import { readFileSync } from 'node:fs';
@@ -266,7 +267,7 @@ if (have) {
   // RE-PINNED at the account-deletion switch-on (2026-12-22): ONE new static page, docs/delete-account.html, absent at the base (the public
   // page Google Play requires). It runs no script; tests/accountdeletion D0 pins it byte for byte. The Terms gain one paragraph (uw1 swaps).
   const deletePage = (f) => f === 'docs/delete-account.html' && absentAtBase(f);
-  const allowed = (f) => deletePage(f) || reviewNew(f) || owner01At(f) || ALLOWED.includes(f) || plansLinkOnly(root, f) || delOnly(f) || guard0024Only(root, f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || (AUDIT_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
+  const allowed = (f) => interOnly(root, f) || deletePage(f) || reviewNew(f) || owner01At(f) || ALLOWED.includes(f) || plansLinkOnly(root, f) || delOnly(f) || guard0024Only(root, f) || r32Only(root, f) || privacyOnly(root, f) || (RF_NEW.includes(f) && absentAtBase(f)) || (UW2_NEW.includes(f) && absentAtBase(f)) || (WAVE_NEW.includes(f) && absentAtBase(f)) || (AUDIT_NEW.includes(f) && absentAtBase(f)) || rfLoanOnly(f) || rfp2Only(f) || rfp1Only(f) || uw1Only(f) || versionOnly(f) || (FIX_NEW.includes(f) && absentAtBase(f)) || (BILLING_NEW.includes(f) && absentAtBase(f)) || checkoutReuseOnly(f, () => readFileSync(join(root, f), 'utf8'), () => show(f));
   ok(changed.every(allowed), 'F1 only the sheet\'s markup, CSS, main.js and sheetfocus.js (plus Rapid Fire\'s two new modules and flip.js\'s display-only loan label) differ from 66bfeec — auth.js, signinCode.js, supabaseClient.js, sessionStore.js, resumeIntent.js, payments, tiers, storage, pipeline, engines, Supabase and the native shell are byte-identical (' + changed.filter(f => !allowed(f)).join(', ') + ')');
   const bmj = show('docs/src/js/main.js');
   const SAME = ['sendSignInCode', 'resendSignInCode', 'changeSignInEmail', 'verifySignInCode', 'applyPastedCode', 'wireSigninCodeField', 'resumePendingSignIn', 'showLinkNotice',

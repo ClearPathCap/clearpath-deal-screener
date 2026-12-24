@@ -217,7 +217,7 @@ ok("F8: concise type-appropriate labels — LTR / STR / Fix & Flip / BRRR (+ Mul
    && /'Explore STR Funding'/.test(labelFn) && /'Explore Fix & Flip Funding'/.test(labelFn)
    && /'Explore BRRRR Funding'/.test(labelFn) && /'Explore Multifamily BRRRR'/.test(labelFn)
    && !/Clear Path/.test(labelFn) && !/cls === 'hot'/.test(labelFn));
-ok("F8b: every label is short enough for one line at 390px in the Syne face (≤ 26 characters)",
+ok("F8b: every label is short enough for one line at 390px in the text face (≤ 26 characters; set for Syne, and Inter is narrower)",
    [...labelFn.matchAll(/'(Explore [^']+)'/g)].every(m => m[1].length <= 26) && [...labelFn.matchAll(/'(Explore [^']+)'/g)].length === 6);
 ok("F9: every CTA site calls the ONE label function with (type, cls, band)",
    (cpJs.match(/getFundingLabel\((type|result\.type), (cls|result\.cls), (deal|dp)\.band\)/g) || []).length === 3);

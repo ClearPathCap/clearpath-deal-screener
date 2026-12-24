@@ -16,6 +16,7 @@ import { deletedUserOnly } from './_deleteduser_repin.mjs';   // migration 0028 
 import { checkoutReuseOnly } from './_checkoutreuse_repin.mjs';   // DF-CHECKOUT-REUSE (2026-12-15)
 import { r32Only } from './_r32_pins.mjs';   // release 3.4.2: the CRM relay / migration byte pins
 import { privacyOnly } from './_privacy342.mjs';
+import { interOnly } from './_inter_repin.mjs';   // the text typeface is Inter (owner, 2026-12-24): the regenerated docs/vendor/ font files, byte-pinned
 import { owner01Only } from './_owner01_repin.mjs';   // DF-OWNER-01 (2026-12-22 on the main line)
 import { guard0024Only } from './_guard0024.mjs';   // migration 0024: the two pinned new supabase files   // release 3.4.2: the new privacy text, pinned whole
 import { readFileSync, existsSync } from 'node:fs';
@@ -47,7 +48,9 @@ for (const t of ['--dur-instant', '--dur-fast', '--dur-base', '--dur-sheet', '--
   ok(css.includes(t + ':'), `A4 motion token ${t}`);
 const reduced = (css.match(/@media \(prefers-reduced-motion:reduce\)\{[\s\S]*?\n\}/) || [''])[0];
 ok(/--dur-base:1ms/.test(reduced) && /animation-duration:1ms!important/.test(reduced), 'A5 reduced motion collapses every duration and animation');
-ok(/--font:'Syne',sans-serif;--mono:'DM Mono',monospace;/.test(css) && /--accent:#22c55e/.test(css), 'A6 palette and font families unchanged (brand law)');
+// RE-PINNED 2026-12-24 (owner, after a side-by-side of Syne, Inter and IBM Plex Sans on four real screens: "B, Inter"; his reason: Syne did not look
+// professional or institutional). The TEXT face is Inter; the palette and the number face are unchanged. A font change still needs the owner's word.
+ok(/--font:'Inter',system-ui,sans-serif;--mono:'DM Mono',monospace;/.test(css) && /--accent:#22c55e/.test(css), 'A6 palette unchanged; text face Inter by the owner\'s ruling of 2026-12-24, number face DM Mono (brand law)');
 const doc = existsSync(join(root, 'DESIGN_SYSTEM.md')) ? src('DESIGN_SYSTEM.md') : '';
 for (const h of ['Type scale', 'Spacing', 'Buttons', 'Inputs', 'Cards', 'Sheets', 'Chips', 'States', 'Motion', 'Navigation'])
   ok(new RegExp('^#+ .*' + h, 'mi').test(doc), `A7 DESIGN_SYSTEM.md documents ${h}`);
@@ -543,7 +546,7 @@ if (base) {
   // inserted preview refusal in each of the checkout and portal Edge Functions. LOCAL: nothing applied or deployed here.
   const owner01ShowOrNull = (ref, f) => { try { return execFileSync('git', ['-C', root, 'show', ref + ':' + f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { return null; } };
   const owner01At = (f) => owner01Only(f, () => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'), () => owner01ShowOrNull(base, f));
-  const forbiddenNow = forbidden.filter(f => !owner01At(f) && !delOnly(f) && !guard0024Only(root, f) && !r32Only(root, f) && !privacyOnly(root, f) && !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f) && !(BILLING_SUPABASE.includes(f) && newAtBase(f)) && !reuseOnly(f));
+  const forbiddenNow = forbidden.filter(f => !interOnly(root, f) && !owner01At(f) && !delOnly(f) && !guard0024Only(root, f) && !r32Only(root, f) && !privacyOnly(root, f) && !c1Only(f) && !referralOnly(f) && !rfLoanOnly(f, base) && !uw1Only(f) && !(BILLING_SUPABASE.includes(f) && newAtBase(f)) && !reuseOnly(f));
   ok(forbiddenNow.length === 0, 'E1 engines, sign-in, Supabase, vendor, tier/storage and legal files are byte-identical to production (' + forbiddenNow.join(', ') + ')');
   const acct = (h) => { const a = h.indexOf('id="account-block"'); return h.slice(a, h.indexOf('id="redeem-block"', a)); };
   const baseHtml = execFileSync('git', ['-C', root, 'show', base + ':docs/index.html'], { encoding: 'utf8' });

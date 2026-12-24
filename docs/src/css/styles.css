@@ -7,7 +7,7 @@
   --warn:#ffb547;--warn-dim:rgba(255,181,71,0.1);
   --danger:#ff6b6b;--danger-dim:rgba(255,107,107,0.1);
   --info:#57c4ff;--info-dim:rgba(87,196,255,0.1);
-  --font:'Syne',sans-serif;--mono:'DM Mono',monospace;
+  --font:'Inter',system-ui,sans-serif;--mono:'DM Mono',monospace;
 }
 /* ═══ DEALFIT DESIGN SYSTEM — TOKENS (design-system wave, 2026-11-24) ═════════
    One source for type, space, shape, touch, layers and motion. The full
@@ -20,7 +20,7 @@
   /* Text roles beyond the palette: secondary text that passes 4.5:1 on --bg and
      --surface (#9a9a9a was already used ad hoc), and the placeholder tone. */
   --text-2:#9a9a9a;--placeholder:#8a8a8a;   /* 5.3:1 on --surface; values stay --text in DM Mono */
-  /* Type scale — 8 steps. Syne for UI text, DM Mono for numbers and values. */
+  /* Type scale — 8 steps. Inter for UI text (owner, 2026-12-24; Syne before), DM Mono for numbers and values. */
   --fs-eyebrow:10px;   /* uppercase section eyebrows only */
   --fs-caption:11px;   /* hints, footnotes, tab labels */
   --fs-footnote:12px;  /* secondary copy */

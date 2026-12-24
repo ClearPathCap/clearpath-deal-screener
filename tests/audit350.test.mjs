@@ -651,5 +651,39 @@ const strf = await import(JS + 'strFinance.js');
   ok(/if \(r && r\.why === 'inputs'\) window\.showToast/.test(pl) && /why: 'save' \};/.test(mn) && /You are part-way through reviewing another deal\./.test(pl), 'WS2-20 a deal part-way through a review is never dropped for a re-run, and a refused save is not talked over');
 }
 
+// ── §HO · handoff of 2026-12-24 (a live Fix & Flip entry on production: a Jacksonville full-gut flip) ─────────────────────────
+{ const pl = src('docs/src/js/pipeline.js'), sv = src('docs/src/js/sharedView.js'), mn = src('docs/src/js/main.js');
+  // F1: 85% of the price + 100% of the repairs gave a loan of 128.5% of the ARV with no note anywhere.
+  const base = { ask: 139900, rep: 192000, price: 139900, arv: 242000, cc1: 2, cc2: 6, rate: 10, points: 3, hold: 5, holdTyped: '5', carry: 632 };
+  const over = fin.validateInputs('flip', { ...base, loan: 310915, levPurchase: 85, levRehab: 100 });
+  const w = over.warnings.find(x => x.field === 'f-loan');
+  ok(over.errors.length === 0 && !!w && w.label === 'Loan' && w.message === fin.loanOverArvText(310915, 242000) && /^\$310,915 is more than the ARV \(\$242,000\)\. A flip loan is sized against the after-repair value/.test(w.message),
+    'HO-F1a a loan above the ARV is named on the result (it still runs: the loan is within purchase plus repairs)');
+  ok(!fin.validateInputs('flip', { ...base, loan: 169400 }).warnings.some(x => x.field === 'f-loan') && !fin.validateInputs('flip', { ...base, loan: 242000 }).warnings.some(x => x.field === 'f-loan'),
+    'HO-F1b a loan at or below the ARV carries no such note');
+  ok(fin.validateInputs('flip', { ...base, loan: 331901 }).errors.some(x => x.field === 'f-loan'), 'HO-F1c a loan above purchase plus repairs still blocks, as before');
+  // No positive verdict is possible in that state: the loan cannot exceed purchase + repairs, so a loan above the ARV means the cost is above the ARV.
+  let positive = 0, seen = 0;
+  for (const arv of [120000, 242000, 400000]) for (const askF of [0.4, 0.7, 1.0]) for (const repF of [0.3, 0.8, 1.2]) for (const lf of [1.01, 1.3]) {
+    const ask = Math.round(arv * askF), rep = Math.round(arv * repF), loan = Math.round(arv * lf);
+    if (loan > ask + rep) continue;   // that state is refused before any result
+    const d = { ask, arv, rep, hold: 5, cc1: 0.02, cc2: 0.06, carry: 600, loan, rate: 0.10, points: 0.03, self: false, target: 25000 };
+    const c = fin.computeFlip(d), st = fin.computeFlipStress({ ...d, financed: true }), nego = fin.flipNegotiationGuidance(d);
+    const v = fin.flipVerdict({ profit: c.profit, roi: c.roi, target: d.target, maxOffer: c.maxOffer, marginOfSafety: st.marginOfSafety, stressedProfit: st.stressedProfit, self: false, ask, nego });
+    seen++; if (c.profit >= 0 || v.cls === 'hot' || v.cls === 'warm') positive++;
+  }
+  ok(seen >= 8 && positive === 0, 'HO-F1d with a loan above the ARV the profit is negative and the verdict is never a positive one (' + seen + ' cases, ' + positive + ' positive)');
+  ok(/<div class="field-hint fin-warn" id="f-loan-warn" role="status" hidden><\/div>/.test(html) && /const over = L > 0 && A > 0 && L > A;/.test(mn) && /'Loan: ' \+ loanOverArvText\(L, A\)/.test(mn)
+    && /\['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep', 'sqft', 'f-arv'\]/.test(mn), 'HO-F1e the Financing step says the same sentence before Analyze, and follows the ARV as well as the loan');
+  // F2: after a fresh load, a reviewed deal named the selected region as the source of its benchmarks.
+  ok(/setFlipHoldingFrozen\(true\);[^\n]*\n(?:[^\n]*\n){3}    try \{ renderMarketSlots\('flip-slots', 'flip'\); \}/.test(mn), 'HO-F2 a reviewed flip re-reads the benchmarks for its own market, after its holding cost is frozen');
+  // F4 + F5: one figure, one name, in the result, on the pipeline card and on the shared page.
+  ok(/% rule price', v: d\.maxOffer != null \? fmt\(Math\.max\(0, d\.maxOffer\)\) : /.test(pl) && /% rule price', d\.maxOffer != null \? money\(Math\.max\(0, d\.maxOffer\)\) : /.test(sv) && !/Max offer \(/.test(sv),
+    'HO-F4 the rule price has one name and never shows below $0 on the card or the shared page (the result already floors it)');
+  ok(/\{ l: d\.ltvLabel \|\| \(\+d\.loan > 0 \? 'Loan \/ ARV' : 'Price \/ ARV'\), v: /.test(pl) && !/LTV at asking/.test(pl), 'HO-F5 the card names the ratio as the result does: Loan / ARV, or Price / ARV with no loan');
+  // F6: the polite status region no longer keeps "Required — enter …" after the box is filled.
+  ok(/if \(live && live\.textContent === 'Required \u2014 enter ' \+ f\.label\) live\.textContent = '';/.test(mn), 'HO-F6 filling a required box also clears its message from the status region');
+}
+
 console.log(`audit350: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -1470,3 +1470,5 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .legal-body::before,.shared-wrap::before{top:0;height:var(--safe-top)}
 .legal-body::after,.shared-wrap::after{bottom:0;height:var(--safe-bottom)}
 .legal-topbar{top:var(--safe-top)}
+/* Financing step: a loan above the ARV (handoff 2026-12-24 F1). */
+.fin-warn{color:var(--warn);font-weight:600}.fin-warn[hidden]{display:none}

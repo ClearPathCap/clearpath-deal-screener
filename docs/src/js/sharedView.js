@@ -41,7 +41,7 @@ export function buildSharedDealHTML(deal) {
     // Track C: same presentation helper as the app — signal, not new math.
     ['Net profit (est.)', `<span class="${flipProfitClass(d.profit, d.target)}">${money(d.profit)}</span>`],
     ['Cash-on-Cash ROI (est.)', perc(d.roi)],
-    ['Max offer (' + (d.self ? '75' : '70') + '% rule)', money(d.maxOffer)],
+    [(d.self ? '75' : '70') + '% rule price', d.maxOffer != null ? money(Math.max(0, d.maxOffer)) : '—'],   // handoff 2026-12-24 F4: the result's name and its $0 floor; a reader never sees a negative price
     ['Total project cost incl. selling costs (est.)',
       (d.totalIn != null && d.sellCost != null) ? fmt(d.totalIn + d.sellCost) : '—'],
   ] : sharedRentalRows(deal.type, d);

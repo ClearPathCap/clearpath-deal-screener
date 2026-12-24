@@ -27,6 +27,7 @@ import { initCurrencyInputs, fmtCurrencyInput, parseComma, parseNumOpt, isMalfor
 import { propertyBand, BAND_RULES,
          computeNegotiationScenario, flipProfitClass, mosLabel,
          ltrGuidance }                                                from './finance.js';
+import { loanOverArvText } from './finance.js';   // handoff 2026-12-24 F1 (its own line: dealparity D5 pins the line above)
 import { handlePipelineFundingClick, parseCityState }               from './clearpath.js';
 import { hydrateMarketsOnAuth, pushMarketChange, purgeForeignMarketSlots } from './marketSync.js';
 import {
@@ -564,6 +565,10 @@ function reviewDeal(id, shared) {
       if (typeof refreshFinNote === 'function') refreshFinNote();
     }
     if (typeof setFlipHoldingFrozen === 'function') setFlipHoldingFrozen(true);   // the saved deal's figures stand
+    // Handoff 2026-12-24 F2: the deal's own market was restored above, but the benchmarks in use stayed the selected region's, so after
+    // a fresh load the result said they came from Charlotte for a Jacksonville deal. Re-read them for the deal's market, as choosing a
+    // market does on a live deal. Saved figures are untouched: every prefilled box is the user's, and the holding cost is frozen.
+    try { renderMarketSlots('flip-slots', 'flip'); } catch { /* sliced test pages */ }
     try { holdReplacedNote(''); } catch { /* sliced test pages */ }
     { const c = document.getElementById('f-carry'); if (c && String(c.value).trim() === '') c.value = '900'; }
     if (typeof uwRefresh === 'function') uwRefresh();   // final review A: the live result shows the reviewed deal   // a record with no holding cost keeps the $900 it always had (the old form default), never an estimate
@@ -1490,7 +1495,9 @@ function validateRequiredFields(type) {
       if (el.dataset && !el.dataset.reqWatch && el.addEventListener) { el.dataset.reqWatch = '1';
         el.addEventListener('input', () => { if (!el.classList.contains('field-error') || !(parseComma(el.value.trim()) > 0)) return;
           el.classList.remove('field-error'); el.removeAttribute('aria-invalid');
-          const w = el.closest('.field'), m = w ? w.querySelector('.validation-msg') : null; if (m && /^Required/.test(m.textContent)) m.textContent = ''; }); }
+          const w = el.closest('.field'), m = w ? w.querySelector('.validation-msg') : null; if (m && /^Required/.test(m.textContent)) m.textContent = '';
+          // Handoff 2026-12-24 F6: the polite status region announced this field's message and kept it after the box was filled.
+          const live = document.getElementById(prefix + '-a11y-status'); if (live && live.textContent === 'Required — enter ' + f.label) live.textContent = ''; }); }
     } else {
       el.classList.remove('field-error');
       if (msg) msg.textContent = '';
@@ -3667,6 +3674,9 @@ function refreshFinNote() {
   }
   const none = String(loan.value).trim() === '' || !(parseComma(loan.value) > 0);
   note.hidden = !none;
+  { const w = document.getElementById('f-loan-warn');   // handoff 2026-12-24 F1: a loan above the ARV is named here, before Analyze
+    if (w) { const L = parseComma(loan.value) || 0, A = parseComma(document.getElementById('f-arv')?.value || '') || 0; const over = L > 0 && A > 0 && L > A;
+      const t = over ? 'Loan: ' + loanOverArvText(L, A) : ''; if (w.textContent !== t) w.textContent = t; w.hidden = !over; } }
   const derived = pct ? 'pct' : none ? null : 'amount';   // the fields decide; with no numbers yet, the method the investor picked stands
   if (derived) _finChosen = derived;
   // Wave 2026-12-13 (DF-UX r1 I2 / r2 N1): a loan method picked with nothing typed yet is analyzed as all cash — say so, and
@@ -3731,7 +3741,7 @@ function resetLoanMode() {
   if (loan.classList) loan.classList.remove('lev-derived');
   _finChosen = null; if (_finStash) _finStash.loan = _finStash.p = _finStash.r = '';   // DF-UX UX-04: a cleared form or a reviewed deal shows its own method
 }
-for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep', 'sqft']) document.getElementById(id)?.addEventListener('input', refreshFinNote);
+for (const id of ['f-loan', 'f-lev-p', 'f-lev-r', 'f-ask', 'f-rep', 'sqft', 'f-arv']) document.getElementById(id)?.addEventListener('input', refreshFinNote);   // f-arv: the loan-over-ARV note follows the ARV too
 document.getElementById('page-flip')?.addEventListener('click', (e) => { if (e && e.target && e.target.closest && e.target.closest('#f-fin-method')) return; refreshFinNote(); });   // DF-UX UX-04: a method click is handled by its own change   // scope cards and estimator buttons write Repair costs in code (review r1 L2)
 document.getElementById('page-flip')?.addEventListener('change', refreshFinNote);
 refreshFinNote();

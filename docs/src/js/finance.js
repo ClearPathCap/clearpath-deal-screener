@@ -62,6 +62,11 @@ const NAN_FIELD_IDS = {
 };
 const NAN_FIELD_LABELS = { units:'Units', down:'Down payment', vac:'Vacancy', pm:'Property mgmt', maint:'Maintenance', capex:'CapEx reserve', rate:'Interest rate', amort:'Amortization', points:'Points', cc:'Closing costs', target:'Target CoC', contingency:'Contingency', hold:'Hold period', acqRate:'Bridge rate', acqPoints:'Bridge points', refiLtv:'Refi LTV', refiRate:'Refi rate', refiAmort:'Refi amortization', reficost:'Refi costs', season:'Seasoning', targetDscr:'Target DSCR', occ:'Occupancy', mgmt:'Platform fee', tgtCoc:'Target CoC', cc1:'Buying costs', cc2:'Selling costs', sqft:'Square footage', levPurchase:'Purchase financed', levRehab:'Rehab financed' };
 
+// Handoff 2026-12-24 F1: one sentence for a flip loan larger than the ARV, used by the Financing step and by the result's checks.
+export function loanOverArvText(loan, arv) {
+  return money(loan) + ' is more than the ARV (' + money(arv) + '). A flip loan is sized against the after-repair value, so a loan this large is not realistic — check the loan or its percentages, the ARV and the repair budget.';
+}
+
 // type: 'flip' | 'ltr' | 'brrr' | 'str'. raw = the same whole-number/$ values the analyzer read.
 export function validateInputs(type, raw) {
   const errors = [];
@@ -144,6 +149,10 @@ export function validateInputs(type, raw) {
       warn('f-ask', 'Asking price', money(+raw.ask) + ' is more than the ARV (' + money(arv) + ') — check both numbers.');
     if (Number.isFinite(+raw.rep) && Number.isFinite(arv) && arv > 0 && +raw.rep > arv)
       warn('f-rep', 'Repair costs', money(+raw.rep) + ' is more than the ARV (' + money(arv) + ') — check the number.');
+    // Handoff 2026-12-24 F1: 85% of the price plus 100% of a heavy rehab gave a loan of 128% of the ARV with no note at all.
+    // The analysis still runs (the loan is within purchase + repairs, checked above); the result says the loan is not realistic.
+    if (Number.isFinite(+raw.loan) && Number.isFinite(arv) && arv > 0 && +raw.loan > arv)
+      warn('f-loan', 'Loan', loanOverArvText(+raw.loan, arv));
     // 5059abf §4A N1: an ARV far above the whole cost is usually a joined or extra digit ($250,000 → $2,350,000).
     if (Number.isFinite(arv) && arv > 0 && Number.isFinite(+raw.ask) && +raw.ask > 0 && arv > 3 * (+raw.ask + (Number.isFinite(+raw.rep) ? +raw.rep : 0)))
       warn('f-arv', 'ARV', money(arv) + ' is more than three times the purchase price plus repairs — check the number.');

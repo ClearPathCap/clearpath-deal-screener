@@ -1131,8 +1131,10 @@ function buildFlipDetail(d, deal) {
       cls: d.profit != null ? flipProfitClass(d.profit, d.target) : null },
     // P2-2: same figure, same formula — named precisely on the expanded surface too.
     { l: 'Cash-on-Cash ROI',       v: d.roi      != null ? pct(d.roi)      : '—' },
-    { l: (d.self ? '75' : '70') + '% rule price', v: d.maxOffer != null ? fmt(d.maxOffer) : '—' },
-    { l: 'LTV at asking',          v: d.ltv      != null ? pct(d.ltv)      : '—' },
+    // Handoff 2026-12-24 F4 + F5: the same figure under the same name as the result and the shared page. The rule price never shows
+    // below $0 (the result's own floor), and the ratio is named for what it divides: the loan, or the price when there is no loan.
+    { l: (d.self ? '75' : '70') + '% rule price', v: d.maxOffer != null ? fmt(Math.max(0, d.maxOffer)) : '—' },
+    { l: d.ltvLabel || (+d.loan > 0 ? 'Loan / ARV' : 'Price / ARV'), v: d.ltv != null ? pct(d.ltv) : '—' },
     // UX wave finding 7: this row ADDS selling costs to totalIn (which excludes
     // them), while the analyzer's cash row excludes them — the two looked
     // contradictory under generic names. Named by what it actually is; math unchanged.

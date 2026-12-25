@@ -1813,7 +1813,9 @@ function renderFlipPlanHTML(data) {
     return out.join('');
   };
   if (!sc || sc.noWorkablePrice) {
-    return (sc && sc.ruleCeiling <= 0)
+    return (sc && sc.ruleOnly)   // 2026-12-25: the rule fails alone; the investor's own target is still reachable
+      ? '<p>Repairs are more than the ' + (data.self ? '75' : '70') + '% rule allows at any purchase price, so there is no walk-away price under that rule. Your ' + fmt(sc.target) + ' target on its own still works up to ' + fmt(sc.userCeiling) + ' (est.).</p>'
+      : (sc && sc.ruleCeiling <= 0)
       ? '<p>Repairs exceed the ARV ceiling — no purchase price works on this deal. Walk away.</p>'
       : '<p>No purchase price above $0 meets your ' + (sc ? fmt(sc.target) : '') + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.</p>';
   }

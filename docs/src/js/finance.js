@@ -368,10 +368,13 @@ export function flipNegotiationGuidance(d) {
   // positive price, or the acquisition rule leaves no positive ceiling.
   const walkAwayRaw = userCeiling === null ? null : Math.min(ruleCeiling, userCeiling);
   if (walkAwayRaw === null || !(walkAwayRaw > 0)) {
+    // Validation of 2026-12-25 (owner: "i agree with your wording fix"): two different failures share this branch. `ruleOnly` is the
+    // one where the acquisition rule leaves no positive price but the investor's own target IS reachable (userCeiling is a real
+    // price). The walk-away is unchanged (owner ruling 2026-12-21: keep the rule); only the words must not say the target is out of reach.
     return { guidance, ruleCeiling, userCeiling, target, walkAway: null, ruleBound: null,
              conservativeCeiling: null, counterComfortRaw: null, counter: null,
              cushionDollars: null, cushionPct: null,
-             highUnachievable: false, noWorkablePrice: true, askBelowWalkAway: false };
+             highUnachievable: false, noWorkablePrice: true, ruleOnly: userCeiling !== null, askBelowWalkAway: false };
   }
   const walkAway = walkAwayRaw;
   const ruleBound = ruleCeiling <= userCeiling;
@@ -397,7 +400,7 @@ export function flipNegotiationGuidance(d) {
     conservativeCeiling, counterComfortRaw, counter,
     cushionDollars: counter !== null ? walkAway - counter : null,
     cushionPct: counter !== null ? ((walkAway - counter) / walkAway) * 100 : null,
-    highUnachievable, noWorkablePrice: false, askBelowWalkAway,
+    highUnachievable, noWorkablePrice: false, ruleOnly: false, askBelowWalkAway,
   };
 }
 
@@ -526,7 +529,11 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
       verdict = 'Counter at Max Offer — Walk Away';
     }
     if (maxOffer <= 0) {
-      vsub = 'Repairs exceed the ' + (self ? '75' : '70') + '% ARV ceiling — no purchase price hits your target. Walk away.';
+      // 2026-12-25: "no purchase price hits your target" was said even when a price does. With the rule failing alone, name the rule
+      // and give the price the investor's own target still works up to. Same walk-away, same class, no figure changes.
+      vsub = nego && nego.ruleOnly
+        ? 'Repairs are more than the ' + (self ? '75' : '70') + '% rule allows at any purchase price, so DealFit\u2019s walk-away rule says walk away. Your ' + money(nego.target) + ' target on its own still works up to ' + money(nego.userCeiling) + ' (est.).'
+        : 'Repairs exceed the ' + (self ? '75' : '70') + '% ARV ceiling — no purchase price hits your target. Walk away.';
     } else if (profit < 0) {
       // DF-VERDICT-NEG (owner review, 2026-12-14): the deal already loses money at the ask, so the stress test is not what makes
       // it negative. Say so first, then give the stressed figure. Wording only; no figure changes.
@@ -575,7 +582,8 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
   // Rule-side impossibility (maxOffer ≤ 0) keeps its repairs-exceed-ceiling
   // explanation, which already carries the same walk-away instruction.
   if (nego && nego.noWorkablePrice) {
-    verdict = 'No Workable Price — Walk Away';
+    // 2026-12-25: when only the acquisition rule fails, the headline names the rule (a price that meets the target exists).
+    verdict = nego.ruleOnly ? 'Fails the ' + (self ? '75' : '70') + '% Rule — Walk Away' : 'No Workable Price — Walk Away';
     if (maxOffer > 0) {
       vsub = 'No purchase price above $0 meets your ' + money(nego.target) + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.';
     }

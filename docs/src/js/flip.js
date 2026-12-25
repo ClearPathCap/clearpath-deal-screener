@@ -312,7 +312,12 @@ export function analyzeFlip() {
   const carryEl0 = document.getElementById('f-carry');
   // DF-UX UX-02: the negotiation prices at which the entered FIXED loan would exceed purchase plus repairs.
   const fixedLoanAt = financed && !pctMode && nego ? [['opening offer', nego.counter], ['walk-away price', nego.walkAway]].filter(([, P]) => P > 0 && loan > P + rep).map(([w, P]) => ({ w, P, loan, ltc: loan / (P + rep) * 100 })) : [];
+  // 2026-12-25: the full-gut hold note. True only while the repair budget is still the estimator's full-gut figure and the hold period is
+  // DealFit's starting value (a typed hold period, or a reviewed saved deal's, is the person's own).
+  const fullGutStartHold = (() => { const r = document.getElementById('f-rep'), h = document.getElementById('f-hold');
+    return !!(r && r.dataset.autoFilled === '1' && !r.dataset.userEdited && h && !h.dataset.userEdited && (repairEstimateSnapshot(sqft) || {}).tier === 'full'); })();
   renderFlipChecks(flipResultChecks({
+    fullGutStartHold,
     warnings: vErr.warnings, financed, carrySource: _presetText['f-carry'] != null && carryEl0 && String(carryEl0.value).trim() === _presetText['f-carry'] && !carryEl0.dataset.userEdited ? 'estimate' : 'other',
     taxEstimate: _holdEst ? _holdEst.tax : null,
     fixedLoanAt,
@@ -347,7 +352,8 @@ export function analyzeFlip() {
   // DF-UX UX-07: the negotiation strategy in one sentence, right after the key numbers; the full plan opens from it.
   { const box = document.getElementById('flip-nego'), txt = document.getElementById('flip-nego-text');
     if (box && txt) {
-      const s = !nego || nego.noWorkablePrice ? 'No purchase price meets your ' + fmt(target) + ' target under these assumptions — walk away unless the numbers truly change.'
+      const s = nego && nego.ruleOnly ? 'No purchase price passes the ' + (self ? '75' : '70') + '% rule here: repairs alone are more than it allows. Your ' + fmt(target) + ' target on its own still works up to ' + fmt(nego.userCeiling) + ' (est.).'   // 2026-12-25: the rule fails alone
+        : !nego || nego.noWorkablePrice ? 'No purchase price meets your ' + fmt(target) + ' target under these assumptions — walk away unless the numbers truly change.'
         : ask <= nego.walkAway ? 'The asking price is already at or below your walk-away price (' + fmt(nego.walkAway) + ') — negotiate from the ask.'
         : flipNegoSentence(nego, target, self);
       txt.textContent = s + (fixedLoanAt.length ? ' Your fixed loan would exceed purchase plus repairs at those prices, so they are hypothetical under this financing.' : '');
@@ -366,7 +372,8 @@ export function analyzeFlip() {
     { label: 'Margin of Safety', val: mos.label, cls: mos.cls },
     // Underwriting audit 2026-12-10: the rule-of-thumb figure is named as one, and the price that actually clears the
     // user's own target sits beside it — never a heuristic presented as the viable ceiling.
-    { label: 'Max price for your target', val: nego && !nego.noWorkablePrice && nego.userCeiling != null ? fmt(nego.userCeiling) : 'None', cls: nego && !nego.noWorkablePrice && nego.userCeiling >= ask ? 'good' : 'bad', est: true },
+    // 2026-12-25: when only the rule fails, the price the target works up to is shown (it read "None"), without a green or red signal.
+    { label: 'Max price for your target', val: nego && (!nego.noWorkablePrice || nego.ruleOnly) && nego.userCeiling != null ? fmt(nego.userCeiling) : 'None', cls: nego && nego.ruleOnly ? 'neutral' : nego && !nego.noWorkablePrice && nego.userCeiling >= ask ? 'good' : 'bad', est: true },
     { label: (self ? '75' : '70') + '% rule price', val: fmt(Math.max(0, maxOffer)),  cls: 'neutral', est: true },
     { label: ltvLabel,     val: pct(ltvVal),    cls: financed ? cClass(75 - ltvVal, 15, 5) : 'neutral', est: true },
   ]);
@@ -474,8 +481,11 @@ export function analyzeFlip() {
 // ─── Underwriting audit 2026-12-10 · "Check these inputs" with every result ──
 // Pure: the notes a result carries about inputs that may be making it misleading. Display only — the analysis has
 // already run with exactly the numbers on screen; nothing here changes a number, a verdict or a saved deal.
-export function flipResultChecks({ warnings = [], financed = false, carrySource = 'other', carry = 0, market = null, city = '', state = '', taxEstimate = null, fixedLoanAt = [] }) {
+export function flipResultChecks({ warnings = [], financed = false, carrySource = 'other', carry = 0, market = null, city = '', state = '', taxEstimate = null, fixedLoanAt = [], fullGutStartHold = false }) {
   const out = warnings.map(w => ({ field: w.field, text: w.label + ': ' + w.message }));
+  // Validation of 2026-12-25 (GPT closeout relayed by the owner): the hold period starts at 5 months for every flip. When the repair
+  // budget is DealFit's full-gut estimate and the person has not typed a hold period, one line says so. Nothing is changed or blocked.
+  if (fullGutStartHold) out.push({ field: 'f-hold', text: 'Hold period: full-gut renovations may require additional time for permits, construction and resale. Adjust your holding period accordingly.' });
   if (market && market.name) {
     const st = String(state || '').trim().toUpperCase(), ct = String(city || '').trim();
     const nameLc = market.name.toLowerCase();

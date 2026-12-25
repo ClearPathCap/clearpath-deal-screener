@@ -85,19 +85,22 @@ const { fmt } = await import('../docs/src/js/format.js');
   const meta = (k) => (head.match(new RegExp('<meta (?:property|name)="' + k + '" content="([^"]*)">')) || [])[1];
   // RE-PIN 2026-12-25 (owner request, same commit): the card reads as a property someone is sharing, with a wide picture in
   // place of the bare logo. Still one card for every deal, still naming who it comes through.
-  ok(meta('og:title') === 'An investment property was shared with you' && /DealFit by Clear Path Capital/.test(meta('og:description') || '') && meta('og:image') === 'https://dealfit.clearpathcapfunding.com/icons/share-card.png'
+  // RE-PIN 2026-12-25, later (owner: "I like the way C looks the most"): the picture is the layout he chose ("Real estate deal
+  // analysis", a document with a house and a chart, DealFit named larger). Its address gains "?v=2" so a message app that kept
+  // the first picture fetches this one. S04a holds the new bytes.
+  ok(meta('og:title') === 'An investment property was shared with you' && /DealFit by Clear Path Capital/.test(meta('og:description') || '') && meta('og:image') === 'https://dealfit.clearpathcapfunding.com/icons/share-card.png?v=2'
      && meta('twitter:card') === 'summary_large_image' && meta('og:url') === 'https://dealfit.clearpathcapfunding.com/shared.html', 'S01 shared.html carries a title, description, image and card for message apps');
   {
     const png = readFileSync(new URL('../docs/icons/share-card.png', import.meta.url));
     const isPng = png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a', w = png.readUInt32BE(16), h = png.readUInt32BE(20);
-    ok(createHash('sha256').update(png).digest('hex') === '0611920bee4fd8b9c64b599ada57074b97c2710e8558f8c3ae3ab16bc22d203f', 'S04a the card picture is the reviewed one, byte for byte (a new picture is re-pinned here with its reason)');
+    ok(createHash('sha256').update(png).digest('hex') === '302f99b6a2d4430f0a51a33dd74b21ae82783603354dfcf81b6f7cd8ba10ba53', 'S04a the card picture is the reviewed one, byte for byte (a new picture is re-pinned here with its reason)');
     ok(isPng && w === 1200 && h === 630 && png.length < 300000 && meta('og:image:width') === '1200' && meta('og:image:height') === '630' && meta('og:image:type') === 'image/png',
        'S04 the card picture exists, is a 1200 x 630 PNG under 300 KB, and the tags state its size');
     const words = [meta('og:title'), meta('og:description'), meta('description'), meta('og:image:alt')].join(' | ');
     ok(/Free to view, no sign-up/.test(meta('og:description')) && /estimated returns/.test(words) && !/\b(loan|lend|lender|approv|qualif|guarantee|pre-?approved|funding)/i.test(words),
        'S05 the card says it is free to open and that returns are estimated; it makes no lending, approval or funding claim');
     const card = src('tools/share-card/card.html').replace(/<!--[\s\S]*?-->/g, '');
-    ok(/INVESTMENT PROPERTY/.test(card) && /Estimated returns/.test(card) && !/\$\s?\d|\d{3,}/.test(card.replace(/<style>[\s\S]*?<\/style>/, '').replace(/viewBox="[^"]*"|d="[^"]*"|stroke-width="\d+"/g, '')) && !/\b(loan|lend|approv|qualif|guarantee)/i.test(card),
+    ok(/REAL ESTATE/.test(card) && /Real estate<br>deal analysis/.test(card) && /Estimated returns/.test(card) && !/\$\s?\d|\d{3,}/.test(card.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<svg[\s\S]*?<\/svg>/g, '')) && !/\b(loan|lend|approv|qualif|guarantee)/i.test(card),
        'S06 the picture\'s source carries no figure and no lending or approval wording');
   }
   ok(/<meta name="robots" content="noindex, nofollow">/.test(head) && !/\?d=|token|\$\d/.test(meta('og:url') + meta('og:description') + meta('og:title')), 'S02 still noindex; no token, figure or deal data in any preview tag');

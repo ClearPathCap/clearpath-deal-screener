@@ -3,6 +3,7 @@
 // Each section names the known deficiency it closes. Behaviour is exercised by running the shipped modules (or source sliced
 // between named markers and evaluated with stand-ins); source text is pinned only where a browser is the real check.
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 let pass = 0, fail = 0;
 const ok = (c, name) => { if (c) pass++; else { fail++; console.log('FAIL', name); } };
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -89,6 +90,7 @@ const { fmt } = await import('../docs/src/js/format.js');
   {
     const png = readFileSync(new URL('../docs/icons/share-card.png', import.meta.url));
     const isPng = png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a', w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    ok(createHash('sha256').update(png).digest('hex') === '0611920bee4fd8b9c64b599ada57074b97c2710e8558f8c3ae3ab16bc22d203f', 'S04a the card picture is the reviewed one, byte for byte (a new picture is re-pinned here with its reason)');
     ok(isPng && w === 1200 && h === 630 && png.length < 300000 && meta('og:image:width') === '1200' && meta('og:image:height') === '630' && meta('og:image:type') === 'image/png',
        'S04 the card picture exists, is a 1200 x 630 PNG under 300 KB, and the tags state its size');
     const words = [meta('og:title'), meta('og:description'), meta('description'), meta('og:image:alt')].join(' | ');

@@ -82,8 +82,22 @@ const { fmt } = await import('../docs/src/js/format.js');
 {
   const sh = src('docs/shared.html'), head = slice(sh, '<head>', '</head>');
   const meta = (k) => (head.match(new RegExp('<meta (?:property|name)="' + k + '" content="([^"]*)">')) || [])[1];
-  ok(meta('og:title') === 'A deal was shared with you on DealFit' && /DealFit by Clear Path Capital/.test(meta('og:description') || '') && meta('og:image') === 'https://dealfit.clearpathcapfunding.com/icons/icon-512.png'
-     && meta('twitter:card') === 'summary' && meta('og:url') === 'https://dealfit.clearpathcapfunding.com/shared.html', 'S01 shared.html carries a title, description, image and card for message apps');
+  // RE-PIN 2026-12-25 (owner request, same commit): the card reads as a property someone is sharing, with a wide picture in
+  // place of the bare logo. Still one card for every deal, still naming who it comes through.
+  ok(meta('og:title') === 'An investment property was shared with you' && /DealFit by Clear Path Capital/.test(meta('og:description') || '') && meta('og:image') === 'https://dealfit.clearpathcapfunding.com/icons/share-card.png'
+     && meta('twitter:card') === 'summary_large_image' && meta('og:url') === 'https://dealfit.clearpathcapfunding.com/shared.html', 'S01 shared.html carries a title, description, image and card for message apps');
+  {
+    const png = readFileSync(new URL('../docs/icons/share-card.png', import.meta.url));
+    const isPng = png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a', w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    ok(isPng && w === 1200 && h === 630 && png.length < 300000 && meta('og:image:width') === '1200' && meta('og:image:height') === '630' && meta('og:image:type') === 'image/png',
+       'S04 the card picture exists, is a 1200 x 630 PNG under 300 KB, and the tags state its size');
+    const words = [meta('og:title'), meta('og:description'), meta('description'), meta('og:image:alt')].join(' | ');
+    ok(/Free to view, no sign-up/.test(meta('og:description')) && /estimated returns/.test(words) && !/\b(loan|lend|lender|approv|qualif|guarantee|pre-?approved|funding)/i.test(words),
+       'S05 the card says it is free to open and that returns are estimated; it makes no lending, approval or funding claim');
+    const card = src('tools/share-card/card.html').replace(/<!--[\s\S]*?-->/g, '');
+    ok(/INVESTMENT PROPERTY/.test(card) && /Estimated returns/.test(card) && !/\$\s?\d|\d{3,}/.test(card.replace(/<style>[\s\S]*?<\/style>/, '').replace(/viewBox="[^"]*"|d="[^"]*"|stroke-width="\d+"/g, '')) && !/\b(loan|lend|approv|qualif|guarantee)/i.test(card),
+       'S06 the picture\'s source carries no figure and no lending or approval wording');
+  }
   ok(/<meta name="robots" content="noindex, nofollow">/.test(head) && !/\?d=|token|\$\d/.test(meta('og:url') + meta('og:description') + meta('og:title')), 'S02 still noindex; no token, figure or deal data in any preview tag');
   ok(src('docs/src/js/share.js').includes("const lines = ['Potential investment opportunity' + region, '', d.name];"), 'S03 the share message itself is unchanged (no figures by design: sharelink "no underwriting dump")');
 }

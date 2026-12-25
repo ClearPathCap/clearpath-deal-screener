@@ -87,8 +87,10 @@ export function buildShareMessage(d, url) {
   const place = ci && /^[A-Z]{2}$/.test(st) ? ci + ', ' + st : d.marketLabel;
   const region = place ? ' in ' + place : '';
   const lines = ['Potential investment opportunity' + region, '', d.name];
-  if (url) lines.push('', 'Tap to view the deal in DealFit:', url);
-  else lines.push('', 'Tap to view the deal in DealFit.');
+  // Owner request 2026-12-25: the cue no longer leans on the name "DealFit", which means nothing to someone who has never
+  // heard of it. It says what the link holds and that opening it asks for nothing.
+  if (url) lines.push('', 'See the numbers here. Free to view, no sign-up:', url);
+  else lines.push('', 'Tap the link to see the numbers. Free to view, no sign-up.');
   return lines.join('\n');
 }
 

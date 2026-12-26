@@ -457,7 +457,8 @@ const strf = await import(JS + 'strFinance.js');
   ok((mn.match(/'Where do you invest\?'/g) || []).length === 4 && !/Choose Your Primary Market/.test(mn), '356-2 the first-launch sheet asks "Where do you invest?" in place of "Choose Your Primary Market"');
   ok(/<link rel="apple-touch-icon" href="icons\/icon-192\.png">/.test(sh) && /<meta name="robots" content="noindex, nofollow">/.test(sh), '356-3 the shared page has a touch icon for the phone\'s share sheet, and is still not indexed');
   const labels = [['rental.js', /'Annual debt service \(est\., ' \+ rateDisplay \+ ', 30-year loan\)'/], ['ltr.js', /'Annual debt service \(est\., ' \+ rateDisp \+ '\)'/],
-    ['brrr.js', /'Purchase loan interest \+ points \(est\.\)'/], ['brrr.js', /'New loan at ' \+ refiLtvPct \+ '% of ARV \(est\.\)'/], ['brrr.js', /'Annual debt service \(est\., refinance, ' \+ refiRate \+ '\)'/],
+    // RE-PINNED 2026-12-26 (Aspire 05): the row now names the months it counted when the seasoning sets the refinance month; it is still marked (est.).
+    ['brrr.js', /'Purchase loan interest' \+ \(toRefi \? ' \(' \+ m\.monthsToRefi \+ ' mo\)' : ''\) \+ ' \+ points \(est\.\)'/], ['brrr.js', /'New loan at ' \+ refiLtvPct \+ '% of ARV \(est\.\)'/], ['brrr.js', /'Annual debt service \(est\., refinance, ' \+ refiRate \+ '\)'/],
     ['flip.js', /'Loan interest \(est\., ' \+ hold \+ ' mo @ ' \+ ratePct \+ '%\)'/], ['flip.js', /'Points \(est\., ' \+ pointsPct \+ '%\)'/]];
   ok(labels.every(([f, re]) => re.test(src('docs/src/js/' + f))), '356-4 the seven loan rows of the result breakdowns are marked (est.), like every other loan figure');
 }

@@ -1080,8 +1080,14 @@ export function computeBrrr(inp) {
   // ── Acquisition / all-in basis ──
   const rehabTotal = rehab * (1 + contingencyF);
   const purchCosts = price * ccF;
-  const carryTotal = carry * hold;
-  const acqInterest = acqLoan > 0 ? acqLoan * (acqRateF / 12) * hold : 0;
+  // Aspire 05 (2026-12-26): a lender will not refinance on the after-repair value before the seasoning months are up, so
+  // the refinance happens at the LATER of the rehab period and the seasoning. The purchase loan keeps charging interest,
+  // and the property keeps costing taxes, insurance and utilities, until that month. The seasoning box used to change no
+  // figure at all: a 4-month rehab with 12 months of seasoning counted 4 months of interest. Rent collected while waiting
+  // is not counted, as before (no rent is counted ahead of the refinance). Seasoning at or below the rehab period: unchanged.
+  const monthsToRefi = Math.max(hold, Number.isFinite(season) && season > 0 ? season : 0);
+  const carryTotal = carry * monthsToRefi;
+  const acqInterest = acqLoan > 0 ? acqLoan * (acqRateF / 12) * monthsToRefi : 0;
   const acqFees = acqLoan > 0 ? acqLoan * acqPointsF : 0;
   const allInCost = price + rehabTotal + purchCosts + carryTotal + acqInterest + acqFees;
   const cashInvested = allInCost - acqLoan;
@@ -1193,6 +1199,8 @@ export function computeBrrr(inp) {
     postRefiCoC,
     refiLTVactual,
     season,
+    hold,
+    monthsToRefi,
     targetDscr,
   };
 }
@@ -1222,14 +1230,22 @@ export function brrrVerdict(m) {
   // covered-debt deal that misses HOT and the named WARM arms lands in the WARM
   // catch-all at the bottom, never in COLD.
   let cls, verdict, vsub;
+  // Aspire 05 (2026-12-26): a refinance that does not cover the purchase loan AND its own costs returns no cash: the
+  // shortfall is cash the investor brings. It is named in dollars in every sentence below; "only −4.3% of your capital
+  // comes back" was the old wording. The class of each deal is decided exactly as before.
+  const short = Number.isFinite(m.cashOut) && m.cashOut < 0 ? -m.cashOut : 0;
+  const shortText = "the refinance comes up about " + money(short) + " short of your purchase loan and the refinance costs (est.), so no cash comes back and you would bring that amount to the refinance";
   if (hardFail) {
     cls = "pass";
     verdict = "BRRRR Breaks — Rework the Numbers";
     if (m.refiLoan <= m.acqPayoff) {
+      // Aspire 05: the cash needed is named (it includes the refinance costs), not left as "you'd bring cash".
       vsub =
         "The refi (~$" + Math.round(m.refiLoan).toLocaleString() + ") doesn't cover your $" +
         Math.round(m.acqPayoff).toLocaleString() +
-        " acquisition loan — you'd bring cash to the refi. Lower the basis or raise ARV.";
+        " acquisition loan" + (short >= 1
+          ? " and the refinance costs. You would need to bring about " + money(short) + " (est.) to the refinance."
+          : " — you'd bring cash to the refi.") + " Lower the basis or raise ARV.";
     } else if (m.equityCreated <= 0) {
       vsub =
         "All-in cost ($" + Math.round(m.allInCost).toLocaleString() + ") meets or exceeds ARV ($" +
@@ -1245,10 +1261,13 @@ export function brrrVerdict(m) {
   } else if (d >= hotDscr && rec >= 75 && cf > 0 && survives) {
     cls = "hot";
     verdict = band === '5-8' ? "Textbook Small-Multifamily BRRRR — Capital Recycled" : "Textbook BRRRR — Capital Recycled";
+    // Aspire 05: with no cash of the investor's left in, a cash-on-cash return does not apply, and the sentence no longer promises an unlimited one.
     const left =
-      m.capitalLeft <= 0
-        ? "You pulled out more than you put in — an infinite-return BRRRR."
-        : "Only $" + Math.round(m.capitalLeft).toLocaleString() + " left in the deal.";
+      m.capitalLeft < -0.5
+        ? "More cash came back than you put in (about " + money(-m.capitalLeft) + " more, est.), so none of your cash is left in the deal."
+        : m.capitalLeft <= 0.5
+          ? "All of your cash came back out, so none of it is left in the deal."
+          : "Only $" + Math.round(m.capitalLeft).toLocaleString() + " left in the deal.";
     vsub =
       "Recovered " + recText + " of your capital and the refi holds at DSCR " + dscrText +
       ". " + left + " Survives a stress test (ARV −5%, rent −5%). Confirm ARV with comps and rent with the market before closing.";
@@ -1260,7 +1279,8 @@ export function brrrVerdict(m) {
     vsub =
       "DSCR " + dscrText + " covers the refi debt, but the hold runs about $" +
       Math.abs(Math.round(cf)) + "/mo negative after the CapEx reserve. Build a cushion — push rent, " +
-      "trim the refi loan, or negotiate the basis to firm it up.";
+      "trim the refi loan, or negotiate the basis to firm it up." +
+      (short >= 1 ? " Also, " + shortText + "." : "");
   } else if (
     (d >= 1.1 && cf >= 0 && rec >= 40) ||
     (d >= hotDscr && cf > 0 && rec >= 40 && rec < 75) ||
@@ -1282,7 +1302,9 @@ export function brrrVerdict(m) {
     // typically low capital recovery, or DSCR in [1.0, 1.1). Never COLD (decision B5).
     cls = "warm";
     verdict = "Partial BRRRR — Capital Trapped or Tight";
-    const why = rec < 40
+    const why = short >= 1
+      ? shortText
+      : rec < 40
       ? "only " + recText + " of your capital comes back — the hold works, but the recycle doesn't"
       : "cash flow is thin against the refi debt";
     vsub =

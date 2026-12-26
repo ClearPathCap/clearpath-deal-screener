@@ -1,7 +1,7 @@
 // ─── Pipeline: saved deals, render, expand, filter, delete ───────────────────
 
 import { fmt, pct, escapeHtml, parseComma } from './format.js';
-import { buildDealStats as dealStats, freshDealStats, cashLeftStat } from './dealStats.js';
+import { buildDealStats as dealStats, freshDealStats, cashLeftStat, refiCashStat, cashRecoveredText } from './dealStats.js';
 import { keptInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3
 import { flipVerdictFromSaved, flipPctConsistent } from './finance.js';   // review round 13: one saved-deal verdict for every screen
 import { isAddressHidden, neutralDealName, wholesaleFee, buyerPrice, applyWholesaleChoice, sheetStartsHidden, sheetPending, repairsOf, ownsRepairs } from './wholesale.js';
@@ -509,9 +509,9 @@ function buildBrrrDetail(d) {
     { l: 'ARV',                       v: d.arv != null ? fmt(d.arv) : '—' },
     { l: 'All-in cost',               v: d.allInCost != null ? fmt(d.allInCost) : '—' },
     { l: 'Refinance loan',            v: d.refiLoan != null ? fmt(d.refiLoan) : '—' },
-    { l: 'Cash out at refinance',     v: d.cashOut != null ? fmt(d.cashOut) : '—' },
+    d.cashOut != null ? (({ l, v }) => ({ l, v }))(refiCashStat(d.cashOut)) : { l: 'Cash out at refinance', v: '—' },   // Aspire 05: one name; a shortfall is cash needed
     { l: left.l,                      v: d.capitalLeft != null ? left.v : '—' },
-    { l: 'Cash recovered',            v: d.cashRecoveredPct != null ? pct(d.cashRecoveredPct) : '—' },
+    { l: 'Cash recovered',            v: d.cashRecoveredPct != null ? cashRecoveredText(d) : '—' },
     { l: 'DSCR',                      v: unresolvedInsPresentation('brrr', d) ? 'Pending' : (d.dscr != null ? d.dscr.toFixed(2) : 'n/a') },
     { l: 'Monthly cash flow',         v: unresolvedInsPresentation('brrr', d) ? 'Pending' : (d.cashFlowMo != null ? fmt(d.cashFlowMo) : '—') },
     { l: 'Owner-paid utilities',      v: fmt(d.util || 0) + '/yr' },

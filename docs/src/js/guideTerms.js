@@ -58,7 +58,7 @@ export const GUIDE_TERMS = Object.freeze({
     term: 'DSCR', title: 'DSCR — debt service coverage ratio',
     def: 'How many times the property’s net operating income covers its yearly loan payments.',
     calc: 'NOI ÷ a year of principal and interest payments. All cash: no loan, so no DSCR.',
-    why: 'Rental (DSCR) lenders size loans to it. 1.00 means the income just covers the payment; DealFit’s rental target starts at 1.25. Each lender sets its own minimum.',
+    why: 'Rental (DSCR) lenders size loans to it. 1.00 means the income just covers the payment; DealFit’s rental target starts at 1.25. Each lender sets its own minimum, and may calculate it differently (many compare the rent with the full payment, including taxes and insurance), so a lender’s figure can differ from DealFit’s.',
     ex: (c, s) => { const r = res(c, s === 'brrr' ? 'brrr' : s === 'str' ? 'rental' : 'ltr'); if (!r) return null;
       const noi = num(r.NOI ?? r.noi), debt = num(r.debtYr ?? r.refiDebtYr ?? r.debt);
       return noi !== null && debt !== null && debt > 0 ? money(noi) + ' NOI ÷ ' + money(debt) + ' payments = ' + (noi / debt).toFixed(2) + '.' : null; },
@@ -82,7 +82,7 @@ export const GUIDE_TERMS = Object.freeze({
     term: 'Cash-on-cash', title: 'Cash-on-cash return',
     def: 'A year of cash flow ÷ the cash you put in.',
     calc: { ltr: 'Long-Term: cash flow ÷ (down payment + points + closing costs).', str: 'Short-Term: cash flow ÷ (down payment + furnishing).',
-            brrr: 'BRRRR: cash flow ÷ the capital still in the deal after the refinance.', default: 'Cash flow ÷ the cash you put in (what counts differs by analyzer).' },
+            brrr: 'BRRRR: cash flow ÷ the capital still in the deal after the refinance. Not applicable once all your cash is back out.', default: 'Cash flow ÷ the cash you put in (what counts differs by analyzer).' },
     why: 'It compares what your own cash earns with other places you could put it.',
     ex: (c, s) => { if (s === 'ltr') { const r = res(c, 'ltr'); return r && has(r.cashFlowYr, r.cashToClose) && r.cashToClose > 0 ? money(r.cashFlowYr) + ' ÷ ' + money(r.cashToClose) + ' = ' + pct1(r.cashFlowYr / r.cashToClose * 100) + '.' : null; }
       if (s === 'str') { const r = res(c, 'rental'); return r && has(r.cashflow, r.downAmt) && r.downAmt > 0 ? money(r.cashflow) + ' ÷ ' + money(r.downAmt) + ' = ' + pct1(r.cashflow / r.downAmt * 100) + '.' : null; }
@@ -130,7 +130,7 @@ export const GUIDE_TERMS = Object.freeze({
   seasoning: {
     term: 'Seasoning', title: 'Seasoning (BRRRR)',
     def: 'How long you own the property before a lender will refinance on its new, after-repair value.',
-    calc: 'DealFit uses the months you enter (6 by default) and warns below 6. Lenders’ rules differ.',
+    calc: 'DealFit assumes the refinance happens once both your rehab period and these months (6 by default) are over, and counts purchase-loan interest and holding costs until then. Rent collected while you wait is not counted. It warns below 6. Lenders’ rules differ.',
     why: 'Refinance too early and a lender may lend on what you paid, not on the ARV — leaving more of your cash in the deal.',
     ex: (c) => { const r = res(c, 'brrr'); return r && has(r.season) ? 'This deal assumes ' + r.season + ' months.' : null; },
   },
@@ -170,9 +170,9 @@ export const GUIDE_TERMS = Object.freeze({
   refi: {
     term: 'Cash-out refinance', title: 'Cash-out refinance (BRRRR)',
     def: 'Replacing the purchase loan with a long-term rental loan sized on the ARV, taking cash back out.',
-    calc: 'Refinance loan = ARV × refinance LTV (75% by default). Cash out = refinance loan − purchase-loan payoff − refinance costs.',
+    calc: 'Refinance loan = ARV × refinance LTV (75% by default). Cash out = refinance loan − purchase-loan payoff − refinance costs. Below zero, it is cash you bring to the refinance.',
     why: 'It decides how much of your money comes back to use on the next deal.',
-    ex: (c) => { const r = res(c, 'brrr'); return r && has(r.refiLoan, r.cashOut) ? 'Refinance loan ' + money(r.refiLoan) + '; cash out ' + money(r.cashOut) + ' (est.).' : null; },
+    ex: (c) => { const r = res(c, 'brrr'); return r && has(r.refiLoan, r.cashOut) ? 'Refinance loan ' + money(r.refiLoan) + (r.cashOut < 0 ? '; cash needed at the refinance ' + money(-r.cashOut) : '; cash out ' + money(r.cashOut)) + ' (est.).' : null; },
   },
   // Result tiles (DF-UX UX-11 wording, kept): shown as tappable labels in Guide mode.
   profit: { term: 'Projected profit', title: 'Projected profit',

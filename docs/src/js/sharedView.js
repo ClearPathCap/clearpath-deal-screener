@@ -10,7 +10,7 @@ import { isNetworkFailure } from './connectivity.js';
 import { fmt, pct, escapeHtml } from './format.js';
 import { flipProfitClass, flipNegotiationGuidance } from './finance.js';
 import { flipVerdictFromSaved } from './finance.js';   // review round 13: a shared flip's badge by today's rules
-import { freshDealStats, cleanInputSrc, repIsEstimate, INPUT_SRC_LABEL } from './dealStats.js';
+import { freshDealStats, cleanInputSrc, repIsEstimate, INPUT_SRC_LABEL, refiCashStat } from './dealStats.js';
 import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the same plain-words bottom line as the Pipeline card
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 import { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too
@@ -112,7 +112,7 @@ function sharedRentalRows(type, d) {
     ...(has(d.arv) ? [['After Repair Value (ARV)', money(d.arv)]] : []),
     ...(has(d.allInCost) ? [['All-in cost (est.)', money(d.allInCost)]] : []),
     ...(has(d.refiLoan) ? [['Refinance loan (est.)', money(d.refiLoan)]] : []),
-    ...(has(d.cashOut) ? [['Cash out at refinance (est.)', money(d.cashOut)]] : []),
+    ...(has(d.cashOut) ? [[refiCashStat(+d.cashOut).l + ' (est.)', money(Math.abs(+d.cashOut))]] : []),   // Aspire 05: a shortfall is cash needed, never a negative "cash out"
     ...(has(d.rent) ? [['Monthly rent', money(d.rent)]] : []),
     ...(has(d.cashFlowMo) ? [['Cash flow after refinance (est.)', P(money(d.cashFlowMo) + '/mo')]] : []),
   ];

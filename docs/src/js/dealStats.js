@@ -13,6 +13,18 @@ export function cashLeftStat(capitalLeft) {
   return capitalLeft < 0 ? { l: 'Cash back out', v: fmt(-capitalLeft), cls: 'good' } : { l: 'Cash left in deal', v: fmt(capitalLeft) };
 }
 
+// Aspire 05 (2026-12-26): the cash a refinance returns has ONE name on every screen ("Cash out at refinance"; the calculator
+// used a second name for it). A refinance that does not cover the purchase loan and its own costs returns nothing: the
+// shortfall is cash the investor brings, shown as a plain amount under its own name, never as a negative "cash out".
+export function refiCashStat(cashOut) {
+  return cashOut < 0 ? { l: 'Cash needed at refinance', v: fmt(-cashOut), cls: 'bad', needed: true } : { l: 'Cash out at refinance', v: fmt(cashOut) };
+}
+// "Cash recovered" beside it: a share of the cash invested that came back. When cash is needed at the refinance none came
+// back, and a negative percentage says nothing an investor can use.
+export function cashRecoveredText(r) {
+  return fin(r.cashOut) && r.cashOut < 0 ? 'None' : pct(r.cashRecoveredPct);
+}
+
 export function buildDealStats(type, r) {
   if (type === 'flip') return [
     // Track C: display-law class, scaled by the user's own Min Profit Target.
@@ -29,7 +41,7 @@ export function buildDealStats(type, r) {
   if (type === 'brrr') return [
     { l: 'DSCR',           v: r.dscr != null ? r.dscr.toFixed(2) : 'n/a' },
     cashLeftStat(r.capitalLeft),
-    { l: 'Cash recovered', v: pct(r.cashRecoveredPct) },
+    fin(r.cashOut) && r.cashOut < 0 ? (({ l, v, cls }) => ({ l, v, cls }))(refiCashStat(r.cashOut)) : { l: 'Cash recovered', v: pct(r.cashRecoveredPct) },
   ];
   return [
     { l: 'Cash-on-cash', v: pct(r.coc) },

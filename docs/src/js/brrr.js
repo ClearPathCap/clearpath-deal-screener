@@ -12,6 +12,7 @@ import { buildCpcUrl } from './funding.js';
 import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';
 import { ltrRegionalFor } from './ltr.js';
 import { showBottomLine } from './bottomLine.js';
+import { refiCashStat, cashRecoveredText } from './dealStats.js';
 import { showInsPlanOffer, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure
 
 const elv = id => document.getElementById(id);
@@ -121,7 +122,11 @@ export function analyzeBrrr() {
   renderInputIssues('brrr', [], warnings.concat(plausibilityWarnings(m)));
   const { cls, verdict, vsub } = brrrVerdict(m);
   const dscrText = m.dscr === null ? 'n/a' : m.dscr.toFixed(2);
-  const cocText  = m.postRefiCoC === Infinity ? '∞ (capital fully recovered)' : pct(m.postRefiCoC);
+  // Aspire 05 (2026-12-26): with none of the investor's cash left in the deal there is nothing to divide by, so a
+  // cash-on-cash return does not apply. It used to print an infinity sign, even beside a negative annual cash flow.
+  const cocText  = m.postRefiCoC === Infinity ? 'n/a (all cash recovered)' : pct(m.postRefiCoC);
+  const refiCash = refiCashStat(m.cashOut);
+  const toRefi   = m.monthsToRefi > m.hold;   // the seasoning months, not the rehab period, set the refinance month
   const refiRate = (input.refiRate == null ? 7.0 : input.refiRate) + '%';
   const refiLtvPct = input.refiLtv == null ? 75 : input.refiLtv;
   const cont = input.contingency == null ? 15 : input.contingency;
@@ -157,7 +162,8 @@ export function analyzeBrrr() {
     // 3.5.0 (walk-through): "Cash left in deal −$42" in green read as a loss; a negative is cash that came back out.
     m.capitalLeft < 0 ? { label: 'Cash Back Out', val: fmt(-m.capitalLeft), cls: 'good', est: true }
       : { label: 'Cash Left In Deal',   val: fmt(m.capitalLeft),      cls: leftCls, est: true },
-    { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40), est: true },
+    refiCash.needed ? { label: 'Cash Needed at Refinance', val: refiCash.v, cls: 'bad', est: true }
+      : { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40), est: true },
     { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0), est: true },
     { label: 'Stress test',         val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls, wide: true, sub: insP ? '' : 'ARV −5%, rent −5%' },
   ]);
@@ -170,8 +176,8 @@ export function analyzeBrrr() {
     { l: 'Purchase price',                          v: fmt(m.price) },
     { l: 'Rehab + contingency (' + cont + '%)',     v: fmt(m.rehabTotal) },
     { l: 'Purchase costs (' + (input.cc == null ? 2 : input.cc) + '%)', v: fmt(m.purchCosts) },
-    { l: 'Holding costs (' + (input.hold == null ? 6 : input.hold) + ' mo)', v: fmt(m.carryTotal) },
-    ...(m.acqLoan > 0 ? [{ l: 'Purchase loan interest + points (est.)', v: fmt(m.acqInterest + m.acqFees) }] : []),
+    { l: 'Holding costs (' + m.monthsToRefi + ' mo' + (toRefi ? ', until the refinance' : '') + ')', v: fmt(m.carryTotal) },
+    ...(m.acqLoan > 0 ? [{ l: 'Purchase loan interest' + (toRefi ? ' (' + m.monthsToRefi + ' mo)' : '') + ' + points (est.)', v: fmt(m.acqInterest + m.acqFees) }] : []),
     { l: 'All-in cost', v: fmt(m.allInCost), tot: true },
     { l: m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: fmt(m.cashInvested) },
     { l: '— Refinance —', v: '', tot: true },
@@ -179,10 +185,10 @@ export function analyzeBrrr() {
     { l: 'New loan at ' + refiLtvPct + '% of ARV (est.)',  v: fmt(m.refiLoan) },
     { l: 'Refinance costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: neg(m.refiCosts) },
     ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off (est.)', v: neg(m.acqPayoff) }] : []),
-    { l: 'Cash back at refinance',                  v: fmt(m.cashOut) },
+    refiCash.needed ? { l: refiCash.l + ' (est.)', v: refiCash.v, color: 'var(--danger)' } : { l: refiCash.l, v: refiCash.v },
     m.capitalLeft < 0 ? { l: 'Cash back out (more than you put in)', v: fmt(-m.capitalLeft), tot: true, color: leftColor }
       : { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },
-    { l: 'Cash recovered',                          v: pct(m.cashRecoveredPct) },
+    { l: 'Cash recovered',                          v: cashRecoveredText(m) },
     { l: 'Equity created (ARV − all-in cost)',      v: fmt(m.equityCreated) },
     { l: '— Rental, after the refinance —', v: '', tot: true },
     ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: neg(input.util) }] : []),

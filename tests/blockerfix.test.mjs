@@ -366,7 +366,11 @@ function near(label, actual, expected, tol = 2) {
   truthy("F6: old inline NOI math gone from rental.js", !rSrc.includes("const noi         = effRent - totalExp"));
   truthy("F6: old inline verdict gone from rental.js", !rSrc.includes("verdict = 'Strong STR Play'"));
   const plSrc6 = srcOf("docs/src/js/pipeline.js");
-  truthy("F6: pipeline pends STR card stats", plSrc6.includes("if (d.type === 'rental') return [ // F-6"));
+  // RE-PINNED 2026-12-26 (follow-up wave): the pending tiles are one rule in dealStats.js, shared by the Pipeline card and the shared
+  // page (the shared page used to show the tiles stored at save time for a deal still waiting on taxes or insurance). The card
+  // delegates to it; the three Short-Term tiles still pend, exactly as before.
+  truthy("F6: pipeline pends STR card stats", plSrc6.includes("return sharedPendingStats(d.type, d.data || {}, d.stats);")
+    && srcOf("docs/src/js/dealStats.js").includes("if (type === 'rental') return [{ l: 'Cash-on-cash', v: 'Pending' }, { l: 'Cap rate', v: 'Pending' }, { l: 'Cash flow/yr', v: 'Pending' }];"));
   truthy("F6: pipeline pends STR detail taxes", plSrc6.includes("v: pend ? 'Pending' : (d.tax != null ? fmt(d.tax) : '—')"));
   // Verification-round corrective (adversarial verifier, 2026-08-14): the
   // funding-click clipboard summary — the one STR surface the first pass missed —

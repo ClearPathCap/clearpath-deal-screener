@@ -12,7 +12,7 @@ import { buildCpcUrl } from './funding.js';
 import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';
 import { ltrRegionalFor } from './ltr.js';
 import { showBottomLine } from './bottomLine.js';
-import { refiCashStat, cashRecoveredText, moText } from './dealStats.js';
+import { refiCashStat, cashRecoveredText, moText, noCashIn } from './dealStats.js';
 import { showInsPlanOffer, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure
 
 const elv = id => document.getElementById(id);
@@ -124,7 +124,7 @@ export function analyzeBrrr() {
   const dscrText = m.dscr === null ? 'n/a' : m.dscr.toFixed(2);
   // Aspire 05 (2026-12-26): with none of the investor's cash left in the deal there is nothing to divide by, so a
   // cash-on-cash return does not apply. It used to print an infinity sign, even beside a negative annual cash flow.
-  const cocText  = m.postRefiCoC === Infinity ? 'n/a (all cash recovered)' : pct(m.postRefiCoC);
+  const cocText  = m.postRefiCoC === Infinity ? (noCashIn(m) ? 'n/a (none of your cash is in the deal)' : 'n/a (all cash recovered)') : pct(m.postRefiCoC);
   const refiCash = refiCashStat(m.cashOut);
   const waited   = m.waitMonths > 0;   // months rented between the end of the rehab and the refinance (seasoning longer than the rehab)
   const refiRate = (input.refiRate == null ? 7.0 : input.refiRate) + '%';
@@ -168,6 +168,7 @@ export function analyzeBrrr() {
       : { label: 'Cash Left In Deal',   val: fmt(m.capitalLeft),      cls: leftCls, est: true },
     refiCash.needed ? { label: 'Cash Needed at Refinance', val: refiCash.v, cls: 'bad', est: true }
       : cashPend ? { label: 'Cash Recovered', val: insP.pendingText, cls: 'warn', est: true }
+      : noCashIn(m) ? { label: 'Cash Recovered', val: 'n/a', cls: '', est: true }   // none of the investor's own cash is in the deal: nothing to recover a share of
       : { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40), est: true },
     { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0), est: true },
     { label: 'Stress test',         val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls, wide: true, sub: insP ? '' : 'ARV −5%, rent −5%' },

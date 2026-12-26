@@ -25,8 +25,11 @@ export function refiCashStat(cashOut) {
 }
 // "Cash recovered" beside it: a share of the cash invested that came back. When cash is needed at the refinance none came
 // back, and a negative percentage says nothing an investor can use.
+// With none of the investor's own cash in the deal before the refinance (a purchase loan at or above the all-in cost) there is
+// nothing to recover a share of: "n/a", never "0%" beside cash that came back out.
+export const noCashIn = (r) => fin(r.cashInvested) && r.cashInvested <= 0;
 export function cashRecoveredText(r) {
-  return refiNeedsCash(r.cashOut) ? 'None' : pct(r.cashRecoveredPct);
+  return refiNeedsCash(r.cashOut) ? 'None' : noCashIn(r) ? 'n/a' : pct(r.cashRecoveredPct);
 }
 
 export function buildDealStats(type, r) {
@@ -45,13 +48,25 @@ export function buildDealStats(type, r) {
   if (type === 'brrr') return [
     { l: 'DSCR',           v: r.dscr != null ? r.dscr.toFixed(2) : 'n/a' },
     cashLeftStat(r.capitalLeft),
-    refiNeedsCash(r.cashOut) ? (({ l, v, cls }) => ({ l, v, cls }))(refiCashStat(r.cashOut)) : { l: 'Cash recovered', v: pct(r.cashRecoveredPct) },
+    refiNeedsCash(r.cashOut) ? (({ l, v, cls }) => ({ l, v, cls }))(refiCashStat(r.cashOut)) : { l: 'Cash recovered', v: cashRecoveredText(r) },
   ];
   return [
     { l: 'Cash-on-cash', v: pct(r.coc) },
     { l: 'Cap rate',     v: pct(r.capRate) },
     { l: 'Cash flow/yr', v: fmt(r.cashflow) },
   ];
+}
+
+// The three tiles of a deal that is WAITING on taxes or insurance, for the Pipeline card and the shared page alike (the shared
+// page used to show the tiles stored when the deal was saved: a DSCR worked out with no insurance). Every Long-Term and
+// Short-Term headline figure depends on those expenses. BRRRR: the DSCR does; its two refinance figures do not, unless there
+// are months rented before the refinance, whose rent waits on the same expenses. `stored` = the text saved with a legacy record.
+export function pendingDealStats(type, data, stored) {
+  if (type === 'ltr') return [{ l: 'DSCR', v: 'Pending' }, { l: 'Cash-on-cash', v: 'Pending' }, { l: 'Cash flow/mo', v: 'Pending' }];
+  if (type === 'rental') return [{ l: 'Cash-on-cash', v: 'Pending' }, { l: 'Cap rate', v: 'Pending' }, { l: 'Cash flow/yr', v: 'Pending' }];
+  const x = data || {}, rest = freshDealStats('brrr', x);
+  if (x.waitMonths > 0 && rest) return [{ l: 'DSCR', v: 'Pending' }, ...rest.slice(1).map((s) => (s.l === 'Cash needed at refinance' ? s : { l: s.l === 'Cash back out' ? cashLeftStat(1).l : s.l, v: 'Pending' }))];
+  return [{ l: 'DSCR', v: 'Pending' }, ...(rest ? rest.slice(1) : (Array.isArray(stored) ? stored.slice(1) : []))];
 }
 
 // The same three figures re-read from the saved analysis at display time, or null when the saved record does not hold them

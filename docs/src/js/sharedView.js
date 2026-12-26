@@ -10,7 +10,7 @@ import { isNetworkFailure } from './connectivity.js';
 import { fmt, pct, escapeHtml } from './format.js';
 import { flipProfitClass, flipNegotiationGuidance } from './finance.js';
 import { flipVerdictFromSaved } from './finance.js';   // review round 13: a shared flip's badge by today's rules
-import { freshDealStats, cleanInputSrc, repIsEstimate, INPUT_SRC_LABEL, refiCashStat } from './dealStats.js';
+import { freshDealStats, cleanInputSrc, repIsEstimate, INPUT_SRC_LABEL, refiCashStat, pendingDealStats } from './dealStats.js';
 import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the same plain-words bottom line as the Pipeline card
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 import { initPlatform } from './platform.js';          // native-readiness: in the app, links open in the in-app browser and Back works here too
@@ -28,7 +28,11 @@ export function buildSharedDealHTML(deal) {
   // Review round 13, findings 1 and 2: a flip's badge is re-derived from the shared inputs (the stored class and text are the
   // fallback), and its warnings are shown under it.
   const liveFlip = deal.type === 'flip' ? flipVerdictFromSaved(d) : null;
-  const badgeCls = liveFlip ? liveFlip.cls : (['hot', 'warm', 'pass'].includes(deal.cls) ? deal.cls : 'warm');
+  // Follow-up wave 2026-12-26: a deal that is waiting on taxes or insurance says so here, as its owner's card does. The page
+  // used to show the verdict and tiles stored when the deal was saved (a DSCR worked out with no insurance) above a bottom
+  // line that read "Pending".
+  const pendP = sharedPendingPresentation(deal.type, d);
+  const badgeCls = liveFlip ? liveFlip.cls : pendP ? (deal.type === 'rental' ? 'pending' : 'warm') : (['hot', 'warm', 'pass'].includes(deal.cls) ? deal.cls : 'warm');
   const typeLabel = deal.type === 'flip' ? 'Fix & Flip'
     : deal.type === 'ltr' ? 'Long-Term Rental' : deal.type === 'brrr' ? 'BRRRR' : 'Short-Term Rental';
 
@@ -57,7 +61,7 @@ export function buildSharedDealHTML(deal) {
   // SHARE-02 (owner phone audit 2026-12-21): the three headline figures come from the same builder as the Pipeline card
   // (dealStats.js), re-read from the saved analysis, so the names and the minus sign match the app; the rows below never
   // repeat them. The text stored with the deal is the fallback for a legacy record.
-  const fresh = sharedPending(deal.type, d) ? null : freshDealStats(deal.type, d);
+  const fresh = pendP ? pendingDealStats(deal.type, d, deal.stats) : freshDealStats(deal.type, d);
   const tiles = fresh || (Array.isArray(deal.stats) ? deal.stats : []);
   const stats = tiles.length
     ? `<div class="deal-stats" style="margin:10px 0 2px">${tiles.map(s =>
@@ -73,7 +77,7 @@ export function buildSharedDealHTML(deal) {
     <div class="shared-card">
       <div class="shared-name">${escapeHtml(String(deal.name ?? 'Deal'))}</div>
       ${hidden ? hiddenLine : `<div class="shared-sub">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${placeLine(d, deal)}</div>`}
-      <div class="deal-badge ${badgeCls}" style="display:inline-block">${escapeHtml(String((liveFlip ? liveFlip.verdict : deal.verdict) ?? ''))}</div>
+      <div class="deal-badge ${badgeCls}" style="display:inline-block">${escapeHtml(String((liveFlip ? liveFlip.verdict : pendP ? pendP.tag : deal.verdict) ?? ''))}</div>
       ${liveFlip && liveFlip.warnings.length ? liveFlip.warnings.map(w => `<div class="shared-warn" role="note" style="font-size:12px;line-height:1.45;color:var(--warn);margin-top:8px">${escapeHtml(w)}</div>`).join('') : ''}
       ${stats}
       ${bottomLineHTML(deal.type, d, sharedPending(deal.type, d))}
@@ -90,9 +94,10 @@ export function buildSharedDealHTML(deal) {
 // SHARE-02: a rental deal's own key inputs and results, per deal type, so a partner or buyer can judge it from this page.
 // The three headline figures sit in the tiles above and are not repeated here. Figures that wait on taxes or insurance
 // print "Pending", exactly as the Pipeline card does.
-function sharedPending(type, d) {
-  try { return !!pendingPresentationFor(type, resultTaxStatus(d), resultInsuranceStatus(d)); } catch { return false; }
+function sharedPendingPresentation(type, d) {
+  try { return pendingPresentationFor(type, resultTaxStatus(d), resultInsuranceStatus(d)) || null; } catch { return null; }
 }
+function sharedPending(type, d) { return !!sharedPendingPresentation(type, d); }
 function sharedRentalRows(type, d) {
   const pend = sharedPending(type, d), P = (v) => (pend ? 'Pending' : v), has = (v) => v != null && v !== '';
   const priceLabel = d.ws === true ? 'Price to you' : 'Price';

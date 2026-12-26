@@ -1253,7 +1253,11 @@ export function brrrVerdict(m) {
   // reserve alone never flips a covered deal COLD (decision B5, mirroring ltrVerdict);
   // the reserve-tipped negative-cash-flow case grades WARM below.
   const coversDebt = (m.dscr === null) ? (m.NOI >= 0) : (m.NOI >= m.refiDebtYr);
-  const hardFail = !coversDebt || m.refiLoan <= m.acqPayoff || m.equityCreated <= 0;
+  // Owner ruling 2026-12-26: "Do not automatically classify a deal as NOT A DEAL solely because additional capital is
+  // required at refinance." A refinance loan below the purchase-loan payoff used to break the deal on its own. It no longer
+  // does: the cash needed is stated in dollars (below) and the investor decides. A deal with NO refinance loan at all is
+  // still not a BRRRR (the structural guard this condition always held for a 0% refinance).
+  const hardFail = !coversDebt || m.refiLoan <= 0 || m.equityCreated <= 0;
   const survives = m.marginOfSafety !== "fails"; // stress: ARV −5%, rent −5%
 
   // hardFail is evaluated FIRST so COLD is reachable ONLY through it — mirroring
@@ -1263,18 +1267,14 @@ export function brrrVerdict(m) {
   let cls, verdict, vsub;
   // Aspire 05 (2026-12-26): a refinance that does not cover the purchase loan AND its own costs returns no cash: the
   // shortfall is cash the investor brings. It is named in dollars in every sentence below; "only −4.3% of your capital
-  // comes back" was the old wording. The class of each deal is decided exactly as before.
+  // comes back" was the old wording.
   const short = Number.isFinite(m.cashOut) && m.cashOut <= -0.5 ? -m.cashOut : 0;   // under 50 cents rounds to $0: not a shortfall
   const shortText = "the refinance comes up about " + money(short) + " short of your purchase loan and the refinance costs (est.), so no cash comes back and you would bring that amount to the refinance";
   if (hardFail) {
     cls = "pass";
     verdict = "BRRRR Breaks — Rework the Numbers";
-    if (m.refiLoan <= m.acqPayoff) {
-      // Aspire 05: the cash needed is named (it includes the refinance costs), not left as "you'd bring cash".
-      vsub =
-        "The refinance loan (about $" + Math.round(m.refiLoan).toLocaleString() + ") " + (short > 0
-          ? "doesn't cover your $" + Math.round(m.acqPayoff).toLocaleString() + " purchase loan and the refinance costs. You would need to bring about " + money(short) + " (est.) to the refinance."
-          : "only just pays off your $" + Math.round(m.acqPayoff).toLocaleString() + " purchase loan, so no cash comes back.") + " Lower the basis or raise ARV.";
+    if (m.refiLoan <= 0) {
+      vsub = "There is no refinance loan at these numbers, so there is nothing to refinance into. This isn't a BRRRR. Enter the refinance LTV your lender quotes.";
     } else if (m.equityCreated <= 0) {
       vsub =
         "All-in cost ($" + Math.round(m.allInCost).toLocaleString() + ") meets or exceeds ARV ($" +
@@ -1333,8 +1333,13 @@ export function brrrVerdict(m) {
     // typically low capital recovery, or DSCR in [1.0, 1.1). Never COLD (decision B5).
     cls = "warm";
     verdict = "Partial BRRRR — Capital Trapped or Tight";
+    // A refinance that needs cash gets its own headline, whether it is short of the payoff or only of the costs (the two
+    // used to be graded differently for the same thing).
+    if (short > 0) verdict = "Refinance Falls Short — Cash Needed";
     const why = short > 0
       ? shortText
+      : m.cashInvested <= 0
+      ? "the purchase loan covers the whole cost, so none of your own cash is in the deal to recover"
       : rec < 40
       ? "only " + recText + " of your capital comes back — the hold works, but the recycle doesn't"
       : "cash flow is thin against the refi debt";

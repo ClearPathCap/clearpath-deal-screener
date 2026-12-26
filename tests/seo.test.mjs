@@ -141,7 +141,10 @@ pin(/const sArv = arv \* 0\.95;/, "BRRRR ARV −5%");
 pin(/stressSurvives = \(stressedDscr === null \|\| stressedDscr >= 1\.0\) && sCapitalLeftPct <= 50;/, "BRRRR Fails: DSCR < 1.0 or > 50% left in");
 pin(/stressedDscr >= rules\.mosStrong\) && sCapitalLeftPct <= 25/, "BRRRR Strong: ≤ 25% left in");
 pin(/d >= hotDscr && rec >= 75 && cf > 0 && survives/, "BRRRR strongest verdict: DSCR 1.25, 75% recovered, CF > 0");
-pin(/const hardFail = !coversDebt \|\| m\.refiLoan <= m\.acqPayoff \|\| m\.equityCreated <= 0;/, "BRRRR breaks conditions");
+// RE-PINNED 2026-12-26 (owner ruling: "Do not automatically classify a deal as NOT A DEAL solely because additional capital is
+// required at refinance"): a refinance below the payoff is no longer a break on its own; no refinance loan at all still is. The
+// BRRRR page's "When does DealFit say a BRRRR breaks?" answer was reworded to match (aspire05 W1e pins it in both places).
+pin(/const hardFail = !coversDebt \|\| m\.refiLoan <= 0 \|\| m\.equityCreated <= 0;/, "BRRRR breaks conditions");
 pin(/Risk floors \+ haircuts are FIXED nationwide constants \(not user-editable\)/, "haircuts are fixed, not user-editable");
 // RE-PINNED 2026-12-21 (owner ruling in the phone audit, STR-07: "I would like to add a stress test to short-term rentals.
 // It's arguably more important there than elsewhere"): the STR engine now HAS a stress test, and the pages say so. The pins

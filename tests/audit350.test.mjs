@@ -351,7 +351,8 @@ const strf = await import(JS + 'strFinance.js');
   // and the stress test are warnings, "not a deal" means no profit at the asking price; plus the validation wording and hold note
   // 3.5.21 (2026-12-25, late): DealFit's suggested profit range takes its minimum from the investor's own target when that is lower
   // 3.5.22 (2026-12-26): the BRRRR refinance corrections of the Aspire 05 review (cash needed at refinance, no infinite return, one name, seasoning counted)
-  ok(v.version === '3.5.22' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.22 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.23 (2026-12-26): the follow-up wave: needing cash at the refinance is Needs Review, not "not a deal"; the hand-off note, the no-cash-in case and the shared page of a waiting deal read consistently
+  ok(v.version === '3.5.23' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.23 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a

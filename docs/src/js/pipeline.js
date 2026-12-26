@@ -1,7 +1,7 @@
 // ─── Pipeline: saved deals, render, expand, filter, delete ───────────────────
 
 import { fmt, pct, escapeHtml, parseComma } from './format.js';
-import { buildDealStats as dealStats, freshDealStats, cashLeftStat, refiCashStat, cashRecoveredText } from './dealStats.js';
+import { buildDealStats as dealStats, freshDealStats, cashLeftStat, refiCashStat, cashRecoveredText, pendingDealStats as sharedPendingStats } from './dealStats.js';
 import { keptInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3
 import { flipVerdictFromSaved, flipPctConsistent } from './finance.js';   // review round 13: one saved-deal verdict for every screen
 import { isAddressHidden, neutralDealName, wholesaleFee, buyerPrice, applyWholesaleChoice, sheetStartsHidden, sheetPending, repairsOf, ownsRepairs } from './wholesale.js';
@@ -438,20 +438,7 @@ function unresolvedInsPresentation(type, data) {
 // (DSCR/CoC/Cash Flow) is insurance-dependent; BRRR keeps its refi-math stats
 // (Cap Left / Recovered) and pends only DSCR.
 function pendingDealStats(d) {
-  if (d.type === 'ltr') return [
-    { l: 'DSCR', v: 'Pending' }, { l: 'Cash-on-cash', v: 'Pending' }, { l: 'Cash flow/mo', v: 'Pending' },
-  ];
-  if (d.type === 'rental') return [ // F-6: cash-on-cash, cap rate and cash flow are all expense-dependent
-    { l: 'Cash-on-cash', v: 'Pending' }, { l: 'Cap rate', v: 'Pending' }, { l: 'Cash flow/yr', v: 'Pending' },
-  ];
-  // BRRRR: only DSCR waits on insurance; the two refinance figures are re-read from the saved analysis (3.5.0, same names).
-  const rest = freshDealStats('brrr', d.data || {});
-  // Aspire 05: with months rented before the refinance, the two cash figures depend on that rent, which waits on taxes and insurance too.
-  if ((d.data || {}).waitMonths > 0 && rest) return [{ l: 'DSCR', v: 'Pending' }, ...rest.slice(1).map((s) => (s.l === 'Cash needed at refinance' ? s : { l: s.l === 'Cash back out' ? 'Cash left in deal' : s.l, v: 'Pending' }))];
-  return [
-    { l: 'DSCR', v: 'Pending' },
-    ...(rest ? rest.slice(1) : (Array.isArray(d.stats) ? d.stats.slice(1) : [])),
-  ];
+  return sharedPendingStats(d.type, d.data || {}, d.stats);   // one rule for the card and the shared page (dealStats.js)
 }
 
 // Wave 2026-12-13 (owner observation: saved-deal region names differed from the selections and tax notes on screen). What a

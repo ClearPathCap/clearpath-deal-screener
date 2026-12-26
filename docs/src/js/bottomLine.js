@@ -53,7 +53,10 @@ export function bottomLine(type, data, pending) {
     const waited = w && cf <= -0.5 ? 'including ' + fmt(-cf) + ' the rent does not cover in the ' + span + '; ' + assume : '';
     const more = fin(d.cashOut) && d.cashOut <= -0.5 ? 'plus ' + fmt(-d.cashOut) + ' more at the refinance' : '';
     const cashP = P && w > 0;   // that rent waits on taxes and insurance, and so does every cash figure it feeds
-    if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', cashP ? 'Pending' : fmt(d.cashInvested), cashP ? 'waiting on taxes or insurance' : [more, waited].filter(Boolean).join('; '));
+    // Follow-up wave 2026-12-26: a purchase loan at or above the whole cost means none of the investor's own cash is needed
+    // before the refinance. Say so; this row used to print a negative amount of cash "needed".
+    const none = d.cashInvested <= 0 ? 'the purchase loan covers the whole cost' : '';
+    if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', cashP ? 'Pending' : none ? 'None' : fmt(d.cashInvested), cashP ? 'waiting on taxes or insurance' : [none, more, waited].filter(Boolean).join('; '));
     if (w && cf > -0.5) add('Rental cash flow before the refinance (est.)', cashP ? 'Pending' : fmt(cf), cashP ? 'waiting on taxes or insurance' : 'in the ' + span + '; ' + assume);
     add('Refinance loan (est.)', fmt(d.refiLoan), cashP ? '' : fin(d.capitalLeft) ? (d.capitalLeft < 0 ? fmt(-d.capitalLeft) + ' comes back to you beyond what you put in' : fmt(d.capitalLeft) + ' of your cash stays in the deal') : '');
     if (fin(d.refiDebtYr)) add('Loan payment after the refinance (est.)', fmt(r0(d.refiDebtYr / 12)) + ' a month');

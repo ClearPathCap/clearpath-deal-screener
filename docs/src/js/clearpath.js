@@ -555,6 +555,13 @@ function buildBrrrSummary(r, tag) {
   const insStatus = resultInsuranceStatus(r);
   const tStat = resultTaxStatus(r);
   const insOk = insuranceReady(insStatus) && taxReady(tStat); // F-5: taxes join the gate
+  // Follow-up wave 2026-12-26: the note states the refinance cash the way the screens do. A refinance that needs cash is
+  // "Cash Needed at Refi" with a plain amount (it printed "$-20,000" as cash out); cash that came back beyond the cash
+  // invested is named, not a negative "capital left". With months rented before the refinance the cash figures depend on
+  // that rent, so they wait on taxes and insurance like the other rental figures. Free text only: no hand-off field changes.
+  const usd = (n) => '$' + Math.round(n).toLocaleString();
+  const needsCash = Number.isFinite(r.cashOut) && r.cashOut <= -0.5;
+  const cashOk = insOk || !(r.waitMonths > 0);
   const lines = [
     'DEAL SCREENER SUMMARY — BRRRR (Bridge → DSCR Cash-Out Refi)',
     r.addr ? 'Address: ' + r.addr : null,
@@ -572,14 +579,15 @@ function buildBrrrSummary(r, tag) {
     'Rehab (incl. contingency): $' + Math.round(r.rehabTotal).toLocaleString(),
     'ARV: $' + Math.round(r.arv).toLocaleString(),
     'All-in Cost Basis (est.): $' + Math.round(r.allInCost).toLocaleString(),
-    'Cash Invested (est.): $' + Math.round(r.cashInvested).toLocaleString(),
+    'Cash Invested (est.): ' + (!cashOk ? 'Pending' : r.cashInvested < 0 ? '$0 (purchase loan exceeds the all-in cost by ' + usd(-r.cashInvested) + ')' : usd(r.cashInvested)),
+    (r.waitMonths > 0 && Number.isFinite(r.preRefiCashFlow) ? 'Rental Cash Flow Before Refi (est., ' + (Math.round(r.waitMonths * 10) / 10) + ' mo, assumes renting starts when the rehab is done): ' + (insOk ? (r.preRefiCashFlow < 0 ? '-' : '') + usd(Math.abs(r.preRefiCashFlow)) : 'Pending') : null),
     (r.acqLoan > 0 ? 'Acquisition Loan Requested (est.): $' + Math.round(r.acqLoan).toLocaleString() : null),
     '--- REFINANCE (DSCR cash-out takeout) ---',
     'Refi Loan @ ' + r.refiLtv + '% LTV (est.): $' + Math.round(r.refiLoan).toLocaleString(),
     'DSCR (est.): ' + (insOk ? (r.dscr != null ? r.dscr.toFixed(2) : 'n/a') : 'Pending'),
-    'Cash Out at Refi (est.): $' + Math.round(r.cashOut).toLocaleString(),
-    'Capital Left In Deal (est.): $' + Math.round(r.capitalLeft).toLocaleString(),
-    'Cash Recovered (est.): ' + (Math.round(r.cashRecoveredPct * 10) / 10) + '%',
+    needsCash ? 'Cash Needed at Refi (est.): ' + usd(-r.cashOut) : 'Cash Out at Refi (est.): ' + usd(r.cashOut),
+    !cashOk ? 'Capital Left In Deal (est.): Pending' : r.capitalLeft < 0 ? 'Cash Back Out Beyond Cash Invested (est.): ' + usd(-r.capitalLeft) : 'Capital Left In Deal (est.): ' + usd(r.capitalLeft),
+    'Cash Recovered (est.): ' + (needsCash ? 'None' : !cashOk ? 'Pending' : r.cashInvested <= 0 ? 'n/a' : (Math.round(r.cashRecoveredPct * 10) / 10) + '%'),
     '--- HOLD ---',
     'Monthly Rent: $' + Math.round(r.rent).toLocaleString(),
     (r.util > 0 ? 'Owner-Paid Utilities (annual): $' + Math.round(r.util).toLocaleString() : null),

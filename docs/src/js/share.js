@@ -216,7 +216,7 @@ export function buildDealSummaryText(d) {
     // Review round 16: cash that came back out keeps its own name here too (a rewrite had printed it as a negative "cash left").
     lines.push(cashWaits && unresolvedIns ? 'Cash left in deal: Pending' : data.capitalLeft < 0 ? 'Cash back out: ' + money(-data.capitalLeft) : 'Cash left in deal: ' + money(data.capitalLeft));   // PIPE-09: the analyzer's name
     // Aspire 05: a refinance that needs cash says so in dollars; a negative "cash recovered" told the reader nothing.
-    lines.push(data.cashOut <= -0.5 ? 'Cash needed at refinance: ' + money(-data.cashOut) : 'Cash recovered: ' + (cashWaits ? pend(perc, data.cashRecoveredPct) : perc(data.cashRecoveredPct)));
+    lines.push(data.cashOut <= -0.5 ? 'Cash needed at refinance: ' + money(-data.cashOut) : 'Cash recovered: ' + (data.cashInvested <= 0 ? 'n/a' : cashWaits ? pend(perc, data.cashRecoveredPct) : perc(data.cashRecoveredPct)));
     if (cashWaits && Number.isFinite(data.preRefiCashFlow)) lines.push('Rental cash flow before the refinance (' + (Math.round(data.waitMonths * 10) / 10) + ' mo, assumes renting starts when the rehab is done): ' + pend(money, data.preRefiCashFlow));
     if (data.util > 0) lines.push('Owner-paid utilities: ' + money(data.util) + '/yr');
   } else {

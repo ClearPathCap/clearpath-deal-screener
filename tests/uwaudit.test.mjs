@@ -79,7 +79,9 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
 }
 {
   const v = F.flipVerdict({ profit: 20000, roi: 10, target: 40000, maxOffer: 90000, marginOfSafety: 'tight', stressedProfit: 5000, self: false, ask: 80000, nego: null });
-  ok(/70% rule price \$90,000/.test(v.vsub) && !/Max offer/.test(v.vsub), 'E3 pass text names the rule price: ' + v.vsub);
+  // RE-PINNED 2026-12-25 (owner: "remove the $25k floor"): $20,000 of profit is no longer "not a deal" by itself, so this result is
+  // "needs review"; its sentence still names the rule price and never "Max offer".
+  ok(v.cls === 'warm' && /70% rule price of \$90,000/.test(v.vsub) && !/Max offer/.test(v.vsub), 'E3 the text names the rule price: ' + v.vsub);
 }
 
 // ── F. Decision figures (closed form) ────────────────────────────────────────────────────────────────────────────────
@@ -393,6 +395,30 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(flipSrc.includes("val: nego && (!nego.noWorkablePrice || nego.ruleOnly) && nego.userCeiling != null ? fmt(nego.userCeiling) : 'None', cls: nego && nego.ruleOnly ? 'neutral' :"), 'V5b "Max price for your target" shows the price when only the rule fails, with no green or red signal');
   ok(mainSrc.includes("return (sc && sc.ruleOnly)") && mainSrc.includes("so there is no walk-away price under that rule. Your ' + fmt(sc.target) + ' target on its own still works up to ' + fmt(sc.userCeiling) + ' (est.).</p>'")
      && mainSrc.includes("? '<p>Repairs exceed the ARV ceiling — no purchase price works on this deal. Walk away.</p>'"), 'V5c the negotiation plan says the same, and keeps its old sentence when the target is out of reach too');
+
+  // V7 · owner ruling 2026-12-25: "remove the $25k floor. the floor should be set by the investor, a warning is warranted for deals
+  // that have less than $15K." A flip was "not a deal" under $25,000 of profit whatever the investor's own target. Now only a deal with
+  // no profit at the asking price, one the acquisition rule leaves no price for, or one that loses money under the stress test is.
+  // (a) ARV 110,000, repairs 20,000, price 55,000 (rule 77,000 − 20,000 = 57,000), 4 months at 450, loan 60,000 at 10% and 3 points:
+  //     110,000 − 6,600 − 55,000 − 20,000 − 1,100 − 1,800 − 2,000 − 1,800 = 21,700. Stress: 104,500 − 6,270 − 55,000 − 22,000 − 1,100 − 2,250 − 2,500 − 1,800 = 13,580.
+  const low = flip({ ask: 55000, arv: 110000, rep: 20000, hold: 4, cc1: 0.02, cc2: 0.06, carry: 450, loan: 60000, target: 15000 });
+  ok(near(low.e.profit, 21700, 0.01) && near(low.s.stressedProfit, 13580, 0.01) && low.s.marginOfSafety === 'strong' && low.e.maxOffer === 57000, 'V7a figures of the low-priced flip are as worked by hand (profit $21,700, stress $13,580, rule $57,000)');
+  ok(low.v.cls === 'warm' && low.v.verdict === 'Dig Deeper & Negotiate' && /^Workable, but profit \$21,700 is under DealFit’s \$50,000 strong-deal bar \(your own target is \$15,000\)\./.test(low.v.vsub) && !/Thin margin/.test(low.v.vsub) && !/\$25K floor/.test(low.v.vsub),
+     'V7b $21,700 against a $15,000 target, inside the rule, strong under stress: "needs review" (it was "not a deal"), no thin-margin warning: ' + low.v.vsub);
+  // (b) under $15,000: ARV 60,000, repairs 10,000, price 32,000 (the rule price), 3 months at 300, all cash: 60,000 − 3,600 − 32,000 − 10,000 − 640 − 900 = 12,860;
+  //     stress 57,000 − 3,420 − 32,000 − 11,000 − 640 − 1,200 = 8,740.
+  const thinD = flip({ ask: 32000, arv: 60000, rep: 10000, hold: 3, cc1: 0.02, cc2: 0.06, carry: 300, target: 10000 });
+  ok(near(thinD.e.profit, 12860, 0.01) && near(thinD.s.stressedProfit, 8740, 0.01) && thinD.v.cls === 'warm'
+     && / Thin margin: under \$15,000 of profit leaves little room\. If the sale price, repairs or timing slip, this deal could lose money\.$/.test(thinD.v.vsub), 'V7c $12,860 of profit: "needs review" with the thin-margin warning: ' + thinD.v.vsub);
+  // (c) the warning's edge and the class's edge, on the verdict alone.
+  const vd = (profit, extra = {}) => F.flipVerdict({ profit, roi: 20, target: 10000, maxOffer: 50000, marginOfSafety: 'tight', stressedProfit: 2000, self: false, ...extra });
+  ok(F.FLIP_THIN_PROFIT === 15000 && !/Thin margin/.test(vd(15000).vsub) && /Thin margin/.test(vd(14999.99).vsub) && vd(15000).cls === 'warm' && vd(1).cls === 'warm' && /Thin margin/.test(vd(1).vsub), 'V7d the warning starts under $15,000 exactly; $1 of profit is still "needs review"');
+  ok(vd(0).cls === 'pass' && /^At the asking price this deal makes no profit \(est\.\) before any stress test/.test(vd(0).vsub) && vd(-5000).cls === 'pass' && /loses about \$5,000 \(est\.\)/.test(vd(-5000).vsub), 'V7e no profit, or a loss, at the asking price is still "not a deal"');
+  ok(vd(18247, { marginOfSafety: 'fails', stressedProfit: -2920 }).cls === 'pass' && /^Net profit goes negative under a modest stress test/.test(vd(18247, { marginOfSafety: 'fails', stressedProfit: -2920 }).vsub)
+     && vd(18247, { maxOffer: 0 }).cls === 'pass', 'V7f the stress test and the acquisition rule are unchanged: either one failing is still "not a deal"');
+  ok(vd(30000).vsub === 'Workable, but profit $30,000 is under DealFit’s $50,000 strong-deal bar (your own target is $10,000). Counter at or below the 70% rule price of $50,000.'
+     && vd(60000, { marginOfSafety: 'strong', stressedProfit: 40000 }).cls === 'hot', 'V7g a result at $25,000 or more reads exactly as before, and the strong-deal bar is unchanged');
+  ok(!/25000 \|\||\$25K floor/.test(readFileSync(join(here, '..', 'docs', 'src', 'js', 'finance.js'), 'utf8').split('export function flipVerdict')[1].split('\nexport ')[0]), 'V7h no $25,000 test or sentence is left in the verdict');
 
   // V6 · the full-gut holding note: one line, only when asked for; nothing else in the list changes.
   const NOTE = 'Hold period: full-gut renovations may require additional time for permits, construction and resale. Adjust your holding period accordingly.';

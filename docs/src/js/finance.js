@@ -494,13 +494,18 @@ export function computeFlipStress({ ask, arv, rep, cc1, cc2, carry, hold, financ
 }
 
 // Flip verdict (SPEC_VERDICT §63). HOT: profit ≥ max($50K, target) AND ROI ≥ 15%
-// AND maxOffer > 0 AND survives stress. COLD: profit < $25K base, maxOffer ≤ 0, or
+// AND maxOffer > 0 AND survives stress. COLD: no profit at the asking price, maxOffer ≤ 0, or
 // loses money under stress. WARM: works at base case but misses a HOT bar.
+// Owner ruling 2026-12-25 ("remove the $25k floor. the floor should be set by the investor"): the fixed $25,000 profit floor is
+// gone. It marked a flip "not a deal" whatever the investor's own target was (48 of 133 markets pre-fill a target under $25,000).
+// A profitable flip that passes the acquisition rule and the stress test is now WARM at any profit; under $15,000 it carries a
+// thin-margin warning (FLIP_THIN_PROFIT). The acquisition rule and the stress test are unchanged.
 // Design wave: `ask` and `nego` (flipNegotiationGuidance result) are OPTIONAL —
 // legacy calls without them get the exact pre-wave verdicts. With them, the
 // pass-branch counter verdict becomes the dynamic negotiation instruction
 // (§I: "COUNTER AT $X — WALK ABOVE $Y") and §G1's no-workable-price verdict
 // exists. Verdict CLASS boundaries (hot/warm/pass) are unchanged.
+export const FLIP_THIN_PROFIT = 15000;
 export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, stressedProfit, self, ask, nego }) {
   const survives = marginOfSafety !== 'fails';
   const hotDollar = Math.max(50000, target || 0);
@@ -514,7 +519,7 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
       '% ROI, and it survives a stress test (ARV −5%, rehab +10%, +1 month → ' + money(stressedProfit) +
       '). ' + (self ? 'Self-performing gives you maximum margin.' : 'Self-performing could push margin higher.') +
       ' Verify ARV with comps before committing.';
-  } else if (profit < 25000 || maxOffer <= 0 || !survives) {
+  } else if (profit <= 0 || maxOffer <= 0 || !survives) {
     cls = 'pass';
     // §I · the counter instruction: opening offer and economic ceiling are
     // DIFFERENT numbers. Fires only when the ask actually exceeds the user's
@@ -534,20 +539,14 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
       vsub = nego && nego.ruleOnly
         ? 'Repairs are more than the ' + (self ? '75' : '70') + '% rule allows at any purchase price, so DealFit\u2019s walk-away rule says walk away. Your ' + money(nego.target) + ' target on its own still works up to ' + money(nego.userCeiling) + ' (est.).'
         : 'Repairs exceed the ' + (self ? '75' : '70') + '% ARV ceiling — no purchase price hits your target. Walk away.';
-    } else if (profit < 0) {
+    } else if (profit <= 0) {
       // DF-VERDICT-NEG (owner review, 2026-12-14): the deal already loses money at the ask, so the stress test is not what makes
       // it negative. Say so first, then give the stressed figure. Wording only; no figure changes.
-      vsub = 'At the asking price this deal loses about ' + money(-profit) + ' (est.) before any stress test, and the stress test (ARV \u22125%, rehab +10%, +1 month) deepens the loss to ' + money(stressedProfit) + '. Renegotiate hard or walk.'
+      vsub = 'At the asking price this deal ' + (profit < 0 ? 'loses about ' + money(-profit) : 'makes no profit') + ' (est.) before any stress test, and the stress test (ARV \u22125%, rehab +10%, +1 month) deepens the loss to ' + money(stressedProfit) + '. Renegotiate hard or walk.'
         + (dyn ? ' If you engage at all: counter at ' + money(nego.counter) + ' and walk above ' + money(nego.walkAway) + '.' : '');
-    } else if (!survives) {
+    } else {   // the stress test is the only reason left (2026-12-25: the two "below the floor" sentences went with the floor)
       vsub = 'Net profit goes negative under a modest stress test (ARV −5%, rehab +10%, +1 month → ' + money(stressedProfit) + '). Too little margin of safety — renegotiate hard or walk.'
         + (dyn ? ' If you engage at all: counter at ' + money(nego.counter) + ' and walk above ' + money(nego.walkAway) + '.' : '');
-    } else if (dyn) {
-      vsub = 'Net profit ' + money(profit) + ' at the ask is below where this flip\'s risk is worth it. Open at ' + money(nego.counter) + ' and walk above ' + money(nego.walkAway) + ' — '
-        + (nego.ruleBound ? 'your ceiling under the ' + (self ? '75' : '70') + '% acquisition rule.'
-                          : 'the highest price that still clears your own profit target.');
-    } else {
-      vsub = 'Net profit ' + money(profit) + ' is below the $25K floor where a flip\'s risk is worth it. ' + (self ? '75' : '70') + '% rule price ' + money(Math.max(0, maxOffer)) + ' — counter hard or walk.';
     }
   } else {
     cls = 'warm';
@@ -567,7 +566,9 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
       : Number.isFinite(ask) && ask > nego.walkAway
         ? (nego.counter !== null ? 'Open near ' + money(nego.counter) + ' and walk above ' : 'Walk above ') + money(nego.walkAway) + ' — ' + why + '.'
         : 'The ask is at or below your walk-away price of ' + money(nego.walkAway) + ' — ' + why + '.';
-    vsub = 'Workable, but ' + miss + '. ' + priceLine + (self ? ' Your labor advantage could close the gap.' : '');
+    // 2026-12-25 (owner: "a warning is warranted for deals that have less than $15K. if things go sideways, they might lose money").
+    const thin = profit < FLIP_THIN_PROFIT ? ' Thin margin: under ' + money(FLIP_THIN_PROFIT) + ' of profit leaves little room. If the sale price, repairs or timing slip, this deal could lose money.' : '';
+    vsub = 'Workable, but ' + miss + '. ' + priceLine + (self ? ' Your labor advantage could close the gap.' : '') + thin;
   }
 
   // §G1 (GPT review ruling on 3336faa): when required inputs are valid and the

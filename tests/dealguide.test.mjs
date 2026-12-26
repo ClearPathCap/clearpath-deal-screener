@@ -288,9 +288,14 @@ ok("I: analyzer passes ask+nego into flipVerdict",
    /flipVerdict\(\{\s*profit, roi, target, maxOffer, marginOfSafety, stressedProfit, self, ask, nego,/.test(flipJs));
 ok("I: pipeline editor passes ask+nego into flipVerdict (one law on both surfaces)",
    /flipVerdict\(\{\s*profit: eng\.profit, roi: eng\.roi, target, maxOffer: eng\.maxOffer, marginOfSafety, stressedProfit, self, ask, nego,/.test(pipeJs));
+// RE-PINNED 2026-12-25 (owner: "remove the $25k floor"): the old probe was a $10,000 profit, "not a deal" only because of the fixed
+// floor. The legacy headline is now proved on a deal that is still "not a deal" (it loses money under the stress test), and the
+// $10,000 deal is shown to be "needs review".
 ok("I: legacy flipVerdict calls (no nego) keep the pre-wave text",
    F.flipVerdict({ profit: 10000, roi: 5, target: 40000, maxOffer: 170000,
-     marginOfSafety: 'strong', stressedProfit: 5000, self: false }).verdict === 'Counter at Max Offer — Walk Away');
+     marginOfSafety: 'fails', stressedProfit: -5000, self: false }).verdict === 'Counter at Max Offer — Walk Away' &&
+   F.flipVerdict({ profit: 10000, roi: 5, target: 40000, maxOffer: 170000,
+     marginOfSafety: 'strong', stressedProfit: 5000, self: false }).verdict === 'Dig Deeper & Negotiate');
 ok("I: interactive badge behavior retained from 7e9caff (button + isolation)",
    /<button type="button" class="deal-badge/.test(pipeJs) &&
    /event\.stopPropagation\(\);showMaxOfferScenario\(\$\{d\.id\}\)/.test(pipeJs));

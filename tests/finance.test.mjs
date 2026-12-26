@@ -265,8 +265,10 @@ function truthy(label, v) {
 }
 // Stress-loss → COLD even with strong base profit (SPEC §65 "loses money under stress")
 eq("Flip COLD on stress loss", flipVerdict({ profit: 60000, roi: 25, target: 40000, maxOffer: 100000, marginOfSafety: "fails", stressedProfit: -2000 }).cls, "pass");
-// Below $25K dollar floor → COLD
-eq("Flip COLD below $25K floor", flipVerdict({ profit: 18000, roi: 30, target: 40000, maxOffer: 80000, marginOfSafety: "strong", stressedProfit: 9000 }).cls, "pass");
+// RE-PINNED 2026-12-25 (owner: "remove the $25k floor. the floor should be set by the investor"): the fixed $25,000 floor is gone.
+// $18,000 of profit inside the rule and strong under stress is WARM; no profit at the asking price is still COLD.
+eq("Flip under $25K is no longer COLD by itself", flipVerdict({ profit: 18000, roi: 30, target: 40000, maxOffer: 80000, marginOfSafety: "strong", stressedProfit: 9000 }).cls, "warm");
+eq("Flip COLD with no profit at the ask", flipVerdict({ profit: 0, roi: 0, target: 40000, maxOffer: 80000, marginOfSafety: "strong", stressedProfit: 9000 }).cls, "pass");
 // maxOffer ≤ 0 → COLD
 eq("Flip COLD on maxOffer≤0", flipVerdict({ profit: 60000, roi: 25, target: 40000, maxOffer: -5000, marginOfSafety: "strong", stressedProfit: 40000 }).cls, "pass");
 // ROI under 15% but dollars + survives → WARM (not HOT)

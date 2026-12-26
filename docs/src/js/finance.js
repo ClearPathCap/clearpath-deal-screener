@@ -285,7 +285,12 @@ export function flipProfitClass(profit, target) {
 // investment-return band so all three speak the same unit).
 // Engine-unit inputs: arv/rep dollars, hold months, self boolean.
 // Returns null when the inputs can't support a recommendation (§G4).
-export function flipProfitGuidance({ arv, rep, hold, self }) {
+// Owner ruling 2026-12-25 ("Yes, tie it to my target"; register DF-SUGGEST-FLOOR, found by independent review round 13): the
+// range had its own fixed $25,000 minimum, so on a small deal it showed "$22,000–$28,000" and marked an investor's own $15,000
+// target "Below DealFit range". The minimum is now the investor's target when that is under $25,000 (`target`, optional: a call
+// without one keeps $25,000). Above it the percent-of-ARV figure still leads, so nothing changes for a target of $25,000 or more.
+export const FLIP_GUIDE_FLOOR = 25000;
+export function flipProfitGuidance({ arv, rep, hold, self, target }) {
   if (!Number.isFinite(arv) || arv <= 0 ||
       !Number.isFinite(rep) || rep < 0 ||
       !Number.isFinite(hold) || hold <= 0) return null;
@@ -301,8 +306,9 @@ export function flipProfitGuidance({ arv, rep, hold, self }) {
     : hold <= 9 ? 1.15
     : hold <= 12 ? 1.25
     : 1.35;
-  // Investment-return point: max($25K floor, 10% ARV × intensity × hold).
-  const investmentPoint = Math.max(25000, 0.10 * arv * intensity * holdMult);
+  // Investment-return point: max(floor, 10% ARV × intensity × hold); the floor is $25K or the investor's own lower target.
+  const floor = Number.isFinite(+target) && +target > 0 ? Math.min(FLIP_GUIDE_FLOOR, +target) : FLIP_GUIDE_FLOOR;
+  const investmentPoint = Math.max(floor, 0.10 * arv * intensity * holdMult);
   // Owner-labor allowance: an EDUCATIONAL proxy (5% ARV, aligned with the
   // governed 75-vs-70 acquisition-rule delta) — never described as a wage.
   const laborAllowance = self ? 0.05 * arv : 0;
@@ -361,10 +367,10 @@ export function solveMaxPriceForProfit(d, threshold) {
 //   claim about typical market spreads, and never a promise of acceptance.
 // Returns null when guidance itself is unavailable (§G4).
 export function flipNegotiationGuidance(d) {
-  const guidance = flipProfitGuidance({ arv: d.arv, rep: d.rep, hold: d.hold, self: !!d.self });
+  const target = Number.isFinite(+d.target) && +d.target > 0 ? +d.target : 40000;
+  const guidance = flipProfitGuidance({ arv: d.arv, rep: d.rep, hold: d.hold, self: !!d.self, target });
   if (!guidance) return null;
   const ruleCeiling = computeFlip({ ...d, ask: d.ask ?? 0, loan: d.loan || 0 }).maxOffer;
-  const target = Number.isFinite(+d.target) && +d.target > 0 ? +d.target : 40000;
   const userCeiling = solveMaxPriceForProfit(d, target);
   // §G1 · no workable price: the user's own target is unreachable at ANY positive price. (The rule leaving no positive price
   // is no longer a reason: 2026-12-25.)

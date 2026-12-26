@@ -150,7 +150,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
     // while the target was reachable, the ONE intended difference is checked instead: the walk-away is now production's own target
     // price, with every other input to it (rule price, target price, guidance band, conservative and comfort prices) unchanged.
     const unflag = (o) => { if (!o || typeof o !== 'object') return o; const c = strip(o); delete c.overRule; delete c.walkAwayStressFails; return c; };   // the two new flags are wording, not figures
-    let bad = 0, n = 0, same = 0, moved = 0;
+    let bad = 0, n = 0, same = 0, moved = 0, moved2 = 0;
     for (let i = 0; i < 3000; i++) {
       const arv = pick(60000, 900000, 1000), ask = pick(20000, arv, 1000), rep = pick(0, 200000, 500);
       const d = { ask, arv, rep, hold: pick(1, 24), cc1: pick(0, 6) / 100, cc2: pick(0, 10) / 100, carry: pick(0, 5000, 50), loan: rnd() < 0.5 ? 0 : pick(0, ask + rep, 1000),
@@ -160,8 +160,19 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
       const P = B.flipNegotiationGuidance(d), N = F.flipNegotiationGuidance(d);
       const sd = { ...d, cc1: d.cc1 * 100, cc2: d.cc2 * 100 };
       const PS = B.computeNegotiationScenario(sd), NS = F.computeNegotiationScenario(sd);
+      // RE-PINNED 2026-12-25, later (owner: "Yes, tie it to my target"): the suggested range's minimum is the investor's target when that
+      // is under $25,000. Where production's $25,000 minimum was what set the range (target and the percent-of-ARV figure both under it),
+      // the range, and the two prices solved from it, differ by design: that ONE difference is checked, and nothing else may move.
+      const pctPoint = P ? 0.10 * d.arv * P.guidance.intensity * P.guidance.holdMult : 0;
+      const floorMoved = !!P && d.target < 25000 && pctPoint < 25000;
       let okG;
-      if (!P || P.userCeiling === null || (!P.noWorkablePrice && P.ruleBound === false)) {
+      if (floorMoved) {
+        const want = Math.max(d.target, pctPoint);
+        okG = !!N && Math.abs(N.guidance.investmentPoint - want) < 1e-6 && N.guidance.investmentPoint < P.guidance.investmentPoint && N.guidance.laborAllowance === P.guidance.laborAllowance
+          && Math.abs(N.guidance.lowRaw - (want * 0.9 + P.guidance.laborAllowance)) < 1e-6 && Math.abs(N.guidance.highRaw - (want * 1.1 + P.guidance.laborAllowance)) < 1e-6
+          && N.userCeiling === P.userCeiling && N.ruleCeiling === P.ruleCeiling && N.target === P.target && N.walkAway === P.userCeiling && N.noWorkablePrice === (P.userCeiling === null)
+          && (N.counter === null || N.counter <= N.walkAway); moved2++;
+      } else if (!P || P.userCeiling === null || (!P.noWorkablePrice && P.ruleBound === false)) {
         okG = JSON.stringify(P) === JSON.stringify(unflag(N)) && JSON.stringify(PS) === JSON.stringify(unflag(NS)); same++;
       } else {   // production walked away at the rule price (or had no price under the rule) though the target was reachable
         okG = N.noWorkablePrice === false && N.walkAway === P.userCeiling && N.userCeiling === P.userCeiling && N.ruleCeiling === P.ruleCeiling && N.ruleBound === false && N.target === P.target
@@ -171,7 +182,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
       }
       n++; if (a1 !== b1 || a4 !== b4 || !okG) { bad++; if (bad < 3) console.log('  parity diff', JSON.stringify(d)); }
     }
-    ok(bad === 0 && same > 500 && moved > 500, `H1 ${n} random deals: computeFlip and the stress test equal production on all; the negotiation guidance equals it on ${same} and differs only by the walk-away (now the target price) on ${moved} (${bad} fail)`);
+    ok(bad === 0 && same > 500 && moved > 500 && moved2 > 20, `H1 ${n} random deals: computeFlip and the stress test equal production on all; the negotiation guidance equals it on ${same}, differs only by the walk-away (now the target price) on ${moved}, and only by the suggested range's minimum (now the investor's lower target) on ${moved2} (${bad} fail)`);
   }
 }
 
@@ -540,6 +551,23 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   { const bt = F.flipVerdict({ profit: 9000, roi: 12, target: 60000, maxOffer: 40000, marginOfSafety: 'tight', stressedProfit: 1500, self: false, ask: 20000, nego: far.n });
     ok(bt.verdict === 'Below Your Target at Any Price' && bt.warnings.length === 1 && bt.vsub.endsWith('otherwise walk away. Thin margin: under $15,000 of profit leaves little room. If the sale price, repairs or timing slip, this deal could lose money.'),
        'V9e a thin deal below its target keeps the thin-margin warning in the sentence and the list'); }
+
+  // V10 · owner ruling 2026-12-25 ("Yes, tie it to my target"; register DF-SUGGEST-FLOOR, found by review round 13): DealFit's suggested
+  // profit range had its own fixed $25,000 minimum. On the small deal of V7 (ARV 110,000, repairs 20,000 = 18.2% → ×1.10, 4 months → ×1.00,
+  // so the percent-of-ARV figure is 12,100) it showed $22,000–$28,000 and marked the investor's own target "below DealFit range".
+  { const gd = (target) => F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: false, target });
+    const a = gd(15000), b = gd(30000), c = gd(8000), none = F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: false }), big = F.flipProfitGuidance({ arv: 300000, rep: 40000, hold: 6, self: false, target: 5000 });
+    ok(a.investmentPoint === 15000 && a.lowRaw === 13500 && a.highRaw === 16500 && a.low === 13000 && a.high === 17000 && a.mid === 15000, 'V10a a $15,000 target on a small deal: the range is built on the target ($13,000–$17,000), no longer on $25,000');
+    ok(b.investmentPoint === 25000 && b.low === 22000 && b.high === 28000 && none.investmentPoint === 25000 && none.low === 22000 && none.high === 28000 && F.FLIP_GUIDE_FLOOR === 25000, 'V10b a target of $25,000 or more, or no target given, keeps the $25,000 minimum exactly as before ($22,000–$28,000)');
+    ok(near(c.investmentPoint, 12100, 1e-6) && c.low === 10000 && c.high === 14000 && c.mid === 12000, 'V10c a target under the percent-of-ARV figure: that figure leads (12,100 → $10,000–$14,000), so DealFit still suggests more than an $8,000 target');
+    ok(big.investmentPoint === 34650 && F.flipProfitGuidance({ arv: 300000, rep: 40000, hold: 6, self: false }).investmentPoint === 34650, 'V10d on a larger deal the percent-of-ARV figure leads whatever the target is (34,650): unchanged');
+    ok([0, -5, NaN, 'x', null].every(t => F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: false, target: t }).investmentPoint === 25000), 'V10e a missing or unusable target keeps $25,000');
+    // In the plan: the V7 deal at its ask makes 21,700. Against the old range (22,000–28,000) that was "below"; against 13,000–17,000 it is "above".
+    const scn = F.computeNegotiationScenario({ type: 'flip', ask: 55000, arv: 110000, rep: 20000, hold: 4, cc1: 2, cc2: 6, carry: 450, loan: 60000, rate: 0.10, points: 0.03, self: false, target: 15000 });
+    ok(scn.guidance.low === 13000 && scn.guidance.high === 17000 && scn.walkAway === 61568 && scn.atWalkAway.rangeStatus === 'in' && near(scn.atWalkAway.profit, 15000, 1), 'V10f in the plan the profit at the investor\'s own walk-away price ($15,000) is INSIDE DealFit\'s range now (it was "below")');
+    // Nothing but the guidance moved: the engine and the stress test for the same deal are as in V7a.
+    ok(near(low.e.profit, 21700, 0.01) && near(low.s.stressedProfit, 13580, 0.01) && low.n.walkAway === 61568 && low.n.userCeiling === 61568 && low.n.ruleCeiling === 57000, 'V10g profit, stress, the rule price and the target price of that deal are unchanged');
+    ok(/const floor = Number\.isFinite\(\+target\) && \+target > 0 \? Math\.min\(FLIP_GUIDE_FLOOR, \+target\) : FLIP_GUIDE_FLOOR;/.test(finSrc) && /flipProfitGuidance\(\{ arv: d\.arv, rep: d\.rep, hold: d\.hold, self: !!d\.self, target \}\)/.test(finSrc) && !/Math\.max\(25000,/.test(finSrc), 'V10h one place sets the minimum, and the negotiation guidance passes the target to it'); }
 }
 
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);

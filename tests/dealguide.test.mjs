@@ -187,12 +187,16 @@ ok("G1: repairs over the rule AND a target out of reach: the verdict names the t
    ruleV.verdict === 'No Workable Price — Walk Away' && /^No purchase price above \$0 meets your \$28,000 minimum-profit target/.test(ruleV.vsub) && !/Repairs exceed/.test(ruleV.vsub));
 
 // ── §N13 · DealFit high range unattainable (§G3) ─────────────────────────────
-const g3 = F.flipNegotiationGuidance({ arv: 100000, rep: 60000, hold: 6, cc1: 0.02, cc2: 0.05,
+// RE-PINNED 2026-12-25 (owner: "Yes, tie it to my target"; register DF-SUGGEST-FLOOR): the suggested range's minimum is the investor's target when that is under $25,000.
+// With a $5,000 target the high bound here is 14,175 × 1.10 = 15,592.50 (it was 27,500). To keep the case this test is for (a high
+// bound no price can reach), repairs are 72,000: a $1 price leaves 100,000 − 5,000 − 1 − 72,000 − 0.02 − 9,000 = 13,998.98, under 15,592.50.
+// The $5,000 target still works up to (100,000 − 5,000 − 72,000 − 9,000 − 5,000) ÷ 1.02 = 8,823; the rule price is 70,000 − 72,000 = −2,000.
+const g3 = F.flipNegotiationGuidance({ arv: 100000, rep: 72000, hold: 6, cc1: 0.02, cc2: 0.05,
   carry: 1500, loan: 0, rate: 0.10, points: 0.03, self: false, ask: 50000, target: 5000 });
 // RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
 // The walk-away was the rule's 10,000; the 5,000 target works up to (100,000 − 5,000 − 60,000 − 9,000 − 5,000) ÷ 1.02 = 20,588.
 ok("N13: high range unreachable → highUnachievable, walk-away kept, NO fabricated counter",
-   g3.highUnachievable === true && g3.counter === null && g3.walkAway === 20588 && g3.ruleCeiling === 10000 && g3.noWorkablePrice === false);
+   g3.guidance.investmentPoint === 14175 && Math.abs(g3.guidance.highRaw - 15592.5) < 1e-6 && g3.highUnachievable === true && g3.counter === null && g3.walkAway === 8823 && g3.ruleCeiling === -2000 && g3.noWorkablePrice === false);
 
 // ── §N14 · counter cushion 3–8% below walk-away BEFORE rounding ──────────────
 // Base fixture: comfortable-price solve (194,004) exceeds the cushion → the
@@ -214,13 +218,17 @@ ok("N14: rounding never pushes the counter ABOVE the 97% bound",
 // With the walk-away at 203,921 the comfortable price 194,004 already sits inside the 92–97% band (187,607 to 197,803).
 ok("N15: walk-away ≥ $100K rounds the counter DOWN to $5K (194,004 → 190,000)",
    n9.counter === 190000 && n9.counter % 5000 === 0);
+// RE-PINNED 2026-12-25 (owner: "Yes, tie it to my target"; register DF-SUGGEST-FLOOR): the suggested range's minimum is the investor's target when that is under $25,000.
+// Here the range's point is the $15,000 target (the percent-of-ARV figure is 14,400; it was the fixed 25,000), so the high bound is 16,500
+// and the comfortable price is (80,800 − 16,500) ÷ 1.02 = 63,039. That is over 97% of the walk-away (62,573.73), so the counter is 62,573
+// rounded down to the $1,000 step. The ask is 70,000 here (it was 60,000) so the ask does not cap the counter.
 const small = F.flipNegotiationGuidance({ arv: 120000, rep: 30000, hold: 4, cc1: 0.02, cc2: 0.05,
-  carry: 800, loan: 0, rate: 0.10, points: 0.03, self: false, ask: 60000, target: 15000 });
+  carry: 800, loan: 0, rate: 0.10, points: 0.03, self: false, ask: 70000, target: 15000 });
 // RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
 // The walk-away was the rule's 54,000; the 15,000 target works up to (120,000 − 6,000 − 30,000 − 3,200 − 15,000) ÷ 1.02 = 64,509.
 // The comfortable price 52,254 is under 92% of that (59,348), so the counter is 59,348 rounded down.
-ok("N16: walk-away < $100K rounds the counter DOWN to $1K (59,348 → 59,000)",
-   small.walkAway === 64509 && small.ruleCeiling === 54000 && small.counterComfortRaw === 52254 && small.counter === 59000 && small.counter % 1000 === 0 && small.counter % 5000 !== 0);
+ok("N16: walk-away < $100K rounds the counter DOWN to $1K (62,573 → 62,000)",
+   small.walkAway === 64509 && small.ruleCeiling === 54000 && small.guidance.investmentPoint === 15000 && small.counterComfortRaw === 63039 && small.counter === 62000 && small.counter % 1000 === 0 && small.counter % 5000 !== 0);
 
 // ── §N17 · scenario is pure: zero persistence, zero input mutation ───────────
 const FROZEN = Object.freeze({ type: 'flip', ask: 289000, arv: 365000, rep: 88000, hold: 5,

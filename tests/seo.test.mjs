@@ -125,7 +125,8 @@ pin(/Flip stress test: ARV −5%, rehab \+10%, hold \+1 month → net profit ≥
 pin(/const strongBar = target > 0 \? 0\.5 \* target : 25000;/, "flip Strong = ½ target, or $25,000 with no target");
 pin(/stressedProfit < 0 \? 'fails'/, "flip Fails below $0");
 pin(/const hotDollar = Math\.max\(50000, target \|\| 0\);/, "flip strongest verdict ≥ max($50K, target)");
-pin(/profit >= hotDollar && roi >= 15 && maxOffer > 0 && survives/, "flip strongest verdict: ROI ≥ 15%, max offer > 0, survives");
+// RE-PINNED 2026-12-25 (owner rulings of that day: no fixed profit floor; the 70% rule and the stress test are warnings; "not a deal" = no profit at the asking price): the public page's sentence lost "the maximum offer is positive" with the code.
+pin(/profit >= hotDollar && roi >= 15 && survives\)/, "flip strongest verdict: ROI ≥ 15%, survives");
 pin(/const maxOffer = arv \* \(self \? 0\.75 : 0\.70\) - rep;/, "max offer 70% (75% self-renovating) of ARV − repairs");
 pin(/rentYr: rentMo \* 0\.95 \* 12,/, "rent −5% haircut");
 pin(/: vacF \+ 0\.03;/, "1–4 unit LTR vacancy +3 points");

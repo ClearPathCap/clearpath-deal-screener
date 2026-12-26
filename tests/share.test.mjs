@@ -60,7 +60,9 @@ if (mod && mod.buildDealSummaryText) {
             profit: 41000, roi: 0.19, maxOffer: 189000 },
   });
   ok("[PRESERVATION] flip summary keeps its header", /FIX & FLIP ANALYSIS/.test(flip));
-  ok("[PRESERVATION] flip summary keeps max offer", /Max offer/.test(flip));
+  // RE-PINNED 2026-12-25 (owner rulings of that day: no fixed profit floor; the 70% rule and the stress test are warnings; "not a deal" = no profit at the asking price): the copied summary
+  // names the figure for what it is, a rule of thumb, and no longer calls it the max offer.
+  ok("[PRESERVATION] flip summary keeps the 70% rule price", /70% rule price \(a rule of thumb\): \$189,000/.test(flip) && !/Max offer/.test(flip));
 
   const str = mod.buildDealSummaryText({
     ...base, type: "rental",

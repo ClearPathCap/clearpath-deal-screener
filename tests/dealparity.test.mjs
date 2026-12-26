@@ -154,8 +154,10 @@ ok("E3: flip's own affordance is untouched (fv-whatif → 'analyzer')",
 // (finance.js `if (!(inp.price > 0) || !(inp.rentMo > 0)) return null`), and
 // showMaxOfferScenario returns before opening on null, so a price-only gate
 // rendered an actionable badge that opened nothing.
-ok("E4: pipeline badge gate — flip literal PRESERVED, LTR requires price AND rent, STR/BRRR excluded",
-   /\(d\.type === 'flip' && !insP && data\.maxOffer > 0\) \|\| \(d\.type === 'ltr' && !insP && data\.price > 0 && data\.rent > 0\)/.test(plJs)
+// RE-PINNED 2026-12-25 (owner rulings of that day: no fixed profit floor; the 70% rule and the stress test are warnings; "not a deal" = no profit at the asking price): a flip's badge opened the plan only when the rule
+// left a price; it now opens whenever the deal has an ARV to plan from.
+ok("E4: pipeline badge gate — flip needs an ARV, LTR requires price AND rent, STR/BRRR excluded",
+   /\(d\.type === 'flip' && !insP && data\.arv > 0\) \|\| \(d\.type === 'ltr' && !insP && data\.price > 0 && data\.rent > 0\)/.test(plJs)
    && !/d\.type === 'rental' && !insP/.test(plJs) && !/d\.type === 'brrr' && !insP/.test(plJs));
 ok("E4b: the LTR gate mirrors the engine's own precondition (price AND rent)",
    /if \(!\(inp\.price > 0\) \|\| !\(inp\.rentMo > 0\)\) return null;/.test(src("docs/src/js/finance.js")));

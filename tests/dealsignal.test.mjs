@@ -64,26 +64,31 @@ const BEFORE = JSON.stringify(DEAL_DATA);
 const sc = computeNegotiationScenario(DEAL_DATA);
 ok("D: a scenario is produced for a viable deal", !!sc && !sc.noWorkablePrice);
 ok("D: original ask is reported untouched", sc && sc.originalAsk === 200000);
-// Walk-away is the engine's 70% rule here (170,000 < user ceiling 203,921):
-ok("D: walk-away is the canonical rule ceiling", sc && sc.walkAway === 170000 && sc.ruleBound === true);
-// Hand-computed through the same engine law at the walk-away (ask=170,000):
-// cost 210,000 · buy 3,400 · sell 15,000 · hold 9,000 → profit 62,600
-ok("D: profit at the walk-away is the engine's number", sc && sc.atWalkAway.profit === 62600);
-ok("D: CoC ROI is profit over cash-in (62,600 / 222,400)",
-   sc && Math.abs(sc.atWalkAway.roi - (62600 / 222400) * 100) < 1e-9);
-ok("D: total project cost includes selling costs", sc && sc.atWalkAway.totalProject === 237400);
+// RE-PINNED 2026-12-25 (owner: "Yes, warning only", reversing his 12-21 "keep the 70% rule"): the walk-away is the price that still
+// meets the deal's own target. profit(P) = 300,000 − 15,000 − P − 40,000 − 0.02 P − 9,000 = 236,000 − 1.02 P, so a 28,000 target
+// works up to 203,921 (it was the rule's 170,000, which is still reported as the rule price and is a warning, not a limit).
+const near2 = (a, b) => Number.isFinite(a) && Math.abs(a - b) < 0.01;
+ok("D: walk-away is the price that meets the deal's own target", sc && sc.walkAway === 203921 && sc.userCeiling === 203921 && sc.ruleBound === false && sc.ruleCeiling === 170000 && sc.overRule === true);
+// Hand-computed through the same engine law at the walk-away (ask=203,921):
+// cost 243,921 · buy 4,078.42 · sell 15,000 · hold 9,000 → profit 28,000.58
+ok("D: profit at the walk-away is the engine's number", sc && near2(sc.atWalkAway.profit, 28000.58));
+ok("D: CoC ROI is profit over cash-in (28,000.58 / 256,999.42)",
+   sc && Math.abs(sc.atWalkAway.roi - (28000.58 / 256999.42) * 100) < 1e-6);
+ok("D: total project cost includes selling costs", sc && near2(sc.atWalkAway.totalProject, 271999.42));
 ok("D: target judgment uses the deal's own target", sc && sc.atWalkAway.targetMet === true && sc.target === 28000);
 // Stress at the walk-away (ARV −5%, rehab +10%, +1 month):
-// 285,000 − 14,250 − 214,000 − 3,400 − 10,500 = 42,850 → strong (≥ 0.5×target)
-ok("D: stressed profit runs the canonical stress law", sc && sc.atWalkAway.stressedProfit === 42850);
-ok("D: margin of safety comes from the stress verdict", sc && sc.atWalkAway.marginOfSafety === 'strong');
+// 285,000 − 14,250 − 203,921 − 44,000 − 4,078.42 − 10,500 = 8,250.58 → tight (above $0, under 0.5×target = 14,000)
+ok("D: stressed profit runs the canonical stress law", sc && near2(sc.atWalkAway.stressedProfit, 8250.58));
+ok("D: margin of safety comes from the stress verdict", sc && sc.atWalkAway.marginOfSafety === 'tight');
 // The engine agrees with itself — the scenario IS computeFlip at those prices:
-const direct = computeFlip({ ask: 170000, arv: 300000, rep: 40000, hold: 6,
+const direct = computeFlip({ ask: 203921, arv: 300000, rep: 40000, hold: 6,
   cc1: 0.02, cc2: 0.05, carry: 1500, loan: 0, rate: 0.10, points: 0.03, self: false });
 ok("D: no second engine — scenario equals computeFlip at the walk-away",
    sc && sc.atWalkAway.profit === direct.profit && sc.atWalkAway.cashIn === direct.cashIn);
+// Counter: DealFit's high bound is 34,650 × 1.10 = 38,115, met up to (236,000 − 38,115) ÷ 1.02 = 194,004; that sits inside 92–97% of the
+// walk-away (187,607 to 197,803) and under the ask, and rounds DOWN to the $5,000 step: 190,000.
 ok("D: the suggested counter is priced below the walk-away with a real cushion",
-   sc && sc.counter === 160000 && sc.counter < sc.walkAway && sc.atCounter.profit === computeFlip({ ask: 160000, arv: 300000, rep: 40000, hold: 6, cc1: 0.02, cc2: 0.05, carry: 1500, loan: 0, rate: 0.10, points: 0.03, self: false }).profit);
+   sc && sc.counter === 190000 && sc.counter < sc.walkAway && sc.atCounter.profit === computeFlip({ ask: 190000, arv: 300000, rep: 40000, hold: 6, cc1: 0.02, cc2: 0.05, carry: 1500, loan: 0, rate: 0.10, points: 0.03, self: false }).profit);
 // NON-MUTATION: the input (a frozen stand-in for the saved deal) is byte-identical after.
 ok("D: the what-if mutates NOTHING on the deal", JSON.stringify(DEAL_DATA) === BEFORE);
 // Repairs beyond the ARV ceiling → honest no-workable-price flag, no fake price:
@@ -186,8 +191,9 @@ for (const [name, s] of [["pipeline.js", pipeJs], ["share.js", src("docs/src/js/
 const badgeBtn = (pipeJs.match(/<button type="button" class="deal-badge[\s\S]*?<\/button>`/) || [''])[0];
 ok("BADGE-A: scenario verdict renders as a semantic <button type=\"button\">",
    badgeBtn.length > 0 && /type="button"/.test(badgeBtn) && /aria-haspopup="dialog"/.test(badgeBtn));
-ok("BADGE-A2: the button is gated to flip deals WITH a governed scenario",
-   /d\.type === 'flip' && !insP && data\.maxOffer > 0/.test(pipeJs));
+// RE-PINNED 2026-12-25: the plan no longer depends on the rule of thumb leaving a price; the badge opens it for any flip with an ARV.
+ok("BADGE-A2: the button is gated to flip deals with an ARV to plan from",
+   /d\.type === 'flip' && !insP && data\.arv > 0/.test(pipeJs));
 // Stale-badge corrective re-pin: badge class/text now come from the render-time
 // canonical derivation (liveFlipVerdict), stored values as fallback.
 ok("BADGE-A3: every other badge stays an inert div (no scenario, no control)",

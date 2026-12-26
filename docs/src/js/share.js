@@ -192,7 +192,7 @@ export function buildDealSummaryText(d) {
     lines.push('Repairs: ' + money(data.rep) + (data.self ? ' (self-perform)' : '') + (repIsEstimate(data) ? ' (planning estimate)' : ''));
     { const d = data; lines.push('Financing: ' + ((d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)' : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash')); }   // 2026-12-10: the financing mode travels with the deal
     lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));
-    lines.push('Max offer (' + (data.self ? '75' : '70') + '% rule): ' + money(data.maxOffer));
+    lines.push((data.self ? '75' : '70') + '% rule price (a rule of thumb): ' + money(Math.max(0, data.maxOffer)));   // 2026-12-25: a cross-check, not the max offer; never below $0
   } else if (d.type === 'ltr') {
     // Every LTR headline stat is insurance-dependent (matches pendingDealStats).
     lines.push('LONG-TERM RENTAL (DSCR) ANALYSIS');

@@ -21,15 +21,20 @@ const fmtMod = await import(JS + 'format.js');
 { // FF-03 / FF-09: Aaron's test deal. Price 185,000 · ARV 340,000 · repairs 60,000 · fixed loan 160,000 at 10% / 3 pts · 5 months
   // at 700 · buy 2% · sell 6% · target 38,000. The walk-away price is unchanged (the lower of the 70% rule price and the price
   // that still meets the target); the sentence now names the rule and adds the price the target still works up to.
+  // RE-PINNED 2026-12-25 (owner: "Yes, warning only", reversing his 12-21 "keep the 70% rule"): on this same deal the walk-away is
+  // now the price that meets his target, 202,581 (it was the rule's 178,000); the rule price is unchanged and is a warning, since
+  // the 185,000 ask is above it. The opening offer follows the new walk-away: 92% of it is over the ask, so it is the ask.
   const d = { ask: 185000, arv: 340000, rep: 60000, hold: 5, cc1: 0.02, cc2: 0.06, carry: 700, loan: 160000, rate: 0.10, points: 0.03, self: false, target: 38000 };
   const n = fin.flipNegotiationGuidance(d);
-  ok(Math.round(n.walkAway) === 178000 && n.ruleBound === true && n.userCeiling === 202581 && n.counter === 170000, 'FF-03a the figures are the engine\'s own and unchanged: walk-away 178,000 (rule), target ceiling 202,581, opening 170,000 (' + [n.walkAway, n.userCeiling, n.counter].join(' / ') + ')');
-  ok(fin.flipNegoSentence(n, 38000, false) === 'Open at $170,000 and walk away above $178,000 (70% rule). Your $38,000 target still works up to $202,581.', 'FF-03b the sentence names the rule and the price the target still works up to: ' + fin.flipNegoSentence(n, 38000, false));
+  ok(n.walkAway === 202581 && n.ruleBound === false && n.userCeiling === 202581 && Math.round(n.ruleCeiling) === 178000 && n.overRule === true && n.counter === 185000, 'FF-03a walk-away 202,581 (the target price), rule price 178,000 unchanged and exceeded by the ask, opening 185,000 (' + [n.walkAway, n.ruleCeiling, n.counter].join(' / ') + ')');
+  ok(fin.flipNegoSentence(n, 38000, false) === 'Open at $185,000 and walk away above $202,581, the highest price that still meets your $38,000 target.' && fin.flipRuleNote({ ask: d.ask, maxOffer: n.ruleCeiling, self: false }) === ' The price is above the 70% rule of thumb ($178,000), which leaves less cushion.',
+     'FF-03b the sentence gives the target price; the rule is its own warning sentence: ' + fin.flipNegoSentence(n, 38000, false));
   // A target so high that it, not the rule, is the limit: no rule is named and no second sentence is added.
   const hi = fin.flipNegotiationGuidance({ ...d, ask: 215000, target: 90000 });
   ok(hi.ruleBound === false && /^Open at \$[\d,]+ and walk away above \$[\d,]+, the highest price that still meets your \$90,000 target\.$/.test(fin.flipNegoSentence(hi, 90000, false)), 'FF-03c when the target is the limit the sentence says so and names no rule: ' + fin.flipNegoSentence(hi, 90000, false));
-  ok(/\(75% rule\)\./.test(fin.flipNegoSentence({ ...n, counter: null }, 38000, true)) && /^Walk away above /.test(fin.flipNegoSentence({ ...n, counter: null }, 38000, true)), 'FF-03d self-renovating names the 75% rule; with no governed opening offer the sentence starts at the walk-away price');
-  ok(!/not your ceiling/.test(html) && !/not your ceiling/.test(src('docs/src/js/guideTerms.js')) && /the walk-away price is the lower of this and the max price for your target/.test(html), 'FF-09 the help text no longer calls the rule "not your ceiling"; it states the walk-away rule DealFit applies');
+  ok(/75% rule of thumb/.test(fin.flipRuleNote({ ask: d.ask, maxOffer: n.ruleCeiling, self: true })) && /^Walk away above \$202,581, the highest price/.test(fin.flipNegoSentence({ ...n, counter: null }, 38000, true)), 'FF-03d self-renovating: the warning names the 75% rule; with no governed opening offer the sentence starts at the walk-away price');
+  ok(/DealFit shows it as a cross-check, not a limit: when your price is above it, the result says so, because there is less cushion\./.test(html) && !/the walk-away price is the lower of/.test(html) && /Your walk-away price is the price that still meets your profit target\./.test(src('docs/src/js/guideTerms.js')),
+     'FF-09 the help text says what DealFit now does: the rule is a cross-check, the walk-away is the target price');
 }
 { // FF-05 / GEN-07: tiles take a short second line and an "(est.)" mark; a tile without them is unchanged.
   const plain = fmtMod.buildMetrics([{ label: 'DSCR', val: '1.43', cls: 'good' }]);

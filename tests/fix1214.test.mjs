@@ -51,7 +51,9 @@ const { fmt } = await import('../docs/src/js/format.js');
   const d2 = { ask: 135000, arv: 185000, rep: 30000, hold: 5, cc1: 0.02, cc2: 0.06, carry: 900, loan: 0, rate: 0.10, points: 0.03, self: false };
   const e2 = F.computeFlip(d2), s2 = F.computeFlipStress({ ...d2, financed: false, target: 40000 });
   const v2 = F.flipVerdict({ profit: e2.profit, roi: e2.roi, target: 40000, maxOffer: d2.arv * 0.7 - d2.rep, marginOfSafety: s2.marginOfSafety, stressedProfit: s2.stressedProfit, self: false, ask: d2.ask, nego: null });
-  ok(e2.profit > 0 && s2.stressedProfit < 0 && v2.vsub.startsWith('Net profit goes negative under a modest stress test'), 'V03 a deal profitable at the ask that fails under stress keeps "goes negative under a modest stress test"');
+  // RE-PINNED 2026-12-25 (owner rulings of that day: no fixed profit floor; the 70% rule and the stress test are warnings; "not a deal" = no profit at the asking price): this deal is now
+  // "needs review", and its sentence ends with the stress-test warning and the exact loss.
+  ok(e2.profit > 0 && s2.stressedProfit < 0 && v2.cls === 'warm' && / Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about \$[\d,]+ \(est\.\)\.$/.test(v2.vsub), 'V03 a deal profitable at the ask that fails under stress is "needs review" with the stress-test warning: ' + v2.vsub);
 }
 
 // ── DF-PM-TOGGLE · Long-Term and BRRRR use Short-Term's management control ─────────────────────────────────────────────

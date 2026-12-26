@@ -90,7 +90,9 @@ ok("N8: base fixture ceiling is exactly $203,921", uc === 203921);
 
 // ── §N9/§N10 · which constraint binds the walk-away ──────────────────────────
 const n9 = F.flipNegotiationGuidance({ ...BASE, ask: 200000, target: 28000 });
-ok("N9: rule-bound — walk-away is the 70% rule ceiling", n9.walkAway === 170000 && n9.ruleBound === true);
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
+// Here the walk-away was the rule's 170,000; it is now the target price proved in N8, 203,921. The rule price is unchanged.
+ok("N9: the walk-away is the target price; the rule price is reported, not applied", n9.walkAway === 203921 && n9.ruleBound === false && n9.ruleCeiling === 170000 && n9.overRule === true);
 ok("N9: rule ceiling comes from the ENGINE's own maxOffer", n9.ruleCeiling === F.computeFlip({ ...BASE, ask: 1 }).maxOffer);
 const n10 = F.flipNegotiationGuidance({ ...BASE, ask: 200000, target: 80000 });
 ok("N10: user-target-bound — the stricter own-target ceiling wins",
@@ -106,8 +108,11 @@ const g2e = F.computeFlip(g2d);
 const g2s = F.computeFlipStress({ ...g2d, financed: false, target: 28000 });
 const g2v = F.flipVerdict({ profit: g2e.profit, roi: g2e.roi, target: 28000, maxOffer: g2e.maxOffer,
   marginOfSafety: g2s.marginOfSafety, stressedProfit: g2s.stressedProfit, self: false, ask: 120000, nego: g2n });
-ok("N11: pass-class deal below the ceiling keeps the LEGACY verdict (no counter theater)",
-   g2v.cls === 'pass' && g2v.verdict === 'Counter at Max Offer — Walk Away');
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
+// This deal makes 300,000 − 15,000 − 120,000 − 40,000 − 2,400 − 90,000 = 32,600 at the ask and loses under stress: it is now
+// "needs review" with the stress-test warning, and still no counter is invented (the ask is under the walk-away).
+ok("N11: a deal under its walk-away that fails the stress test is 'needs review' with the warning (no counter theater)",
+   g2e.profit === 32600 && g2v.cls === 'warm' && g2v.verdict === 'Dig Deeper & Negotiate' && / Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about \$[\d,]+ \(est\.\)\./.test(g2v.vsub) && !/Open near|counter at/i.test(g2v.vsub));
 
 // ── §N12 · no workable positive price (§G1) ──────────────────────────────────
 // (a) rule side: repairs exceed the ARV ceiling
@@ -172,14 +177,19 @@ ok("G1-D: the boundary is computeFlip's own number, not a re-derivation",
 const ruleV = F.flipVerdict({ profit: -50000, roi: -10, target: 28000, maxOffer: -5000,
   marginOfSafety: 'fails', stressedProfit: -60000, self: false, ask: 90000,
   nego: F.flipNegotiationGuidance({ ...BASE, arv: 100000, rep: 80000, ask: 90000, target: 28000 }) });
-ok("G1: rule-side (repairs exceed ceiling) keeps the repairs explanation under the same verdict",
-   ruleV.verdict === 'No Workable Price — Walk Away' && /Repairs exceed the 70% ARV ceiling/.test(ruleV.vsub));
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
+// Repairs over the rule are no longer a reason by themselves. This deal still has no workable price because its own $28,000
+// target is out of reach at any price (a $1 purchase leaves 100,000 − 5,000 − 1 − 80,000 − 0.02 − 9,000 = 5,998.98), and says so.
+ok("G1: repairs over the rule AND a target out of reach: the verdict names the target, not the rule",
+   ruleV.verdict === 'No Workable Price — Walk Away' && /^No purchase price above \$0 meets your \$28,000 minimum-profit target/.test(ruleV.vsub) && !/Repairs exceed/.test(ruleV.vsub));
 
 // ── §N13 · DealFit high range unattainable (§G3) ─────────────────────────────
 const g3 = F.flipNegotiationGuidance({ arv: 100000, rep: 60000, hold: 6, cc1: 0.02, cc2: 0.05,
   carry: 1500, loan: 0, rate: 0.10, points: 0.03, self: false, ask: 50000, target: 5000 });
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
+// The walk-away was the rule's 10,000; the 5,000 target works up to (100,000 − 5,000 − 60,000 − 9,000 − 5,000) ÷ 1.02 = 20,588.
 ok("N13: high range unreachable → highUnachievable, walk-away kept, NO fabricated counter",
-   g3.highUnachievable === true && g3.counter === null && g3.walkAway === 10000 && g3.noWorkablePrice === false);
+   g3.highUnachievable === true && g3.counter === null && g3.walkAway === 20588 && g3.ruleCeiling === 10000 && g3.noWorkablePrice === false);
 
 // ── §N14 · counter cushion 3–8% below walk-away BEFORE rounding ──────────────
 // Base fixture: comfortable-price solve (194,004) exceeds the cushion → the
@@ -197,12 +207,17 @@ ok("N14: rounding never pushes the counter ABOVE the 97% bound",
    n9.counter <= n9.walkAway * 0.97 && n10.counter <= n10.walkAway * 0.97);
 
 // ── §N15/§N16 · counter rounding increments ──────────────────────────────────
-ok("N15: walk-away ≥ $100K rounds the counter DOWN to $5K (164,900 → 160,000)",
-   n9.counter === 160000 && n9.counter % 5000 === 0);
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
+// With the walk-away at 203,921 the comfortable price 194,004 already sits inside the 92–97% band (187,607 to 197,803).
+ok("N15: walk-away ≥ $100K rounds the counter DOWN to $5K (194,004 → 190,000)",
+   n9.counter === 190000 && n9.counter % 5000 === 0);
 const small = F.flipNegotiationGuidance({ arv: 120000, rep: 30000, hold: 4, cc1: 0.02, cc2: 0.05,
   carry: 800, loan: 0, rate: 0.10, points: 0.03, self: false, ask: 60000, target: 15000 });
-ok("N16: walk-away < $100K rounds the counter DOWN to $1K (52,254 → 52,000)",
-   small.walkAway === 54000 && small.counter === 52000 && small.counter % 1000 === 0 && small.counter % 5000 !== 0);
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
+// The walk-away was the rule's 54,000; the 15,000 target works up to (120,000 − 6,000 − 30,000 − 3,200 − 15,000) ÷ 1.02 = 64,509.
+// The comfortable price 52,254 is under 92% of that (59,348), so the counter is 59,348 rounded down.
+ok("N16: walk-away < $100K rounds the counter DOWN to $1K (59,348 → 59,000)",
+   small.walkAway === 64509 && small.ruleCeiling === 54000 && small.counterComfortRaw === 52254 && small.counter === 59000 && small.counter % 1000 === 0 && small.counter % 5000 !== 0);
 
 // ── §N17 · scenario is pure: zero persistence, zero input mutation ───────────
 const FROZEN = Object.freeze({ type: 'flip', ask: 289000, arv: 365000, rep: 88000, hold: 5,
@@ -253,26 +268,31 @@ ok("K: displayed range $59,000–$69,000", sbg.low === 59000 && sbg.high === 690
 ok("K: usable midpoint $64,000 (from $64,240)", sbg.midRaw === 64240 && sbg.mid === 64000);
 const sbn = F.flipNegotiationGuidance(SBE);
 ok("K: user-target ceiling $215,686", sbn.userCeiling === 215686);
-ok("K: walk-away is rule-bound at $185,750", sbn.walkAway === 185750 && sbn.ruleBound === true);
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target; "not a deal" = no profit at the asking price).
+// Saddlebrooke: the walk-away was the 75% rule's 185,750; it is now the target price above, 215,686. profit(P) = 365,000 − 18,250 − P −
+// 88,000 − 0.02 P − 10,750 = 248,000 − 1.02 P. Counter: 92% of 215,686 is 198,431, over the comfortable 175,648, so 198,431 → 195,000.
+ok("K: walk-away is the target price, $215,686 (the 75% rule price stays $185,750)", sbn.walkAway === 215686 && sbn.ruleBound === false && sbn.ruleCeiling === 185750 && sbn.overRule === true);
 ok("K: comfortable-price solve ≈ $175,648", sbn.counterComfortRaw === 175648);
-ok("K: suggested counter $175,000", sbn.counter === 175000);
-ok("K: cushion $10,750 / 5.8%", sbn.cushionDollars === 10750 && Math.round(sbn.cushionPct * 10) / 10 === 5.8);
+ok("K: suggested counter $195,000", sbn.counter === 195000);
+ok("K: cushion $20,686 / 9.6%", sbn.cushionDollars === 20686 && Math.round(sbn.cushionPct * 10) / 10 === 9.6);
 const sbs = F.computeFlipStress({ ...SBE, financed: false });
 const sbv = F.flipVerdict({ profit: sbBase.profit, roi: sbBase.roi, target: 28000, maxOffer: sbBase.maxOffer,
   marginOfSafety: sbs.marginOfSafety, stressedProfit: sbs.stressedProfit, self: true, ask: 289000, nego: sbn });
-ok("K: negotiation verdict line — COUNTER AT $175K — WALK ABOVE $185,750",
-   sbv.verdict === 'Counter at $175K — Walk Above $185,750' && sbv.cls === 'pass');
-ok("K: scenario at walk-away — profit $58,535 / ROI 20.3% / stress $30,248 Strong (canonical, not hard-coded)",
-   sb.atWalkAway.price === 185750 && sb.atWalkAway.profit === 58535 &&
-   Math.round(sb.atWalkAway.roi * 10) / 10 === 20.3 &&
-   Math.round(sb.atWalkAway.stressedProfit) === 30248 && sb.atWalkAway.marginOfSafety === 'strong');
-ok("K: scenario at counter — profit $69,500 / stress Strong",
-   sb.atCounter.price === 175000 && sb.atCounter.profit === 69500 && sb.atCounter.marginOfSafety === 'strong');
-ok("K: range status law — counter lands above the range, walk-away below it",
-   sb.atCounter.rangeStatus === 'above' && sb.atWalkAway.rangeStatus === 'below');
+ok("K: negotiation verdict line — COUNTER AT $195K — WALK ABOVE $215,686 (a loss at the ask is still 'not a deal')",
+   sbv.verdict === 'Counter at $195K — Walk Above $215,686' && sbv.cls === 'pass');
+// At the walk-away: 248,000 − 1.02 × 215,686 = 28,000.28 on 318,749.72 of cash (8.8%); stress 346,750 − 17,337.50 − 215,686 − 96,800 − 4,313.72 − 12,900 = −287.22.
+ok("K: scenario at walk-away — profit $28,000 / ROI 8.8% / stress −$287 Fails (canonical, not hard-coded)",
+   sb.atWalkAway.price === 215686 && Math.abs(sb.atWalkAway.profit - 28000.28) < 0.01 &&
+   Math.round(sb.atWalkAway.roi * 10) / 10 === 8.8 &&
+   Math.abs(sb.atWalkAway.stressedProfit - (-287.22)) < 0.01 && sb.atWalkAway.marginOfSafety === 'fails');
+// At the counter: 248,000 − 1.02 × 195,000 = 49,100; stress 346,750 − 17,337.50 − 195,000 − 96,800 − 3,900 − 12,900 = 20,812.50 (strong: ≥ 14,000).
+ok("K: scenario at counter — profit $49,100 / stress Strong",
+   sb.atCounter.price === 195000 && sb.atCounter.profit === 49100 && Math.abs(sb.atCounter.stressedProfit - 20812.5) < 0.01 && sb.atCounter.marginOfSafety === 'strong');
+ok("K: range status law — both prices sit below DealFit's suggested $59,000–$69,000 range",
+   sb.atCounter.rangeStatus === 'below' && sb.atWalkAway.rangeStatus === 'below');
 ok("K: scenario equals computeFlip at those prices — no second engine",
-   sb.atWalkAway.profit === F.computeFlip({ ...SBE, ask: 185750 }).profit &&
-   sb.atCounter.profit === F.computeFlip({ ...SBE, ask: 175000 }).profit);
+   sb.atWalkAway.profit === F.computeFlip({ ...SBE, ask: 215686 }).profit &&
+   sb.atCounter.profit === F.computeFlip({ ...SBE, ask: 195000 }).profit);
 
 // ── §G4 · invalid inputs → no recommendation, never NaN ──────────────────────
 ok("G4: zero/invalid ARV → null guidance", F.flipProfitGuidance({ arv: 0, rep: 1, hold: 5 }) === null &&
@@ -288,12 +308,14 @@ ok("I: analyzer passes ask+nego into flipVerdict",
    /flipVerdict\(\{\s*profit, roi, target, maxOffer, marginOfSafety, stressedProfit, self, ask, nego,/.test(flipJs));
 ok("I: pipeline editor passes ask+nego into flipVerdict (one law on both surfaces)",
    /flipVerdict\(\{\s*profit: eng\.profit, roi: eng\.roi, target, maxOffer: eng\.maxOffer, marginOfSafety, stressedProfit, self, ask, nego,/.test(pipeJs));
-// RE-PINNED 2026-12-25 (owner: "remove the $25k floor"): the old probe was a $10,000 profit, "not a deal" only because of the fixed
-// floor. The legacy headline is now proved on a deal that is still "not a deal" (it loses money under the stress test), and the
-// $10,000 deal is shown to be "needs review".
+// RE-PINNED 2026-12-25 (owner rulings of that day): the old probe was a $10,000 profit, "not a deal" only because of the fixed $25,000
+// floor. The legacy headline is now proved on a deal that is still "not a deal" (a loss at the ask), and the $10,000 deal is shown
+// to be "needs review" whether or not it survives the stress test.
 ok("I: legacy flipVerdict calls (no nego) keep the pre-wave text",
+   F.flipVerdict({ profit: -10000, roi: -5, target: 40000, maxOffer: 170000,
+     marginOfSafety: 'fails', stressedProfit: -25000, self: false }).verdict === 'Counter at Max Offer — Walk Away' &&
    F.flipVerdict({ profit: 10000, roi: 5, target: 40000, maxOffer: 170000,
-     marginOfSafety: 'fails', stressedProfit: -5000, self: false }).verdict === 'Counter at Max Offer — Walk Away' &&
+     marginOfSafety: 'fails', stressedProfit: -5000, self: false }).verdict === 'Dig Deeper & Negotiate' &&
    F.flipVerdict({ profit: 10000, roi: 5, target: 40000, maxOffer: 170000,
      marginOfSafety: 'strong', stressedProfit: 5000, self: false }).verdict === 'Dig Deeper & Negotiate');
 ok("I: interactive badge behavior retained from 7e9caff (button + isolation)",

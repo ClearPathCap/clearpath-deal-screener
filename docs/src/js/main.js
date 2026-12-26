@@ -1813,23 +1813,20 @@ function renderFlipPlanHTML(data) {
     return out.join('');
   };
   if (!sc || sc.noWorkablePrice) {
-    return (sc && sc.ruleOnly)   // 2026-12-25: the rule fails alone; the investor's own target is still reachable
-      ? '<p>Repairs are more than the ' + (data.self ? '75' : '70') + '% rule allows at any purchase price, so there is no walk-away price under that rule. Your ' + fmt(sc.target) + ' target on its own still works up to ' + fmt(sc.userCeiling) + ' (est.).</p>'
-      : (sc && sc.ruleCeiling <= 0)
-      ? '<p>Repairs exceed the ARV ceiling — no purchase price works on this deal. Walk away.</p>'
-      : '<p>No purchase price above $0 meets your ' + (sc ? fmt(sc.target) : '') + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.</p>';
+    // 2026-12-25 (owner: "Yes, warning only"): the rule of thumb leaving no price is no longer a reason; only an unreachable target is.
+    return '<p>No purchase price above $0 meets your ' + (sc ? fmt(sc.target) : '') + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.</p>';
   }
   const g = sc.guidance;
   const ruleName = (data.self ? '75' : '70') + '% rule price';
   const price = (name, val, why, key) => '<div class="plan-price' + (key ? ' pp-key' : '') + '"><div class="pp-head"><span class="pp-name">' + name + '</span><span class="pp-val">' + val + '</span></div><div class="pp-why">' + why + '</div></div>';
   const parts = [row('Current ask', fmt(sc.originalAsk))];
-  // The four prices, in the order an investor uses them, each with what it is (audit 2026-12-10, item 5).
+  // The prices, in the order an investor uses them, each with what it is (audit 2026-12-10, item 5). 2026-12-25: the walk-away price IS
+  // the max price for the target now, so the two are one line; the rule of thumb is a cross-check, not a limit.
   parts.push(title('Your prices'));
   const ladder = [];
   if (sc.counter !== null && !sc.askBelowWalkAway) ladder.push(price('Opening offer', fmt(sc.counter), 'Where to start. It leaves ' + fmt(sc.cushionDollars) + ' of room to move up before your walk-away price.', false));
-  ladder.push(price('Walk-away price', fmt(sc.walkAway), 'The most to pay: the lower of the two prices below' + (sc.ruleBound ? ' — here the ' + ruleName + '.' : ' — here your target ceiling.'), !(sc.atWalkAway && sc.atWalkAway.loanExceedsCost)));   // wave 2026-12-13 (I5): no accent border on a hypothetical walk-away
-  ladder.push(price('Max price for your ' + fmt(sc.target) + ' target', sc.userCeiling != null ? fmt(sc.userCeiling) : 'None', 'The highest price that still leaves your Min Profit Target, with every cost in this analysis' + (sc.loanMode === 'pct' ? ' and the loan re-figured at that price.' : sc.loanMode === 'fixed' ? ' and your loan held at ' + fmt(Math.round(sc.loanAtAsk)) + '.' : '.'), false));
-  ladder.push(price(ruleName.charAt(0).toUpperCase() + ruleName.slice(1), fmt(Math.max(0, sc.ruleCeiling)), (data.self ? '75' : '70') + '% of ARV minus repairs. A conservative rule of thumb many investors use; DealFit walks away at the lower of this and your target price.', false));
+  ladder.push(price('Walk-away price', fmt(sc.walkAway), 'The most to pay: the highest price that still leaves your ' + fmt(sc.target) + ' Min Profit Target, with every cost in this analysis' + (sc.loanMode === 'pct' ? ' and the loan re-figured at that price.' : sc.loanMode === 'fixed' ? ' and your loan held at ' + fmt(Math.round(sc.loanAtAsk)) + '.' : '.'), !(sc.atWalkAway && sc.atWalkAway.loanExceedsCost)));   // wave 2026-12-13 (I5): no accent border on a hypothetical walk-away
+  ladder.push(price(ruleName.charAt(0).toUpperCase() + ruleName.slice(1), fmt(Math.max(0, sc.ruleCeiling)), (data.self ? '75' : '70') + '% of ARV minus repairs. A conservative rule of thumb many investors use. DealFit shows it as a cross-check: a price above it leaves less cushion.', false));
   parts.push('<div class="plan-ladder">' + ladder.join('') + '</div>');
   if (sc.loanMode === 'fixed') parts.push('<div class="plan-flag">Your loan is a fixed ' + fmt(Math.round(sc.loanAtAsk)) + ' at every price in this plan. At a lower price the same loan covers more of the cost; enter your financing as percentages to re-figure it at each price.</div>');
   if (sc.askBelowWalkAway) {

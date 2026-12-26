@@ -340,7 +340,7 @@ export function analyzeFlip() {
   // itself explains the no-workable-price cases honestly.
   const whatifBtn = document.getElementById('fv-whatif');
   if (whatifBtn) {
-    if (maxOffer > 0) {
+    if (nego || maxOffer > 0) {   // 2026-12-25: the plan no longer depends on the rule of thumb leaving a price
       whatifBtn.style.display = '';
       whatifBtn.textContent = (nego && !nego.noWorkablePrice && nego.counter !== null && ask > nego.walkAway)
         ? 'Plan it: counter ' + fmt(nego.counter) + ' · walk above ' + fmt(nego.walkAway) + (fixedLoanAt.length ? ' (hypothetical with your fixed loan)' : '') + ' →'
@@ -352,12 +352,11 @@ export function analyzeFlip() {
   // DF-UX UX-07: the negotiation strategy in one sentence, right after the key numbers; the full plan opens from it.
   { const box = document.getElementById('flip-nego'), txt = document.getElementById('flip-nego-text');
     if (box && txt) {
-      const s = nego && nego.ruleOnly ? 'No purchase price passes the ' + (self ? '75' : '70') + '% rule here: repairs alone are more than it allows. Your ' + fmt(target) + ' target on its own still works up to ' + fmt(nego.userCeiling) + ' (est.).'   // 2026-12-25: the rule fails alone
-        : !nego || nego.noWorkablePrice ? 'No purchase price meets your ' + fmt(target) + ' target under these assumptions — walk away unless the numbers truly change.'
+      const s = !nego || nego.noWorkablePrice ? 'No purchase price meets your ' + fmt(target) + ' target under these assumptions — walk away unless the numbers truly change.'
         : ask <= nego.walkAway ? 'The asking price is already at or below your walk-away price (' + fmt(nego.walkAway) + ') — negotiate from the ask.'
         : flipNegoSentence(nego, target, self);
       txt.textContent = s + (fixedLoanAt.length ? ' Your fixed loan would exceed purchase plus repairs at those prices, so they are hypothetical under this financing.' : '');
-      box.style.display = maxOffer > 0 || (nego && nego.noWorkablePrice) ? '' : 'none';
+      box.style.display = nego || maxOffer > 0 ? '' : 'none';
     } }
 
   document.getElementById('flip-metrics').innerHTML = buildMetrics([
@@ -372,9 +371,9 @@ export function analyzeFlip() {
     { label: 'Margin of Safety', val: mos.label, cls: mos.cls },
     // Underwriting audit 2026-12-10: the rule-of-thumb figure is named as one, and the price that actually clears the
     // user's own target sits beside it — never a heuristic presented as the viable ceiling.
-    // 2026-12-25: when only the rule fails, the price the target works up to is shown (it read "None"), without a green or red signal.
-    { label: 'Max price for your target', val: nego && (!nego.noWorkablePrice || nego.ruleOnly) && nego.userCeiling != null ? fmt(nego.userCeiling) : 'None', cls: nego && nego.ruleOnly ? 'neutral' : nego && !nego.noWorkablePrice && nego.userCeiling >= ask ? 'good' : 'bad', est: true },
-    { label: (self ? '75' : '70') + '% rule price', val: fmt(Math.max(0, maxOffer)),  cls: 'neutral', est: true },
+    { label: 'Max price for your target', val: nego && !nego.noWorkablePrice && nego.userCeiling != null ? fmt(nego.userCeiling) : 'None', cls: nego && !nego.noWorkablePrice && nego.userCeiling >= ask ? 'good' : 'bad', est: true },
+    // 2026-12-25 (owner: "Yes, warning only"): the rule of thumb is a cross-check. A price above it gets one small amber line here.
+    { label: (self ? '75' : '70') + '% rule price', val: fmt(Math.max(0, maxOffer)),  cls: 'neutral', est: true, ...(ask - maxOffer > 0.5 ? { sub: maxOffer > 0 ? 'Your price is above it' : 'Repairs alone exceed it', subCls: 'warn' } : {}) },
     { label: ltvLabel,     val: pct(ltvVal),    cls: financed ? cClass(75 - ltvVal, 15, 5) : 'neutral', est: true },
   ]);
 

@@ -263,14 +263,16 @@ function truthy(label, v) {
   // profit 55,000 ≥ max(50k,target) ✓, ROI ~22% ≥ 15 ✓, survives ✓ → HOT
   eq("Flip HOT", flipVerdict({ profit: 55000, roi: 22.1, target: 40000, maxOffer: 184000, marginOfSafety: stress.marginOfSafety, stressedProfit: stress.stressedProfit }).cls, "hot");
 }
-// Stress-loss → COLD even with strong base profit (SPEC §65 "loses money under stress")
-eq("Flip COLD on stress loss", flipVerdict({ profit: 60000, roi: 25, target: 40000, maxOffer: 100000, marginOfSafety: "fails", stressedProfit: -2000 }).cls, "pass");
+// RE-PINNED 2026-12-25 (owner rulings of that day: no fixed profit floor; the 70% rule and the stress test are warnings; "not a deal" = no profit at the asking price):
+// a stress loss keeps a deal from being HOT; it no longer makes it COLD.
+eq("Flip WARM (not HOT, not COLD) on stress loss", flipVerdict({ profit: 60000, roi: 25, target: 40000, maxOffer: 100000, marginOfSafety: "fails", stressedProfit: -2000 }).cls, "warm");
 // RE-PINNED 2026-12-25 (owner: "remove the $25k floor. the floor should be set by the investor"): the fixed $25,000 floor is gone.
 // $18,000 of profit inside the rule and strong under stress is WARM; no profit at the asking price is still COLD.
 eq("Flip under $25K is no longer COLD by itself", flipVerdict({ profit: 18000, roi: 30, target: 40000, maxOffer: 80000, marginOfSafety: "strong", stressedProfit: 9000 }).cls, "warm");
 eq("Flip COLD with no profit at the ask", flipVerdict({ profit: 0, roi: 0, target: 40000, maxOffer: 80000, marginOfSafety: "strong", stressedProfit: 9000 }).cls, "pass");
-// maxOffer ≤ 0 → COLD
-eq("Flip COLD on maxOffer≤0", flipVerdict({ profit: 60000, roi: 25, target: 40000, maxOffer: -5000, marginOfSafety: "strong", stressedProfit: 40000 }).cls, "pass");
+// RE-PINNED 2026-12-25 (owner rulings of that day: no fixed profit floor; the 70% rule and the stress test are warnings; "not a deal" = no profit at the asking price):
+// the rule of thumb leaving no price no longer changes the class; this deal clears every HOT bar.
+eq("Flip HOT with maxOffer≤0 (the rule is a warning)", flipVerdict({ profit: 60000, roi: 25, target: 40000, maxOffer: -5000, marginOfSafety: "strong", stressedProfit: 40000 }).cls, "hot");
 // ROI under 15% but dollars + survives → WARM (not HOT)
 eq("Flip WARM on low ROI", flipVerdict({ profit: 70000, roi: 12, target: 40000, maxOffer: 100000, marginOfSafety: "strong", stressedProfit: 45000 }).cls, "warm");
 // profit under the $50K strong bar (but ≥$25K) → WARM

@@ -558,23 +558,28 @@ globalThis.__stubSupabase = { session, rpc: {
 await storage.hydratePipeline();
 pipeline.renderPipeline();
 const listHtml = el('pipeline-list').innerHTML;
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target).
+// Saddlebrooke's badge was "Counter at $175K — Walk Above $185,750" (the 75% rule price); its walk-away is now the target price,
+// $215,686, with the counter at $195,000 (worked by hand in tests/dealguide §K). The G2 card no longer reads the legacy line at all.
 ok("[DEFECT-CLOSING] Saddlebrooke-current inputs render the governed negotiation badge",
-   /Counter at \$175K — Walk Above \$185,750/.test(listHtml));
+   /Counter at \$195K — Walk Above \$215,686/.test(listHtml));
 ok("[DEFECT-CLOSING] the stale stored text cannot override current guidance on that card",
-   (listHtml.match(/Counter at Max Offer — Walk Away/g) || []).length === 1 /* only the G2 card, below */);
+   (listHtml.match(/Counter at Max Offer — Walk Away/g) || []).length === 0);
 ok("[DEFECT-CLOSING] no save was needed to refresh the wording (zero save_pipeline on render)",
    refreshSaves.length === 0);
 ok("[PRESERVATION] the persisted record still carries its historical verdict text",
    storage.getDeals().find(d => d.id === 5101).verdict === 'Counter at Max Offer — Walk Away');
 ok("[G1] unreachable target renders No Workable Price — Walk Away",
    /No Workable Price — Walk Away/.test(listHtml));
-ok("[G2] ask at/below the walk-away keeps the legacy verdict — no manufactured counter",
-   /Counter at Max Offer — Walk Away/.test(listHtml) &&
+// RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target).
+// The G2 deal makes money at the ask and loses under the stress test: it is "needs review" now, still with no manufactured counter.
+ok("[G2] ask at/below the walk-away: 'Dig Deeper & Negotiate', no manufactured counter",
+   pipeline.liveFlipVerdict(G2DEAL.data).cls === 'warm' && pipeline.liveFlipVerdict(G2DEAL.data).verdict === 'Dig Deeper & Negotiate' && /Dig Deeper (&amp;|&) Negotiate/.test(listHtml) &&
    !/Counter at \$1[0-9]{2}K — Walk Above \$1[0-9]{2},[0-9]{3}[\s\S]{0,80}G2 Fixture/.test(listHtml));
 ok("[GRACEFUL] legacy data without full inputs falls back to the stored text unchanged",
    /Legacy Stored Verdict/.test(listHtml));
 ok("[LAW] direct liveFlipVerdict: derives the exact governed line from saved inputs",
-   pipeline.liveFlipVerdict(STALE.data).verdict === 'Counter at $175K — Walk Above $185,750');
+   pipeline.liveFlipVerdict(STALE.data).verdict === 'Counter at $195K — Walk Above $215,686');
 ok("[LAW] direct liveFlipVerdict: null on incomplete inputs (fallback path)",
    pipeline.liveFlipVerdict(LEGACY.data) === null);
 ok("[LAW] G1 grade separation — cls stays the grade while the verdict names the truth",
@@ -740,13 +745,16 @@ ok("[INTERACTION] the refreshed badge is still the isolated scenario button",
     pe('cc1').value = '2'; pe('cc2').value = '8'; pe('carry').value = '500'; pe('target').value = '30,000'; pe('sqft').value = '1400';
     pe('rate').value = '11'; pe('points').value = '3'; pe('loan').value = '164,750'; pe('self').checked = false; pe('notes').value = notes;
   };
-  for (const [hold, notes, want] of [[8, 'notes only', 'Walk Above $110,516'], [9, 'hold 9', null]]) {
+  // RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target):
+  // this deal makes money at the ask and loses under stress, so its headline is "Dig Deeper & Negotiate"; the same walk-away price
+  // ($110,516, the target price, as before) is now in its sentence.
+  for (const [hold, notes, want] of [[8, 'notes only', 'walk above $110,516'], [9, 'hold 9', null]]) {
     seedForm(hold, notes); savedPayloads = [];
     const r = await pipeline.saveDealEdits(4901);
     const saved = storage.getDeals().find(d => d.id === 4901);   // the cache the save committed (this section's server stub varies)
     const live = saved && pipeline.liveFlipVerdict(saved.data);
     ok(`[C1 r2 N1] hold ${hold}: the edit keeps percentage financing and stores the live badge's verdict (${saved && saved.verdict})`,
-       r.status === 'saved' && saved && saved.data.loanMode === 'pct' && live && saved.verdict === live.verdict && (!want || saved.verdict.includes(want)));
+       r.status === 'saved' && saved && saved.data.loanMode === 'pct' && live && saved.verdict === live.verdict && (!want || live.vsub.includes(want)));
     await storage.saveDeals([...storage.getDeals().filter(d => d.id !== 4901), PCTD]);
   }
   // RE-PINNED 2026-12-10 (owner direction §6, Aaron: "Changing acquisition price, rehabilitation or other assumptions must not

@@ -607,7 +607,7 @@ function buildDealCard(d) {
             ${address}
             <div class="deal-region">${dealRegionLabel(d.type)}</div>
           </div>
-          ${((d.type === 'flip' && !insP && data.maxOffer > 0) || (d.type === 'ltr' && !insP && data.price > 0 && data.rent > 0))
+          ${((d.type === 'flip' && !insP && data.arv > 0) || (d.type === 'ltr' && !insP && data.price > 0 && data.rent > 0))
             /* LIVE DEFECT FIX: the verdict badge was an inert div inside the
                header's toggleDeal delegation, so tapping "COUNTER AT MAX
                OFFER" only expanded the card. A verdict with a governed
@@ -1154,7 +1154,7 @@ function buildFlipDetail(d, deal) {
       <div class="detail-title">Key Numbers</div>
       ${metrics.map(r => `<div class="detail-row"><span class="dl">${r.l}</span><span class="dv${r.cls ? ' ' + r.cls : ''}">${r.v}</span></div>`).join('')}
     </div>
-    ${deal && d.maxOffer > 0 ? `<button class="whatif-link" onclick="event.stopPropagation();showMaxOfferScenario(${deal.id})">Plan the counter & walk-away →</button>` : ''}
+    ${deal && d.arv > 0 ? `<button class="whatif-link" onclick="event.stopPropagation();showMaxOfferScenario(${deal.id})">Plan the counter & walk-away →</button>` : ''}
   `;
 }
 

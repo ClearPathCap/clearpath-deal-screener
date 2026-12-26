@@ -25,7 +25,7 @@ export const GUIDE_TERMS = Object.freeze({
     term: 'MAO', title: 'MAO — the 70% rule price',
     def: 'Maximum allowable offer: a quick screening ceiling for a flip.',
     calc: 'ARV × 70% − repairs (75% when you do the work yourself).',
-    why: 'A conservative limit many investors use. DealFit’s walk-away price is the lower of this and the price that still meets your profit target.',
+    why: 'A conservative rule of thumb many investors use. DealFit shows it as a cross-check: a price above it leaves less cushion. Your walk-away price is the price that still meets your profit target.',
     ex: (c) => { const r = res(c, 'flip'); if (!r || !has(r.arv, r.rep)) return null; const f = r.self ? 0.75 : 0.70;
       return money(r.arv) + ' × ' + Math.round(f * 100) + '% − ' + money(r.rep) + ' repairs = ' + money(r.arv * f - r.rep) + '.'; },
   },
@@ -180,7 +180,7 @@ export const GUIDE_TERMS = Object.freeze({
     ex: (c) => { const r = res(c, 'flip'); return r && has(r.profit) ? 'This deal: ' + money(r.profit) + ' (est.).' : null; } },
   target: { term: 'Your target', title: 'Your minimum profit target',
     def: 'The least profit you will accept on this deal. You set it.', calc: 'DealFit compares it with the projected profit (“met” or “short”) and uses it for the price that still meets it.',
-    why: 'Your walk-away price is the lower of that price and the 70% rule price.', ex: () => null },
+    why: 'That price is your walk-away price.', ex: () => null },
   maxprice: { term: 'Max price for your target', title: 'Max price for your target',
     def: 'The highest purchase price that still leaves your minimum profit, with every other number as entered.', calc: '', why: 'Pay more than this and the deal no longer meets your target.', ex: () => null },
   pricearv: { term: 'Price / ARV', title: 'Price ÷ ARV',

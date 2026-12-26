@@ -320,12 +320,20 @@ export const UW1_SWAPS = {
 "    w.push({ field: 'cap', label: 'Cap rate', message: 'looks unusually high — double-check the numbers.' });\n  }"
 ],
 [
-"// Returns null when the inputs can't support a recommendation (§G4).\n// Owner ruling 2026-12-25 (\"Yes, tie it to my target\"; register DF-SUGGEST-FLOOR, found by independent review round 13): the\n// range had its own fixed $25,000 minimum, so on a small deal it showed \"$22,000–$28,000\" and marked an investor's own $15,000\n// target \"Below DealFit range\". The minimum is now the investor's target when that is under $25,000 (`target`, optional: a call\n// without one keeps $25,000). Above it the percent-of-ARV figure still leads, so nothing changes for a target of $25,000 or more.\nexport const FLIP_GUIDE_FLOOR = 25000;\nexport function flipProfitGuidance({ arv, rep, hold, self, target }) {\n  if (!Number.isFinite(arv) || arv <= 0 ||",
+"// Returns null when the inputs can't support a recommendation (§G4).\n// Owner ruling 2026-12-25 (\"Yes, tie it to my target\"; register DF-SUGGEST-FLOOR, found by independent review round 13): the\n// range had its own fixed $25,000 minimum, so on a small deal it showed \"$22,000–$28,000\" and marked an investor's own $15,000\n// target \"Below DealFit range\". The minimum is now set by the investor's target when that is lower (`target`, optional: a call\n// without one keeps $25,000). Above it the percent-of-ARV figure still leads.\n// Independent review round 14: the range is a WHOLE-project profit, owner labor included, in the same unit as the target. So what the\n// target sets is the minimum LESS the labor allowance; added back, the range sits around the target, not above it (with\n// Self-Renovating on the first version put the range above every target and \"Use DealFit midpoint\" never settled). In project\n// terms the minimum is the lower of ($25,000 + labor allowance) and the target; a target at or above that is unchanged.\nexport const FLIP_GUIDE_FLOOR = 25000;\nexport function flipProfitGuidance({ arv, rep, hold, self, target }) {\n  if (!Number.isFinite(arv) || arv <= 0 ||",
 "// Returns null when the inputs can't support a recommendation (§G4).\nexport function flipProfitGuidance({ arv, rep, hold, self }) {\n  if (!Number.isFinite(arv) || arv <= 0 ||"
 ],
 [
-"    : 1.35;\n  // Investment-return point: max(floor, 10% ARV × intensity × hold); the floor is $25K or the investor's own lower target.\n  const floor = Number.isFinite(+target) && +target > 0 ? Math.min(FLIP_GUIDE_FLOOR, +target) : FLIP_GUIDE_FLOOR;\n  const investmentPoint = Math.max(floor, 0.10 * arv * intensity * holdMult);\n  // Owner-labor allowance: an EDUCATIONAL proxy (5% ARV, aligned with the",
+"    : 1.35;\n  // Owner-labor allowance: an EDUCATIONAL proxy (5% ARV, aligned with the",
 "    : 1.35;\n  // Investment-return point: max($25K floor, 10% ARV × intensity × hold).\n  const investmentPoint = Math.max(25000, 0.10 * arv * intensity * holdMult);\n  // Owner-labor allowance: an EDUCATIONAL proxy (5% ARV, aligned with the"
+],
+[
+"  const laborAllowance = self ? 0.05 * arv : 0;\n  // Investment-return point: max(floor, 10% ARV × intensity × hold); the floor is $25K, or the investor's own lower target less the labor allowance.\n  const floor = Number.isFinite(+target) && +target > 0 ? Math.min(FLIP_GUIDE_FLOOR, Math.max(0, +target - laborAllowance)) : FLIP_GUIDE_FLOOR;\n  const investmentPoint = Math.max(floor, 0.10 * arv * intensity * holdMult);\n  const lowRaw  = investmentPoint * 0.90 + laborAllowance;",
+"  const laborAllowance = self ? 0.05 * arv : 0;\n  const lowRaw  = investmentPoint * 0.90 + laborAllowance;"
+],
+[
+"  };\n}\n\n// True when the investor's own target, not DealFit's percent-of-ARV figure or its $25,000 minimum, is what set the range (review\n// round 14, note 3): the screen then says so and does not offer the investor their own number as \"DealFit's midpoint\".\nexport function flipGuideTargetLed(g) {\n  // More than $500 above DealFit's own figure: a target that is only DealFit's midpoint rounded to the $1,000 (just adopted) is not \"led\".\n  return !!g && g.investmentPoint < FLIP_GUIDE_FLOOR - 1e-6 && g.investmentPoint > 0.10 * g.arv * g.intensity * g.holdMult + 500;\n}",
+"  };\n}"
 ],
 [
 "// - user-target ceiling: solver against the user's Min Profit Target\n// - walk-away: the user-target ceiling. Owner ruling 2026-12-25 (\"Yes, warning only\"): the 70/75% rule no longer limits the\n//   walk-away price or makes a deal \"not a deal\". It is shown as a rule-of-thumb cross-check, and `overRule` says the asking\n//   price is above it. (It was the MIN of the two, owner ruling 2026-12-21, now reversed by the owner.)\n// - conservative ceiling (educational): solver against the DealFit low bound",
@@ -474,7 +482,7 @@ export const UW1_SWAPS = {
 "docs/src/js/flip.js": [
 // AUDIT-350 docs/src/js/flip.js BEGIN
 [
-"import { maybeShowFundingButton } from './clearpath.js';\nimport { showBottomLine } from './bottomLine.js';\nimport { cleanInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3: which inputs were assumed travels with the saved deal\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';\n",
+"import { maybeShowFundingButton } from './clearpath.js';\nimport { showBottomLine } from './bottomLine.js';\nimport { cleanInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3: which inputs were assumed travels with the saved deal\nimport { flipGuideTargetLed } from './finance.js';   // review round 14: the suggested range says when the investor's own target set it\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';\n",
 "import { maybeShowFundingButton } from './clearpath.js';\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures } from './finance.js';\n"
 ],
 [
@@ -580,6 +588,14 @@ export const UW1_SWAPS = {
 [
 "    legacyZero: Object.fromEntries(FLIP_ZERO_OK.map(id => [FLIP_ZERO_KEY[id], !document.getElementById(id)?.dataset?.zeroEntered])),   // RF-P1 legacy-zero correction / 7j\n    addr: val('f-addr'), city: val('f-city'), state: val('f-state'),\n    tier: (document.querySelector && document.querySelector('#page-flip .repair-tiers .tier.active .tier-name')?.textContent) || '',",
 "    legacyZero: Object.fromEntries(FLIP_ZERO_OK.map(id => [FLIP_ZERO_KEY[id], !document.getElementById(id)?.dataset?.zeroEntered])),   // RF-P1 legacy-zero correction / 7j\n    addr: val('f-addr'), state: val('f-state'),\n    tier: (document.querySelector && document.querySelector('#page-flip .repair-tiers .tier.active .tier-name')?.textContent) || '',"
+],
+[
+"function guideBasisLine(g) {\n  // Review round 14, note 3: when the investor's own target is what set the range, the ARV / rehab / hold line no longer described it.\n  if (flipGuideTargetLed(g)) return 'Built around your own target. DealFit\\u2019s figure for a project this size is lower.';\n  const arvK = g.arv >= 1000 ? '$' + Math.round(g.arv / 1000) + 'K' : fmt(g.arv);",
+"function guideBasisLine(g) {\n  const arvK = g.arv >= 1000 ? '$' + Math.round(g.arv / 1000) + 'K' : fmt(g.arv);"
+],
+[
+"  const adopt = document.getElementById('fg-adopt');\n  if (adopt) { adopt.textContent = 'Use DealFit midpoint: ' + fmt(g.mid); adopt.style.display = flipGuideTargetLed(g) ? 'none' : ''; }   // nothing to adopt when the range is the investor's own target\n  updateGuideSoftState();",
+"  const adopt = document.getElementById('fg-adopt');\n  if (adopt) adopt.textContent = 'Use DealFit midpoint: ' + fmt(g.mid);\n  updateGuideSoftState();"
 ],
 // AUDIT-350 docs/src/js/flip.js END
 [

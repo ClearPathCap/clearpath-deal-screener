@@ -287,8 +287,12 @@ export function flipProfitClass(profit, target) {
 // Returns null when the inputs can't support a recommendation (§G4).
 // Owner ruling 2026-12-25 ("Yes, tie it to my target"; register DF-SUGGEST-FLOOR, found by independent review round 13): the
 // range had its own fixed $25,000 minimum, so on a small deal it showed "$22,000–$28,000" and marked an investor's own $15,000
-// target "Below DealFit range". The minimum is now the investor's target when that is under $25,000 (`target`, optional: a call
-// without one keeps $25,000). Above it the percent-of-ARV figure still leads, so nothing changes for a target of $25,000 or more.
+// target "Below DealFit range". The minimum is now set by the investor's target when that is lower (`target`, optional: a call
+// without one keeps $25,000). Above it the percent-of-ARV figure still leads.
+// Independent review round 14: the range is a WHOLE-project profit, owner labor included, in the same unit as the target. So what the
+// target sets is the minimum LESS the labor allowance; added back, the range sits around the target, not above it (with
+// Self-Renovating on the first version put the range above every target and "Use DealFit midpoint" never settled). In project
+// terms the minimum is the lower of ($25,000 + labor allowance) and the target; a target at or above that is unchanged.
 export const FLIP_GUIDE_FLOOR = 25000;
 export function flipProfitGuidance({ arv, rep, hold, self, target }) {
   if (!Number.isFinite(arv) || arv <= 0 ||
@@ -306,12 +310,12 @@ export function flipProfitGuidance({ arv, rep, hold, self, target }) {
     : hold <= 9 ? 1.15
     : hold <= 12 ? 1.25
     : 1.35;
-  // Investment-return point: max(floor, 10% ARV × intensity × hold); the floor is $25K or the investor's own lower target.
-  const floor = Number.isFinite(+target) && +target > 0 ? Math.min(FLIP_GUIDE_FLOOR, +target) : FLIP_GUIDE_FLOOR;
-  const investmentPoint = Math.max(floor, 0.10 * arv * intensity * holdMult);
   // Owner-labor allowance: an EDUCATIONAL proxy (5% ARV, aligned with the
   // governed 75-vs-70 acquisition-rule delta) — never described as a wage.
   const laborAllowance = self ? 0.05 * arv : 0;
+  // Investment-return point: max(floor, 10% ARV × intensity × hold); the floor is $25K, or the investor's own lower target less the labor allowance.
+  const floor = Number.isFinite(+target) && +target > 0 ? Math.min(FLIP_GUIDE_FLOOR, Math.max(0, +target - laborAllowance)) : FLIP_GUIDE_FLOOR;
+  const investmentPoint = Math.max(floor, 0.10 * arv * intensity * holdMult);
   const lowRaw  = investmentPoint * 0.90 + laborAllowance;
   const highRaw = investmentPoint * 1.10 + laborAllowance;
   const midRaw  = investmentPoint + laborAllowance;
@@ -324,6 +328,13 @@ export function flipProfitGuidance({ arv, rep, hold, self, target }) {
     high: Math.ceil(highRaw / 1000) * 1000,
     mid:  Math.round(midRaw / 1000) * 1000,
   };
+}
+
+// True when the investor's own target, not DealFit's percent-of-ARV figure or its $25,000 minimum, is what set the range (review
+// round 14, note 3): the screen then says so and does not offer the investor their own number as "DealFit's midpoint".
+export function flipGuideTargetLed(g) {
+  // More than $500 above DealFit's own figure: a target that is only DealFit's midpoint rounded to the $1,000 (just adopted) is not "led".
+  return !!g && g.investmentPoint < FLIP_GUIDE_FLOOR - 1e-6 && g.investmentPoint > 0.10 * g.arv * g.intensity * g.holdMult + 500;
 }
 
 // §D · derived-price solver — computeFlip IS the law. profit(P) is strictly

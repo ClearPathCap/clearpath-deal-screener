@@ -164,14 +164,16 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
       // is under $25,000. Where production's $25,000 minimum was what set the range (target and the percent-of-ARV figure both under it),
       // the range, and the two prices solved from it, differ by design: that ONE difference is checked, and nothing else may move.
       const pctPoint = P ? 0.10 * d.arv * P.guidance.intensity * P.guidance.holdMult : 0;
-      const floorMoved = !!P && d.target < 25000 && pctPoint < 25000;
+      const tEff = P ? Math.max(0, d.target - P.guidance.laborAllowance) : 0;   // review round 14: the target sets the minimum LESS the labor allowance
+      const floorMoved = !!P && tEff < 25000 && pctPoint < 25000;
       let okG;
       if (floorMoved) {
-        const want = Math.max(d.target, pctPoint);
-        okG = !!N && Math.abs(N.guidance.investmentPoint - want) < 1e-6 && N.guidance.investmentPoint < P.guidance.investmentPoint && N.guidance.laborAllowance === P.guidance.laborAllowance
+        const want = Math.max(tEff, pctPoint);
+        okG = !!N && Math.abs(N.guidance.investmentPoint - want) < 1e-6 && N.guidance.investmentPoint < P.guidance.investmentPoint + 1e-9 && N.guidance.laborAllowance === P.guidance.laborAllowance
           && Math.abs(N.guidance.lowRaw - (want * 0.9 + P.guidance.laborAllowance)) < 1e-6 && Math.abs(N.guidance.highRaw - (want * 1.1 + P.guidance.laborAllowance)) < 1e-6
           && N.userCeiling === P.userCeiling && N.ruleCeiling === P.ruleCeiling && N.target === P.target && N.walkAway === P.userCeiling && N.noWorkablePrice === (P.userCeiling === null)
-          && (N.counter === null || N.counter <= N.walkAway); moved2++;
+          && (N.counter === null || N.counter <= N.walkAway)
+          && (N.noWorkablePrice || (N.conservativeCeiling === F.solveMaxPriceForProfit(d, N.guidance.lowRaw) && N.counterComfortRaw === F.solveMaxPriceForProfit(d, N.guidance.highRaw))); moved2++;
       } else if (!P || P.userCeiling === null || (!P.noWorkablePrice && P.ruleBound === false)) {
         okG = JSON.stringify(P) === JSON.stringify(unflag(N)) && JSON.stringify(PS) === JSON.stringify(unflag(NS)); same++;
       } else {   // production walked away at the rule price (or had no price under the rule) though the target was reachable
@@ -567,7 +569,32 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
     ok(scn.guidance.low === 13000 && scn.guidance.high === 17000 && scn.walkAway === 61568 && scn.atWalkAway.rangeStatus === 'in' && near(scn.atWalkAway.profit, 15000, 1), 'V10f in the plan the profit at the investor\'s own walk-away price ($15,000) is INSIDE DealFit\'s range now (it was "below")');
     // Nothing but the guidance moved: the engine and the stress test for the same deal are as in V7a.
     ok(near(low.e.profit, 21700, 0.01) && near(low.s.stressedProfit, 13580, 0.01) && low.n.walkAway === 61568 && low.n.userCeiling === 61568 && low.n.ruleCeiling === 57000, 'V10g profit, stress, the rule price and the target price of that deal are unchanged');
-    ok(/const floor = Number\.isFinite\(\+target\) && \+target > 0 \? Math\.min\(FLIP_GUIDE_FLOOR, \+target\) : FLIP_GUIDE_FLOOR;/.test(finSrc) && /flipProfitGuidance\(\{ arv: d\.arv, rep: d\.rep, hold: d\.hold, self: !!d\.self, target \}\)/.test(finSrc) && !/Math\.max\(25000,/.test(finSrc), 'V10h one place sets the minimum, and the negotiation guidance passes the target to it'); }
+    ok(/const floor = Number\.isFinite\(\+target\) && \+target > 0 \? Math\.min\(FLIP_GUIDE_FLOOR, Math\.max\(0, \+target - laborAllowance\)\) : FLIP_GUIDE_FLOOR;/.test(finSrc) && /flipProfitGuidance\(\{ arv: d\.arv, rep: d\.rep, hold: d\.hold, self: !!d\.self, target \}\)/.test(finSrc) && !/Math\.max\(25000,/.test(finSrc), 'V10h one place sets the minimum, and the negotiation guidance passes the target to it'); }
+
+  // V11 · independent review round 14 (NOT READY on the first version): with Self-Renovating on, the labor allowance (5% of ARV) was added
+  // on top of a minimum already equal to the target, so the range sat ABOVE every target and "Use DealFit midpoint" climbed tap after tap.
+  // The range is a whole-project profit, so the target sets the minimum LESS the labor allowance. Same deal, Self-Renovating: labor 5,500.
+  { const gs = (target) => F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: true, target });
+    const s8 = gs(8000), s18 = gs(18000), s20 = gs(20000), s28 = gs(28000), s31 = gs(31000), sNone = F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: true });
+    ok(near(s8.investmentPoint, 12100, 1e-6) && s8.low === 16000 && s8.high === 19000 && s8.mid === 18000, 'V11a Self-Renovating, target $8,000: DealFit\'s own figure leads (12,100 + 5,500 labor): $16,000–$19,000, midpoint $18,000');
+    ok(s18.investmentPoint === 12500 && s18.low === 16000 && s18.high === 20000 && s18.mid === 18000, 'V11b after adopting $18,000 the midpoint is still $18,000 (it was $24,000, then $30,000, then $31,000 in the first version)');
+    ok(s20.investmentPoint === 14500 && s20.low === 18000 && s20.high === 22000 && s20.mid === 20000 && s28.investmentPoint === 22500 && s28.mid === 28000, 'V11c a $20,000 or $28,000 target sits at the MIDDLE of its range ($18,000–$22,000; midpoint $28,000), not below it');
+    ok(s31.investmentPoint === 25000 && s31.mid === 31000 && sNone.investmentPoint === 25000 && sNone.mid === 31000, 'V11d at or above $25,000 plus the labor allowance, or with no target, the range is as before ($25,000 + 5,500 → midpoint $31,000)');
+    // "Use DealFit midpoint" must settle: after one tap the midpoint equals the target, on every deal of a wide grid, hired and self.
+    let n = 0, worst = 0, below = 0;
+    for (const arv of [60000, 90000, 110000, 150000, 200000, 260000, 400000]) for (const repP of [0.05, 0.15, 0.25, 0.4]) for (const hold of [3, 5, 8, 11, 14]) for (const self of [false, true]) for (let t = 1000; t <= 60000; t += 700) {
+      let cur = t, taps = 0; for (; taps < 12; taps++) { const g1 = F.flipProfitGuidance({ arv, rep: arv * repP, hold, self, target: cur }); if (g1.mid === cur) break; cur = g1.mid; }
+      const settled = F.flipProfitGuidance({ arv, rep: arv * repP, hold, self, target: cur }); if (cur < settled.low) below++;
+      n++; if (taps > worst) worst = taps; }
+    ok(n === 23800 && worst === 1 && below === 0, `V11e on ${n} deals (hired and Self-Renovating) one tap of "Use DealFit midpoint" settles it (worst ${worst}), and the adopted target is never marked below the range (${below})`);
+    // When the investor's own target sets the range, the range holds the target and the screen says whose number it is.
+    let led = 0, ledBelow = 0;
+    for (const arv of [60000, 90000, 110000, 150000]) for (const self of [false, true]) for (let t = 9000; t <= 30000; t += 1000) { const g1 = F.flipProfitGuidance({ arv, rep: arv * 0.15, hold: 4, self, target: t }); if (F.flipGuideTargetLed(g1)) { led++; if (t < g1.low || t > g1.high) ledBelow++; } }
+    ok(led > 40 && ledBelow === 0, `V11f where the target sets the range (${led} cases, hired and Self-Renovating) the target is inside it every time`);
+    ok(F.flipGuideTargetLed(gs(20000)) === true && F.flipGuideTargetLed(s18) === false && F.flipGuideTargetLed(s8) === false && F.flipGuideTargetLed(s31) === false && F.flipGuideTargetLed(F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: false, target: 15000 })) === true && F.flipGuideTargetLed(null) === false,
+       'V11g "the target set it" is true only when the target, not DealFit\'s figure or its $25,000 minimum, set the range (a just-adopted midpoint does not count)');
+    ok(flipSrc.includes("if (flipGuideTargetLed(g)) return 'Built around your own target. DealFit\\u2019s figure for a project this size is lower.';") && flipSrc.includes("adopt.style.display = flipGuideTargetLed(g) ? 'none' : '';"),
+       'V11h the form says "Built around your own target" then, and does not offer the investor their own number as DealFit\'s midpoint'); }
 }
 
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);

@@ -9,6 +9,7 @@ import { updateRepairRangesForMarket, repairEstimateSnapshot, clearRepairNote } 
 import { maybeShowFundingButton } from './clearpath.js';
 import { showBottomLine } from './bottomLine.js';
 import { cleanInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3: which inputs were assumed travels with the saved deal
+import { flipGuideTargetLed } from './finance.js';   // review round 14: the suggested range says when the investor's own target set it
 import { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,
          flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';
 
@@ -695,6 +696,8 @@ export function resetFlip() {
 let _lastGuide = null;
 
 function guideBasisLine(g) {
+  // Review round 14, note 3: when the investor's own target is what set the range, the ARV / rehab / hold line no longer described it.
+  if (flipGuideTargetLed(g)) return 'Built around your own target. DealFit\u2019s figure for a project this size is lower.';
   const arvK = g.arv >= 1000 ? '$' + Math.round(g.arv / 1000) + 'K' : fmt(g.arv);
   return 'Based on: ' + arvK + ' ARV · ' + Math.round(g.rehabRatio * 100) + '% rehab intensity · '
     + g.hold + '-month hold' + (g.laborAllowance > 0 ? ' · self-renovating' : '');
@@ -724,7 +727,7 @@ function refreshFlipGuide(nego) {
   const basis = document.getElementById('fg-basis');
   if (basis) basis.textContent = guideBasisLine(g);
   const adopt = document.getElementById('fg-adopt');
-  if (adopt) adopt.textContent = 'Use DealFit midpoint: ' + fmt(g.mid);
+  if (adopt) { adopt.textContent = 'Use DealFit midpoint: ' + fmt(g.mid); adopt.style.display = flipGuideTargetLed(g) ? 'none' : ''; }   // nothing to adopt when the range is the investor's own target
   updateGuideSoftState();
 }
 

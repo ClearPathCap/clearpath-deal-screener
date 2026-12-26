@@ -1125,16 +1125,21 @@ export function computeBrrr(inp) {
   //   rent after vacancy, operating costs and the reserve (the deal's own rental figures: NOI − CapEx reserve, per month)
   //   − purchase-loan interest for those months
   // = the rental cash flow before the refinance. It is its own figure: it is not refinance cash and not recovered capital.
-  // It lowers (or, when negative, raises) the cash the investor has put in by the refinance. Taxes, insurance and
-  // utilities for those months are inside the rental operating costs, so the rehab-period holding cost is NOT charged
-  // again. ASSUMPTION, disclosed on the result: renting starts the month the rehab is complete.
+  //   · A SURPLUS (rent covers the interest) is income, shown on its own. It never lowers the cash invested and never
+  //     raises "cash recovered" (review round 16: netting it made a 69.8% recovery read 148.1%, and understated the cash
+  //     that must be on hand by the end of the rehab, which is spent before any rent arrives).
+  //   · A SHORTFALL (interest the rent does not cover) is cash the investor must put in before the refinance, so it is
+  //     added to the cash invested. This is the cost the seasoning box used to leave out.
+  // Taxes, insurance and utilities for those months are inside the rental operating costs, so the rehab-period holding
+  // cost is NOT charged again. ASSUMPTION, disclosed on the result: renting starts the month the rehab is complete.
   // Seasoning at or below the rehab period: no waiting months, and every figure is exactly as before.
   const monthsToRefi = Math.max(hold, Number.isFinite(season) && season > 0 ? season : 0);
   const waitMonths = monthsToRefi - hold;
   const preRefiRent = waitMonths > 0 ? ((ib.NOI - ib.capexRes) / 12) * waitMonths : 0;
   const preRefiInterest = waitMonths > 0 && acqLoan > 0 ? acqLoan * (acqRateF / 12) * waitMonths : 0;
   const preRefiCashFlow = preRefiRent - preRefiInterest;
-  const cashInvested = allInCost - acqLoan - preRefiCashFlow;
+  const preRefiShortfall = preRefiCashFlow < 0 ? -preRefiCashFlow : 0;
+  const cashInvested = allInCost - acqLoan + preRefiShortfall;
   const capitalLeft = cashInvested - cashOut;
   const cashRecoveredPct = cashInvested > 0 ? (cashOut / cashInvested) * 100 : 0;
 
@@ -1167,10 +1172,11 @@ export function computeBrrr(inp) {
     amortYears: refiAmort,
   });
   const stressedDscr = sIb.dscr;
-  // The stressed rent (−5%) also applies to the months rented before the refinance, so the stressed cash invested is a
-  // little higher. No waiting months: sCashInvested is cashInvested exactly, and the stress test is exactly as before.
+  // The stressed rent (−5%) also applies to the months rented before the refinance: a larger shortfall there means more
+  // cash invested. No waiting months: sCashInvested is cashInvested exactly, and the stress test is exactly as before.
   const sPreRefiRent = waitMonths > 0 ? ((sIb.NOI - sIb.capexRes) / 12) * waitMonths : 0;
-  const sCashInvested = allInCost - acqLoan - (sPreRefiRent - preRefiInterest);
+  const sPreRefiCashFlow = sPreRefiRent - preRefiInterest;
+  const sCashInvested = allInCost - acqLoan + (sPreRefiCashFlow < 0 ? -sPreRefiCashFlow : 0);
   const sCapitalLeft = sCashInvested - sCashOut;
   const sCapitalLeftPct = cashInvested > 0 ? (sCapitalLeft / cashInvested) * 100 : 0;
   const stressSurvives = (stressedDscr === null || stressedDscr >= 1.0) && sCapitalLeftPct <= 50;
@@ -1225,6 +1231,7 @@ export function computeBrrr(inp) {
     preRefiRent,
     preRefiInterest,
     preRefiCashFlow,
+    preRefiShortfall,
     targetDscr,
   };
 }

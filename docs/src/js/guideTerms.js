@@ -130,7 +130,7 @@ export const GUIDE_TERMS = Object.freeze({
   seasoning: {
     term: 'Seasoning', title: 'Seasoning (BRRRR)',
     def: 'How long you own the property before a lender will refinance on its new, after-repair value.',
-    calc: 'DealFit assumes the refinance happens once both your rehab period and these months (6 by default) are over. For any months in between it counts the rent, after vacancy, operating costs and the reserve, against the purchase-loan interest, and assumes renting starts when the rehab is done. It warns below 6. Lenders’ rules differ.',
+    calc: 'DealFit assumes the refinance happens once both your rehab period and these months (6 by default) are over. For any months in between it counts the rent, after vacancy, operating costs and the reserve, against the purchase-loan interest, and assumes renting starts when the rehab is done. Rent left over is shown as its own figure; interest the rent does not cover is added to your cash invested. It warns below 6. Lenders’ rules differ.',
     why: 'Refinance too early and a lender may lend on what you paid, not on the ARV — leaving more of your cash in the deal.',
     ex: (c) => { const r = res(c, 'brrr'); return r && has(r.season) ? 'This deal assumes ' + r.season + ' months.' : null; },
   },

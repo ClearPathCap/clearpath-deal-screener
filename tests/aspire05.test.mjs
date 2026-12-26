@@ -7,6 +7,8 @@
 //   4. the seasoning months changed no figure. The refinance now waits for the later of the rehab period and the seasoning, and
 //      the months in between are rental months: rent after operating costs and the reserve, less the purchase-loan interest
 //      (owner ruling 2026-12-26: count the rent; it assumes renting starts when the rehab is done, and the result says so).
+//      That rental cash flow is kept apart from the capital figures (review round 16): a surplus is income on its own line and
+//      never lowers the cash invested or raises "cash recovered"; only interest the rent does not cover is added to the cash invested.
 // Plus: the Guide says a lender may calculate DSCR differently. No verdict class, funding rule or investor target moves;
 // the only figures that move are item 4's, and only when the seasoning is longer than the rehab period.
 // Every fixture is synthetic. Run: node --import ./tests/_hooks/register-stubs.mjs tests/aspire05.test.mjs
@@ -139,16 +141,19 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
      'F1 the all-in cost, equity created and cap rate do not depend on the wait: 498,000 for a 4-month rehab');
   // 8 rental months: (NOI 65,000 − reserve 5,000) ÷ 12 × 8 = 40,000 of rent after costs; interest 390,000 × 10% ÷ 12 × 8 = 26,000.
   ok(near(a.preRefiRent, 40000) && near(a.preRefiInterest, 26000) && near(a.preRefiCashFlow, 14000), 'F2 8 months rented before the refinance: 40,000 of rent after costs and reserve, 26,000 of loan interest, 14,000 of rental cash flow');
-  ok(near(a.cashInvested, 498000 - 390000 - 14000) && near(a.cashOut, 46500) && near(a.capitalLeft, 94000 - 46500) && near(a.cashRecoveredPct, 46500 / 94000 * 100, 0.0001) && near(a.postRefiCoC, a.cashFlowYr / 47500 * 100, 0.0001),
-     'F3 that cash flow lowers the cash invested (94,000) and every figure built on it; the cash out at the refinance (46,500) is untouched');
+  ok(a.preRefiShortfall === 0 && a.cashInvested === live4.cashInvested && near(a.cashInvested, 108000) && a.cashOut === live4.cashOut && a.capitalLeft === live4.capitalLeft && a.cashRecoveredPct === live4.cashRecoveredPct && a.postRefiCoC === live4.postRefiCoC
+     && a.marginOfSafety === live4.marginOfSafety && a.stressedCapitalLeftPct === live4.stressedCapitalLeftPct,
+     'F3 a surplus is income on its own line: the cash invested (108,000), cash left, cash recovered, cash-on-cash and the stress result are exactly those of the same deal with no wait');
   // No double counting: the rehab-period holding cost is not charged in the rental months (their taxes, insurance and utilities are in the NOI).
   ok(near(a.carryTotal, 800 * 4) && near(a.acqInterest, 390000 * 0.10 / 12 * 4) && near(a.preRefiRent, (a.NOI - a.capexRes) / 12 * 8), 'F4 holding costs and all-in interest are for the 4 rehab months only; the rental months use the deal\'s own NOI and reserve');
   // Rent that does not cover the interest RAISES the cash invested: the figure is honest in both directions.
   const weak = F.computeBrrr({ ...base, rent: 6000, hold: 4, season: 12 });
-  ok(weak.preRefiCashFlow < 0 && near(weak.cashInvested, 108000 - weak.preRefiCashFlow) && weak.cashInvested > 108000, 'F5 when the rent does not cover the loan interest, the shortfall is added to the cash invested');
+  // rent 6,000 a month: NOI 72,000 × (1 − 7/120) − 48,000 = 19,800; less the reserve 3,000 = 16,800 a year → 11,200 over 8 months; interest 26,000.
+  ok(near(weak.preRefiRent, 11200) && near(weak.preRefiCashFlow, -14800) && near(weak.preRefiShortfall, 14800) && near(weak.cashInvested, 108000 + 14800) && near(weak.capitalLeft, 122800 - 46500) && near(weak.cashRecoveredPct, 46500 / 122800 * 100, 0.0001),
+     'F5 when the rent does not cover the loan interest, the 14,800 shortfall is added to the cash invested (122,800) and the figures built on it follow');
   // All cash: no interest to carry, the rent simply comes in.
   const cash = F.computeBrrr({ ...base, acqLoan: 0, hold: 4, season: 12 });
-  ok(cash.preRefiInterest === 0 && near(cash.preRefiCashFlow, 40000), 'F6 an all-cash purchase has no interest in the rental months');
+  ok(cash.preRefiInterest === 0 && near(cash.preRefiCashFlow, 40000) && cash.preRefiShortfall === 0 && near(cash.cashInvested, cash.allInCost, 1e-9), 'F6 an all-cash purchase has no interest in the rental months, and its rent does not lower the cash invested');
   // Seasoning at or below the rehab period: no rental months before the refinance, and nothing moves.
   const d6 = F.computeBrrr({ ...base, hold: 6 }), d63 = F.computeBrrr({ ...base, hold: 6, season: 3 }), d60 = F.computeBrrr({ ...base, hold: 6, season: 0 });
   ok(d6.waitMonths === 0 && d6.preRefiCashFlow === 0 && near(d6.acqInterest, 19500) && near(d6.carryTotal, 4800) && near(d6.cashInvested, d6.allInCost - 390000, 1e-9) && d63.cashInvested === d6.cashInvested && d60.cashInvested === d6.cashInvested && d63.waitMonths === 0,
@@ -156,21 +161,33 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
   // A blank seasoning box is 6 months (its default), so a 3-month rehab has 3 rental months before the refinance.
   const d3 = F.computeBrrr({ ...base, hold: 3 });
   ok(d3.monthsToRefi === 6 && d3.waitMonths === 3 && near(d3.preRefiCashFlow, 60000 / 12 * 3 - 390000 * 0.10 / 12 * 3), 'F8 a 3-month rehab with the default 6 months of seasoning has 3 rental months');
+  // The rule, on 4,000 random deals: rent never lowers the cash invested below the cost of buying and renovating, and never raises cash recovered.
+  { let seed = 20261226; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; let bad = 0, shortfalls = 0, surpluses = 0;
+    for (let i = 0; i < 4000; i++) { const price = 60000 + rnd() * 540000, loan = rnd() < 0.2 ? 0 : price * (0.5 + rnd() * 0.45);
+      const inp = { price, rehab: 5000 + rnd() * 120000, arv: price * (1.1 + rnd() * 0.9), rent: 600 + rnd() * 7000, acqLoan: loan, acqRate: 6 + rnd() * 8, acqPoints: rnd() * 4, cc: rnd() * 4, hold: Math.floor(rnd() * 10), season: Math.floor(rnd() * 14), carry: rnd() * 1500, contingency: rnd() * 20,
+        refiLtv: 60 + rnd() * 20, refiRate: 5 + rnd() * 4, refiAmort: 30, reficost: 1 + rnd() * 4, vac: rnd() * 10, pm: rnd() * 10, maint: rnd() * 8, capex: rnd() * 8, tax: rnd() * 9000, ins: rnd() * 5000, units: 1 + Math.floor(rnd() * 8) };
+      const n = F.computeBrrr(inp), base = F.computeBrrr({ ...inp, season: 0 });
+      if (n.preRefiShortfall > 0) shortfalls++; else if (n.waitMonths > 0) surpluses++;
+      if (!(n.cashInvested >= n.allInCost - n.acqLoan - 1e-6) || !near(n.cashInvested, base.cashInvested + n.preRefiShortfall, 1e-6) || n.allInCost !== base.allInCost || n.cashOut !== base.cashOut || n.equityCreated !== base.equityCreated
+          || (base.cashInvested > 0 && n.cashOut > 0 && n.cashRecoveredPct > base.cashRecoveredPct + 1e-9) || (n.preRefiShortfall === 0 && (n.cashInvested !== base.cashInvested || n.capitalLeft !== base.capitalLeft || n.cashRecoveredPct !== base.cashRecoveredPct))) bad++; }
+    ok(bad === 0 && shortfalls > 300 && surpluses > 300, 'F8b on 4,000 random deals the cash invested is never below the cost of buying and renovating, rent never raises cash recovered, and a surplus changes no capital figure (' + bad + ' bad, ' + shortfalls + ' shortfalls, ' + surpluses + ' surpluses)'); }
   ok(F.computeBrrr({ ...base, hold: 4, season: NaN }).waitMonths === 0 && F.computeBrrr({ ...base, hold: 4, season: -3 }).waitMonths === 0, 'F9 an unusable seasoning figure means no wait');
   // The refinance and the rental after it do not depend on the wait.
   ok(a.NOI === d6.NOI && a.refiDebtYr === d6.refiDebtYr && a.dscr === d6.dscr && a.cashFlowYr === d6.cashFlowYr && a.cashOut === d6.cashOut && a.refiLoan === d6.refiLoan, 'F10 the wait changes the cash invested, not the refinance loan, the cash out or the rental figures');
   // The stress test: rent 5% lower in the rental months too.
   const sRent = ((114000 * (1 - 7000 / 120000) - 48000) - 114000 * 5000 / 120000) / 12 * 8;
-  ok(near(a.stressedCapitalLeftPct, ((498000 - 390000 - (sRent - 26000)) - (427500 - 390000 - 12825)) / a.cashInvested * 100, 0.0001) && near(live4.stressedCapitalLeftPct, (108000 - 24675) / 108000 * 100, 0.0001),
-     'F11 the stress test applies its 5% lower rent to the rental months before the refinance; with no such months it is as before');
+  const sWeakRent = ((68400 * (1 - 7000 / 120000) - 48000) - 68400 * 5000 / 120000) / 12 * 8;   // the weak-rent deal with its rent 5% lower
+  ok(near(sRent, 36400) && near(a.stressedCapitalLeftPct, (108000 - 24675) / 108000 * 100, 0.0001) && near(live4.stressedCapitalLeftPct, (108000 - 24675) / 108000 * 100, 0.0001)
+     && near(weak.stressedCapitalLeftPct, ((108000 + (26000 - sWeakRent)) - 24675) / weak.cashInvested * 100, 0.0001),
+     'F11 the stress test applies its 5% lower rent to the rental months: a surplus that stays a surplus changes nothing, and a shortfall grows');
   // The calculator shows the block as its own lines, and keeps the two all-in rows as they were.
-  ok(/const waited   = m\.waitMonths > 0;/.test(brrrSrc) && /'— Renting before the refinance \(' \+ m\.waitMonths \+ ' mo\) —'/.test(brrrSrc) && /'Rent after operating costs and reserve \(est\.\)'/.test(brrrSrc)
-     && /'Purchase loan interest, those months \(est\.\)', v: neg\(m\.preRefiInterest\)/.test(brrrSrc) && /'Rental cash flow before the refinance \(est\.\)'/.test(brrrSrc) && /waited \? 'Cash invested, after that rental cash flow'/.test(brrrSrc)
+  ok(/const waited   = m\.waitMonths > 0;/.test(brrrSrc) && /'— Renting before the refinance \(' \+ moText\(m\.waitMonths\) \+ ' mo, from the end of the rehab\) —'/.test(brrrSrc) && /'Rent after operating costs and reserve \(est\.\)'/.test(brrrSrc)
+     && /'Purchase loan interest, those months \(est\.\)', v: neg\(m\.preRefiInterest\)/.test(brrrSrc) && /'Rental cash flow before the refinance \(est\.\)'/.test(brrrSrc) && /m\.preRefiShortfall > 0 \? 'Cash invested \(with the ' \+ fmt\(m\.preRefiShortfall\) \+ ' the rent does not cover\)' : m\.acqLoan > 0 \? 'Cash invested \(all-in cost − purchase loan\)' : 'Cash invested'/.test(brrrSrc)
      && /'Holding costs \(' \+ \(input\.hold == null \? 6 : input\.hold\) \+ ' mo\)'/.test(brrrSrc) && /'Purchase loan interest \+ points \(est\.\)'/.test(brrrSrc),
-     'F12 the calculator lists the rental months as their own block between the all-in cost and the cash invested');
+     'F12 the calculator lists the rental months as their own block, titled with the assumption; the cash invested row names a shortfall when there is one');
   ok(/const cashPend = !!insP && waited;/.test(brrrSrc), 'F13 while taxes or insurance are missing, the rent before the refinance and the cash figures it feeds read Pending');
   ok(/DealFit counts the rent and the loan interest for the months in between\./.test(html) && /Taxes\/insurance\/utilities during the rehab\./.test(html)
-     && /For any months in between it counts the rent, after vacancy, operating costs and the reserve, against the purchase-loan interest, and assumes renting starts when the rehab is done\./.test(GT.GUIDE_TERMS.seasoning.calc)
+     && /For any months in between it counts the rent, after vacancy, operating costs and the reserve, against the purchase-loan interest, and assumes renting starts when the rehab is done\. Rent left over is shown as its own figure; interest the rent does not cover is added to your cash invested\./.test(GT.GUIDE_TERMS.seasoning.calc)
      && !/DealFit uses the months you enter/.test(GT.GUIDE_TERMS.seasoning.calc), 'F14 the seasoning hint and the Guide say what the months do, and the assumption behind the rent');
 }
 { // 5 · a lender may calculate DSCR differently. DealFit's own formula is untouched.
@@ -215,11 +232,11 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
   ok(sr && sr.key === 'season' && sr.label === 'Seasoning before the refinance' && sr.unit === 'mo' && sr.def === 6, 'R4a Rapid Fire lists "Seasoning before the refinance 6 mo" directly under "Rehab time"');
   ok(/hold: a\.holdMonths, season: a\.season, carry: a\.carry/.test(src('docs/src/js/rapidFire.js')), 'R4b Rapid Fire passes the seasoning it shows to the engine');
   // The reviewer's deal: price 200,000, repairs 40,000, ARV 320,000, the BRRRR defaults. A 3-month rehab costs 108,550 to buy and
-  // renovate. With 6 months of seasoning there are 3 rental months: rent after costs and reserve 2,844, loan interest 3,750.
+  // renovate. With 6 months of seasoning there are 3 rental months: rent after costs and reserve 2,844, loan interest 3,750, so 906 the rent does not cover.
   const eng = (hold, season) => F.computeBrrr({ price: 200000, rehab: 40000, arv: 320000, rent: 2000, acqLoan: 150000, acqRate: 10, acqPoints: 2, cc: 2, hold, season, carry: 600, contingency: 15,
     refiLtv: 75, refiRate: 7, refiAmort: 30, reficost: 3, vac: 5, pm: 8, maint: 5, capex: 5, tax: 4000, ins: 3200 });
   ok(near(eng(3, 3).cashInvested, 108550) && near(eng(3, 0).cashInvested, 108550) && near(eng(3, 6).preRefiRent, 2844) && near(eng(3, 6).preRefiInterest, 3750) && near(eng(3, 6).cashInvested, 108550 + 906)
-     && near(eng(6, 6).cashInvested, 114100) && near(eng(9, 6).cashInvested, 119650), 'R4c a 3-month rehab: 108,550 with no wait; 109,456 with 6 months of seasoning (3 rental months short by 906)');
+     && near(eng(6, 6).cashInvested, 114100) && near(eng(9, 6).cashInvested, 119650) && near(eng(3, 12).cashInvested, 108550 + 3 * 906), 'R4c a 3-month rehab: 108,550 with no wait; 109,456 with 6 months of seasoning (3 rental months short by 906); never below 108,550');
 }
 { // R5 the result says what the rental months added and the assumption they rest on (owner ruling: count the rent; say that it assumes
   // renting starts when the rehab is done).
@@ -227,27 +244,42 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
   const rec = { price: m.price, refiLoan: m.refiLoan, acqLoan: m.acqLoan, cashInvested: m.cashInvested, cashOut: m.cashOut, capitalLeft: m.capitalLeft, refiDebtYr: m.refiDebtYr, cashFlowMo: m.cashFlowMo, hold: 4, season: 12,
     monthsToRefi: m.monthsToRefi, waitMonths: m.waitMonths, preRefiRent: m.preRefiRent, preRefiInterest: m.preRefiInterest, preRefiCashFlow: m.preRefiCashFlow };
   const row = (r, p) => BL.bottomLine('brrr', r, p).find((x) => /Cash you need before the refinance/.test(x.l));
-  ok(row(rec).v === '$94,000' && row(rec).sub === 'after $14,000 of rental cash flow in the 8 months before the refinance; assumes renting starts when the rehab is done', 'R5a the bottom line: ' + row(rec).v + ' / ' + row(rec).sub);
-  ok(row({ ...rec, cashOut: -5000 }).sub === 'plus $5,000 more at the refinance; after $14,000 of rental cash flow in the 8 months before the refinance; assumes renting starts when the rehab is done', 'R5b with cash needed at the refinance too, both are said');
-  ok(row({ ...rec, preRefiCashFlow: -2400 }).sub === 'including $2,400 the rent does not cover in the 8 months before the refinance; assumes renting starts when the rehab is done', 'R5c rent that does not cover the interest is said as a cost, without a minus sign');
+  const rentRow = (r, p) => BL.bottomLine('brrr', r, p).find((x) => /Rental cash flow before the refinance/.test(x.l));
+  ok(row(rec).v === '$108,000' && row(rec).sub === undefined && rentRow(rec).v === '$14,000' && rentRow(rec).sub === 'in the 8 months before the refinance; assumes renting starts when the rehab is done',
+     'R5a the bottom line: the cash needed is the full 108,000 (the rent arrives after it is spent), and the 14,000 of rental cash flow is its own row with the assumption: ' + JSON.stringify(rentRow(rec)));
+  ok(row({ ...rec, cashOut: -5000 }).sub === 'plus $5,000 more at the refinance' && rentRow({ ...rec, cashOut: -5000 }).v === '$14,000', 'R5b with cash needed at the refinance too, each is said in its own place');
+  ok(row({ ...rec, preRefiCashFlow: -2400 }).sub === 'including $2,400 the rent does not cover in the 8 months before the refinance; assumes renting starts when the rehab is done' && rentRow({ ...rec, preRefiCashFlow: -2400 }) === undefined
+     && rentRow({ ...rec, waitMonths: 4.5 }).sub === 'in the 4.5 months before the refinance; assumes renting starts when the rehab is done' && rentRow({ ...rec, waitMonths: 1 }).sub === 'in the 1 month before the refinance; assumes renting starts when the rehab is done',
+     'R5c rent that does not cover the interest is said as a cost inside the cash needed, without a minus sign and with no income row; a part month is printed as it is');
   // A deal saved before this release counted no rental months: it carries no waitMonths and gets no such line.
   const old = { ...rec }; delete old.waitMonths; delete old.preRefiCashFlow;
-  ok(row(old).sub === undefined && row({ ...rec, waitMonths: 0, preRefiCashFlow: 0 }).sub === undefined, 'R5d no line on an earlier saved deal, nor when there are no rental months before the refinance');
-  ok(row(rec, true).v === 'Pending' && row(rec, true).sub === 'waiting on taxes or insurance' && row({ ...rec, waitMonths: 0 }, true).v === '$94,000', 'R5e while taxes or insurance are missing, this figure reads Pending when it includes rental months, and only then');
-  ok(/waitMonths: m\.waitMonths, preRefiRent: m\.preRefiRent, preRefiInterest: m\.preRefiInterest, preRefiCashFlow: m\.preRefiCashFlow,/.test(brrrSrc), 'R5f the calculator saves the rental months and their cash flow with the deal');
+  ok(row(old).sub === undefined && rentRow(old) === undefined && rentRow({ ...rec, waitMonths: 0, preRefiCashFlow: 0 }) === undefined, 'R5d no such row on an earlier saved deal, nor when there are no rental months before the refinance');
+  ok(row(rec, true).v === 'Pending' && row(rec, true).sub === 'waiting on taxes or insurance' && rentRow(rec, true).v === 'Pending' && row({ ...rec, waitMonths: 0 }, true).v === '$108,000', 'R5e while taxes or insurance are missing, both read Pending when there are rental months, and only then');
+  ok(/waitMonths: m\.waitMonths, preRefiRent: m\.preRefiRent, preRefiInterest: m\.preRefiInterest, preRefiCashFlow: m\.preRefiCashFlow, preRefiShortfall: m\.preRefiShortfall,/.test(brrrSrc), 'R5f the calculator saves the rental months and their cash flow with the deal');
   const full = { ...rec, ...rentSide, rehabTotal: 66000, arv: 600000, allInCost: m.allInCost, cashRecoveredPct: m.cashRecoveredPct, dscr: m.dscr };
   const page = SV.buildSharedDealHTML({ name: 'Synthetic', type: 'brrr', verdict: 'x', cls: 'warm', date: 'Dec 26, 2026', stats: [], data: full });
   ok(/assumes renting starts when the rehab is done/.test(page) && /Cash out at refinance \(est\.\)<\/span><span class="dv">\$46,500</.test(page), 'R5g the shared page carries the same line, and the cash out at the refinance is its own figure (46,500)');
   const sum = SH.buildDealSummaryText({ name: 'Synthetic', type: 'brrr', verdict: 'x', data: full });
-  ok(/Rental cash flow before the refinance \(8 mo\): \$14,000/.test(sum) && /Cash left in deal: \$47,500/.test(sum) && /Cash recovered: 49\.5%/.test(sum), 'R5h the copied summary lists the rental cash flow as its own line');
+  ok(/Rental cash flow before the refinance \(8 mo, assumes renting starts when the rehab is done\): \$14,000/.test(sum) && /Cash left in deal: \$61,500/.test(sum) && /Cash recovered: 43\.1%/.test(sum), 'R5h the copied summary lists the rental cash flow as its own line, with the assumption');
   // Taxes and insurance missing: that rent is not known yet, so the summary and the card tiles hold the cash figures back.
   const noTax = { ...full }; delete noTax.tax; delete noTax.ins;
   const pSum = SH.buildDealSummaryText({ name: 'Synthetic', type: 'brrr', verdict: 'x', data: noTax });
-  ok(/Cash left in deal: Pending/.test(pSum) && /Cash recovered: Pending/.test(pSum) && /Rental cash flow before the refinance \(8 mo\): Pending/.test(pSum) && !/\$47,500|\$14,000/.test(pSum), 'R5j with taxes and insurance missing, the summary holds those cash figures as Pending');
+  ok(/Cash left in deal: Pending/.test(pSum) && /Cash recovered: Pending/.test(pSum) && /Rental cash flow before the refinance \(8 mo, assumes renting starts when the rehab is done\): Pending/.test(pSum) && !/\$61,500|\$14,000/.test(pSum), 'R5j with taxes and insurance missing, the summary holds those cash figures as Pending');
   ok(/\(d\.data \|\| \{\}\)\.waitMonths > 0 && rest\) return \[\{ l: 'DSCR', v: 'Pending' \}/.test(src('docs/src/js/pipeline.js')) && /const cashPend = d\.waitMonths > 0 && !!unresolvedInsPresentation\('brrr', d\);/.test(src('docs/src/js/pipeline.js')), 'R5k the saved card does the same on its tiles and detail rows');
   // Kept apart: the refinance cash and the recovered share are computed from the refinance alone.
   ok(near(m.cashOut, m.refiLoan - m.acqPayoff - m.refiCosts) && near(m.cashRecoveredPct, m.cashOut / m.cashInvested * 100, 1e-9) && near(m.capitalLeft, m.cashInvested - m.cashOut),
      'R5i the rental cash flow is not added to the refinance cash: cash out is loan − payoff − costs, and the recovered share is that cash out ÷ the cash invested');
+}
+{ // R7 (round 16, finding 1) the copied summary of a deal with rental months AND cash back out says "Cash back out", as the card does.
+  const m = F.computeBrrr({ price: 300000, rehab: 40000, contingency: 10, cc: 2, carry: 800, acqLoan: 290000, acqRate: 10, acqPoints: 2, ...rentSide, arv: 600000, refiLtv: 75, reficost: 3, refiRate: 7, refiAmort: 30, hold: 4, season: 12 });
+  const data = { ...rentSide, price: m.price, hold: 4, season: 12, dscr: m.dscr, capitalLeft: m.capitalLeft, cashRecoveredPct: m.cashRecoveredPct, cashOut: m.cashOut, waitMonths: m.waitMonths, preRefiCashFlow: m.preRefiCashFlow };
+  const sum = SH.buildDealSummaryText({ name: 'Synthetic', type: 'brrr', verdict: 'x', data });
+  ok(m.capitalLeft < 0 && m.waitMonths === 8 && new RegExp('Cash back out: \\$' + Math.round(-m.capitalLeft).toLocaleString('en-US')).test(sum) && !/Cash left in deal/.test(sum) && !/[−-]\$\d/.test(sum.replace(/Rental cash flow[^\n]*/, '')),
+     'R7a with rental months and cash back out, the summary says "Cash back out" with a plain amount: ' + (sum.match(/Cash [^\n]*/g) || []).join(' | '));
+  const st = DS.buildDealStats('brrr', data);
+  ok(st[1].l === 'Cash back out' && st[1].cls === 'good', 'R7b and so do the card tiles');
+  const noTax = { ...data }; delete noTax.tax; delete noTax.ins;
+  ok(/Cash left in deal: Pending/.test(SH.buildDealSummaryText({ name: 'Synthetic', type: 'brrr', verdict: 'x', data: noTax })), 'R7c waiting on taxes or insurance, that line reads Pending');
 }
 { // R6 (note 6) small points.
   ok(DS.refiCashStat(-0.4).l === 'Cash out at refinance' && DS.refiCashStat(-0.4).v === '$0' && DS.refiNeedsCash(-0.5) === true && DS.cashRecoveredText({ cashOut: -0.4, cashRecoveredPct: 0 }) === '0%'

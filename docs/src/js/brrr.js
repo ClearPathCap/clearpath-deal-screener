@@ -12,7 +12,7 @@ import { buildCpcUrl } from './funding.js';
 import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';
 import { ltrRegionalFor } from './ltr.js';
 import { showBottomLine } from './bottomLine.js';
-import { refiCashStat, cashRecoveredText } from './dealStats.js';
+import { refiCashStat, cashRecoveredText, moText } from './dealStats.js';
 import { showInsPlanOffer, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure
 
 const elv = id => document.getElementById(id);
@@ -185,14 +185,16 @@ export function analyzeBrrr() {
     ...(m.acqLoan > 0 ? [{ l: 'Purchase loan interest + points (est.)', v: fmt(m.acqInterest + m.acqFees) }] : []),
     { l: 'All-in cost', v: fmt(m.allInCost), tot: true },
     // Aspire 05: the months between the end of the rehab and the refinance are rental months that still carry the purchase
-    // loan. Their cash flow is its own block: it is not refinance cash and not recovered capital.
+    // loan. Their cash flow is its own block: it is not refinance cash and not recovered capital. It assumes renting starts
+    // when the rehab is done, and the block's title says so.
     ...(waited ? [
-      { l: '— Renting before the refinance (' + m.waitMonths + ' mo) —', v: '', tot: true },
+      { l: '— Renting before the refinance (' + moText(m.waitMonths) + ' mo, from the end of the rehab) —', v: '', tot: true },
       { l: 'Rent after operating costs and reserve (est.)', v: cashPend ? insP.pendingText : fmt(m.preRefiRent) },
       ...(m.preRefiInterest > 0 ? [{ l: 'Purchase loan interest, those months (est.)', v: neg(m.preRefiInterest) }] : []),
       { l: 'Rental cash flow before the refinance (est.)', v: cashPend ? insP.pendingText : fmt(m.preRefiCashFlow), tot: true },
     ] : []),
-    { l: waited ? 'Cash invested, after that rental cash flow' : m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: cashPend ? insP.pendingText : fmt(m.cashInvested) },
+    // A surplus there is income and stays on its own line; only interest the rent does not cover is added to the cash invested.
+    { l: m.preRefiShortfall > 0 ? 'Cash invested (with the ' + fmt(m.preRefiShortfall) + ' the rent does not cover)' : m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: cashPend ? insP.pendingText : fmt(m.cashInvested) },
     { l: '— Refinance —', v: '', tot: true },
     { l: 'ARV',                                     v: fmt(m.arv) },
     { l: 'New loan at ' + refiLtvPct + '% of ARV (est.)',  v: fmt(m.refiLoan) },
@@ -232,7 +234,7 @@ export function analyzeBrrr() {
     maint: input.maint == null ? BAND_RULES[band].maint : input.maint, pm: selfManage ? 0 : (input.pm == null ? BAND_RULES[band].pm : input.pm),
     capex: capexPct, ptype: input.ptype,
     // Aspire 05: the months rented before the refinance and their cash flow (absent on a deal saved earlier, which counted none)
-    monthsToRefi: m.monthsToRefi, waitMonths: m.waitMonths, preRefiRent: m.preRefiRent, preRefiInterest: m.preRefiInterest, preRefiCashFlow: m.preRefiCashFlow,
+    monthsToRefi: m.monthsToRefi, waitMonths: m.waitMonths, preRefiRent: m.preRefiRent, preRefiInterest: m.preRefiInterest, preRefiCashFlow: m.preRefiCashFlow, preRefiShortfall: m.preRefiShortfall,
     rehabTotal: m.rehabTotal, allInCost: m.allInCost, cashInvested: m.cashInvested,
     refiLoan: m.refiLoan, refiCosts: m.refiCosts, cashOut: m.cashOut, capitalLeft: m.capitalLeft,
     cashRecoveredPct: m.cashRecoveredPct, equityCreated: m.equityCreated,

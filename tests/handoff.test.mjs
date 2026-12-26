@@ -290,10 +290,11 @@ has("share headline gated", shSrc, "headline      = pendP ? pendP.tag : String(l
 // unchanged: unresolved insurance pends every dependent value. Pin the helper
 // definition and that the branches actually route through it.
 has("share: shared Pending gate helper", shSrc, "unresolvedIns ? 'Pending' : s(v)");
-// RE-PINNED 2026-12-26 (Aspire 05, owner ruling: count the rent before the refinance): 7 → 10. A BRRRR deal with months rented
-// before the refinance has three more values that depend on taxes and insurance (cash left in deal, cash recovered, and the
-// rental cash flow before the refinance), and each routes through the same helper. The seven earlier gates are unchanged.
-eq("share: insurance-dependent values route through pend()", (shSrc.match(/pend\((money|perc|dscrS),/g) || []).length, 10);
+// RE-PINNED 2026-12-26 (Aspire 05, owner ruling: count the rent before the refinance): 7 → 9. A BRRRR deal with months rented
+// before the refinance has two more values that depend on taxes and insurance and route through the same helper (cash recovered
+// and the rental cash flow before the refinance). Its "cash left in deal" line pends too, but keeps its own two names ("Cash
+// back out" / "Cash left in deal") and so is gated beside the helper; aspire05 R7 pins that line. The seven earlier gates are unchanged.
+eq("share: insurance-dependent values route through pend()", (shSrc.match(/pend\((money|perc|dscrS),/g) || []).length, 9);
 
 // Get Funding + handoff contracts unchanged
 has("Get Funding gate unchanged", cpSrc, "result.cls === 'hot' || result.cls === 'warm'");

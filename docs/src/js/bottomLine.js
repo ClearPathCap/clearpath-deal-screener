@@ -6,6 +6,7 @@
 // analysis or is simple arithmetic on figures saved with it (never a new estimate), and every one is marked "(est.)".
 // A record that lacks a figure leaves that row out. Pure: no DOM, no network.
 import { fmt, escapeHtml } from './format.js';
+import { moText } from './dealStats.js';
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
 
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -44,13 +45,16 @@ export function bottomLine(type, data, pending) {
     // Aspire 05 (owner ruling 2026-12-26: count the rent): when the seasoning is longer than the rehab, the months in between
     // are rental months and their cash flow is inside this figure. Say so, with the assumption it rests on. Only a deal
     // analyzed since then carries `waitMonths`; an earlier one counted none and gets no such line.
-    const w = fin(d.waitMonths) && d.waitMonths > 0 && fin(d.preRefiCashFlow) ? r0(d.waitMonths) : 0;
+    // Review round 16: a surplus is income and gets its own row below; it is never taken off this figure, which is cash that
+    // must be on hand before any rent arrives. Only interest the rent does not cover is inside it.
+    const w = fin(d.waitMonths) && d.waitMonths > 0 && fin(d.preRefiCashFlow) ? d.waitMonths : 0;
     const cf = w ? d.preRefiCashFlow : 0;
-    const waited = !w ? '' : (cf >= 0 ? 'after ' + fmt(cf) + ' of rental cash flow in the ' + w + ' months before the refinance'
-      : 'including ' + fmt(-cf) + ' the rent does not cover in the ' + w + ' months before the refinance') + '; assumes renting starts when the rehab is done';
+    const span = moText(w) + (moText(w) === '1' ? ' month' : ' months') + ' before the refinance', assume = 'assumes renting starts when the rehab is done';
+    const waited = w && cf <= -0.5 ? 'including ' + fmt(-cf) + ' the rent does not cover in the ' + span + '; ' + assume : '';
     const more = fin(d.cashOut) && d.cashOut <= -0.5 ? 'plus ' + fmt(-d.cashOut) + ' more at the refinance' : '';
     const cashP = P && w > 0;   // that rent waits on taxes and insurance, and so does every cash figure it feeds
     if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', cashP ? 'Pending' : fmt(d.cashInvested), cashP ? 'waiting on taxes or insurance' : [more, waited].filter(Boolean).join('; '));
+    if (w && cf > -0.5) add('Rental cash flow before the refinance (est.)', cashP ? 'Pending' : fmt(cf), cashP ? 'waiting on taxes or insurance' : 'in the ' + span + '; ' + assume);
     add('Refinance loan (est.)', fmt(d.refiLoan), cashP ? '' : fin(d.capitalLeft) ? (d.capitalLeft < 0 ? fmt(-d.capitalLeft) + ' comes back to you beyond what you put in' : fmt(d.capitalLeft) + ' of your cash stays in the deal') : '');
     if (fin(d.refiDebtYr)) add('Loan payment after the refinance (est.)', fmt(r0(d.refiDebtYr / 12)) + ' a month');
     if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? 'waiting on taxes or insurance' : 'after the loan payment, taxes, insurance, upkeep and reserves');

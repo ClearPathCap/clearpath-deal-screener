@@ -16,6 +16,8 @@ export function cashLeftStat(capitalLeft) {
 // Aspire 05 (2026-12-26): the cash a refinance returns has ONE name on every screen ("Cash out at refinance"; the calculator
 // used a second name for it). A refinance that does not cover the purchase loan and its own costs returns nothing: the
 // shortfall is cash the investor brings, shown as a plain amount under its own name, never as a negative "cash out".
+// Months as every screen prints them: a whole number as it is, a part month to one decimal (4.5), never rounded to another month.
+export const moText = (n) => String(Math.round(n * 10) / 10);
 // A shortfall under 50 cents rounds to $0 and is not one.
 export const refiNeedsCash = (cashOut) => fin(cashOut) && cashOut <= -0.5;
 export function refiCashStat(cashOut) {

@@ -195,7 +195,8 @@ export function analyzeBrrr() {
       { l: 'Rental cash flow before the refinance (est.)', v: cashPend ? insP.pendingText : fmt(m.preRefiCashFlow), tot: true },
     ] : []),
     // A surplus there is income and stays on its own line; only interest the rent does not cover is added to the cash invested.
-    { l: m.preRefiShortfall > 0 ? 'Cash invested (with the ' + fmt(m.preRefiShortfall) + ' the rent does not cover)' : m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: cashPend ? insP.pendingText : fmt(m.cashInvested) },
+    !cashPend && noCashIn(m) ? { l: 'Cash invested (the purchase loan covers the whole cost)', v: 'None' }   // never a negative amount "invested"
+    : { l: m.preRefiShortfall > 0 ? 'Cash invested (with the ' + fmt(m.preRefiShortfall) + ' the rent does not cover)' : m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: cashPend ? insP.pendingText : fmt(m.cashInvested) },
     { l: '— Refinance —', v: '', tot: true },
     { l: 'ARV',                                     v: fmt(m.arv) },
     { l: 'New loan at ' + refiLtvPct + '% of ARV (est.)',  v: fmt(m.refiLoan) },

@@ -1249,7 +1249,7 @@ export function brrrVerdict(m) {
 
   // COLD only when the refi debt itself isn't covered — DSCR < 1.0, equivalently
   // NOI < annual refi debt service (all-cash: NOI < 0) — or when the BRRR mechanics
-  // break (refi can't pay off the bridge, or no equity is created). The CapEx
+  // break (no refinance loan at all, or no equity is created). The CapEx
   // reserve alone never flips a covered deal COLD (decision B5, mirroring ltrVerdict);
   // the reserve-tipped negative-cash-flow case grades WARM below.
   const coversDebt = (m.dscr === null) ? (m.NOI >= 0) : (m.NOI >= m.refiDebtYr);
@@ -1336,6 +1336,10 @@ export function brrrVerdict(m) {
     // A refinance that needs cash gets its own headline, whether it is short of the payoff or only of the costs (the two
     // used to be graded differently for the same thing).
     if (short > 0) verdict = "Refinance Falls Short — Cash Needed";
+    // None of the investor's own cash in the deal (a purchase loan at or above the all-in cost): nothing is "trapped", and the
+    // usual advice does not apply. The class is as before; the headline and the last sentence say what to look at.
+    const noCash = short === 0 && m.cashInvested <= 0;
+    if (noCash) verdict = "No Cash of Your Own In — Check the Loan";
     const why = short > 0
       ? shortText
       : m.cashInvested <= 0
@@ -1345,7 +1349,7 @@ export function brrrVerdict(m) {
       : "cash flow is thin against the refi debt";
     vsub =
       "DSCR " + dscrText + " covers the refi debt and the hold cash-flows, but " + why +
-      ". Push ARV, rent, or the refi LTV to tighten it.";
+      (noCash ? ". Check the purchase loan amount." : ". Push ARV, rent, or the refi LTV to tighten it.");
   }
   return { cls, verdict, vsub };
 }

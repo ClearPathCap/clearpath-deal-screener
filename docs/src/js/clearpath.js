@@ -591,8 +591,8 @@ function buildBrrrSummary(r, tag) {
     '--- HOLD ---',
     'Monthly Rent: $' + Math.round(r.rent).toLocaleString(),
     (r.util > 0 ? 'Owner-Paid Utilities (annual): $' + Math.round(r.util).toLocaleString() : null),
-    'NOI (est.): ' + (insOk ? '$' + Math.round(r.NOI).toLocaleString() : 'Pending'),
-    'Monthly Cash Flow (est.): ' + (insOk ? '$' + Math.round(r.cashFlowMo).toLocaleString() : 'Pending'),
+    'NOI (est.): ' + (insOk ? (r.NOI < 0 ? '-' : '') + '$' + Math.round(Math.abs(r.NOI)).toLocaleString() : 'Pending'),
+    'Monthly Cash Flow (est.): ' + (insOk ? (r.cashFlowMo < 0 ? '-' : '') + '$' + Math.round(Math.abs(r.cashFlowMo)).toLocaleString() : 'Pending'),   // "-$1,414", never "$-1,414"
     'Cap Rate on cost (est.): ' + (insOk ? (Math.round(r.capRate * 10) / 10) + '%' : 'Pending'),
     '---',
     'Estimate only — not a loan offer, approval, or guarantee of terms. Two-stage financing (bridge + DSCR refinance); final terms set by the lender. Clear Path Capital is a broker. Business-purpose, non-owner-occupied investment property only.',
@@ -600,6 +600,9 @@ function buildBrrrSummary(r, tag) {
   ];
   return lines.filter(Boolean).join('\n');
 }
+
+// The BRRRR note as the funding button copies it, for the tests to run (review round 17: it was checked as source text only).
+export function brrrHandoffNote(r, tag) { return buildBrrrSummary(r, tag); }
 
 function summaryFor(type, r, tag) {
   if (type === 'flip') return buildFlipSummary(r, tag);

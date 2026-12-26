@@ -319,14 +319,33 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
   ok(/needsCash \? 'Cash Needed at Refi \(est\.\): ' \+ usd\(-r\.cashOut\) : 'Cash Out at Refi \(est\.\): ' \+ usd\(r\.cashOut\),/.test(cp) && /r\.capitalLeft < 0 \? 'Cash Back Out Beyond Cash Invested \(est\.\): ' \+ usd\(-r\.capitalLeft\)/.test(cp)
      && /'Cash Recovered \(est\.\): ' \+ \(needsCash \? 'None' : !cashOk \? 'Pending' : r\.cashInvested <= 0 \? 'n\/a'/.test(cp) && /const cashOk = insOk \|\| !\(r\.waitMonths > 0\);/.test(cp) && !/'Cash Out at Refi \(est\.\): \$' \+ Math\.round\(r\.cashOut\)/.test(cp),
      'W2 the note states cash needed, cash back out and the recovered share the way the screens do, and holds the cash figures as Pending when they wait on taxes or insurance');
+  // …and run (review round 17: it was checked as source text only).
+  const C = await import(JS + 'clearpath.js');
+  const base = { addr: '1 Test St, Charlotte, NC', ptype: 'SFR', price: 400000, rehabTotal: 66000, arv: 600000, allInCost: 506100, cashInvested: 116100, acqLoan: 390000, refiLtv: 75, refiLoan: 450000, dscr: 1.84, cashOut: 46500, capitalLeft: 69600,
+    cashRecoveredPct: 40.05, rent: 10000, NOI: 66000, cashFlowMo: 2106, capRate: 13, tax: 30000, ins: 18000, verdict: 'Partial BRRRR — Capital Trapped or Tight' };
+  const note = (x) => C.brrrHandoffNote({ ...base, ...x }, 'TAG'), has = (t, line) => t.split('\n').includes(line);
+  const ord = note({});
+  ok(has(ord, 'Cash Invested (est.): $116,100') && has(ord, 'Cash Out at Refi (est.): $46,500') && has(ord, 'Capital Left In Deal (est.): $69,600') && has(ord, 'Cash Recovered (est.): 40.1%') && has(ord, 'Monthly Cash Flow (est.): $2,106') && has(ord, 'NOI (est.): $66,000')
+     && !/Rental Cash Flow Before Refi|Cash Needed|Pending|n\/a/.test(ord), 'W2a an ordinary deal\'s note reads as it always has, with no rental line when there are no rental months');
+  const need = note({ refiLoan: 380000, cashOut: -20000, capitalLeft: 136100, cashRecoveredPct: -17.2, cashFlowMo: -1414 });
+  ok(has(need, 'Cash Needed at Refi (est.): $20,000') && has(need, 'Cash Recovered (est.): None') && has(need, 'Monthly Cash Flow (est.): -$1,414') && !/\$-/.test(need) && !/Cash Out at Refi/.test(need), 'W2b a refinance that needs cash: "Cash Needed at Refi (est.): $20,000", recovered "None", and no "$-" anywhere in the note');
+  const over = note({ acqLoan: 520000, cashInvested: -4800, refiLoan: 570000, cashOut: 32900, capitalLeft: -37700, cashRecoveredPct: 0 });
+  ok(has(over, 'Cash Invested (est.): $0 (purchase loan exceeds the all-in cost by $4,800)') && has(over, 'Cash Back Out Beyond Cash Invested (est.): $37,700') && has(over, 'Cash Recovered (est.): n/a') && !/\$-/.test(over), 'W2c a purchase loan above the all-in cost: $0 with the reason, cash back out named, recovered n/a');
+  const wait = note({ waitMonths: 8, preRefiCashFlow: 14800 }), waitNeg = note({ waitMonths: 4.5, preRefiCashFlow: -2400.4 });
+  ok(has(wait, 'Rental Cash Flow Before Refi (est., 8 mo, assumes renting starts when the rehab is done): $14,800') && has(waitNeg, 'Rental Cash Flow Before Refi (est., 4.5 mo, assumes renting starts when the rehab is done): -$2,400'), 'W2d with rental months the note carries the rental cash flow line, with the assumption');
+  const pendNote = note({ waitMonths: 8, preRefiCashFlow: 14800, ins: undefined, insStatus: undefined, tax: undefined, taxStatus: undefined }), pendNoWait = note({ ins: undefined, tax: undefined });
+  ok(has(pendNote, 'Cash Invested (est.): Pending') && has(pendNote, 'Capital Left In Deal (est.): Pending') && has(pendNote, 'Cash Recovered (est.): Pending') && has(pendNote, 'Cash Out at Refi (est.): $46,500') && /Rental Cash Flow Before Refi[^\n]*: Pending/.test(pendNote)
+     && has(pendNoWait, 'Cash Invested (est.): $116,100') && has(pendNoWait, 'Cash Recovered (est.): 40.1%') && has(pendNoWait, 'DSCR (est.): Pending'), 'W2e waiting on taxes or insurance: the cash figures read Pending only when there are rental months; the cash out at the refinance never waits');
 }
 { // W3 none of the investor's own cash in the deal (a purchase loan at or above the all-in cost).
   const m = F.computeBrrr({ ...acq, ...rentSide, acqLoan: 480000, arv: 700000, refiLtv: 75, reficost: 2 }), v = F.brrrVerdict(m);
-  ok(m.cashInvested < 0 && m.capitalLeft < 0 && v.cls === 'warm' && /the purchase loan covers the whole cost, so none of your own cash is in the deal to recover/.test(v.vsub) && !/0% of your capital/.test(v.vsub), 'W3a the sentence no longer says "only 0% of your capital comes back": ' + v.vsub);
+  ok(m.cashInvested < 0 && m.capitalLeft < 0 && v.cls === 'warm' && v.verdict === 'No Cash of Your Own In — Check the Loan' && /the purchase loan covers the whole cost, so none of your own cash is in the deal to recover\. Check the purchase loan amount\.$/.test(v.vsub) && !/0% of your capital|Push ARV|Capital Trapped/.test(v.verdict + v.vsub),
+     'W3a the headline and sentence say what to look at; no "only 0% of your capital comes back", no "capital trapped": ' + v.verdict + ' / ' + v.vsub);
   const st = DS.buildDealStats('brrr', { dscr: m.dscr, capitalLeft: m.capitalLeft, cashRecoveredPct: m.cashRecoveredPct, cashOut: m.cashOut, cashInvested: m.cashInvested });
   ok(st[1].l === 'Cash back out' && st[2].l === 'Cash recovered' && st[2].v === 'n/a' && DS.cashRecoveredText({ cashInvested: 50000, cashOut: 40000, cashRecoveredPct: 80 }) === '80%' && DS.cashRecoveredText({ cashOut: 40000, cashRecoveredPct: 80 }) === '80%',
      'W3b "Cash recovered" reads n/a beside "Cash back out" (never 0%); a deal with cash in, or a record with no cash-invested field, is unchanged');
-  ok(/noCashIn\(m\) \? 'n\/a \(none of your cash is in the deal\)' : 'n\/a \(all cash recovered\)'/.test(brrrSrc), 'W3c the calculator\'s cash-on-cash line says which of the two it is');
+  ok(/noCashIn\(m\) \? 'n\/a \(none of your cash is in the deal\)' : 'n\/a \(all cash recovered\)'/.test(brrrSrc) && /: noCashIn\(m\) \? \{ label: 'Cash Recovered', val: 'n\/a', cls: '', est: true \}/.test(brrrSrc)
+     && /!cashPend && noCashIn\(m\) \? \{ l: 'Cash invested \(the purchase loan covers the whole cost\)', v: 'None' \}/.test(brrrSrc), 'W3c the calculator: cash-on-cash says which of the two it is, the tile reads n/a (never 0%), and the cash invested row reads None (never a negative amount)');
   const sum = SH.buildDealSummaryText({ name: 'Synthetic', type: 'brrr', verdict: v.verdict, data: { ...rentSide, price: m.price, dscr: m.dscr, capitalLeft: m.capitalLeft, cashRecoveredPct: m.cashRecoveredPct, cashOut: m.cashOut, cashInvested: m.cashInvested } });
   ok(/Cash recovered: n\/a/.test(sum) && /Cash back out: \$/.test(sum), 'W3d the copied summary agrees');
   const blRow = BL.bottomLine('brrr', { price: m.price, refiLoan: m.refiLoan, acqLoan: m.acqLoan, cashInvested: m.cashInvested, cashOut: m.cashOut, capitalLeft: m.capitalLeft }).find((x) => /Cash you need before the refinance/.test(x.l));
@@ -337,12 +356,12 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
   const m = refi(450000);
   const data = { rent: 10000, price: m.price, rehabTotal: m.rehabTotal, arv: 600000, allInCost: m.allInCost, cashInvested: m.cashInvested, refiLoan: m.refiLoan, cashOut: m.cashOut, capitalLeft: m.capitalLeft, cashRecoveredPct: m.cashRecoveredPct, dscr: 2.34, cashFlowMo: 2600, refiDebtYr: m.refiDebtYr };   // no tax, no insurance
   const stored = [{ l: 'DSCR', v: '2.34' }, { l: 'Cash left in deal', v: '$30,000' }, { l: 'Cash recovered', v: '62.5%' }];
-  const page = SV.buildSharedDealHTML({ name: 'Synthetic', type: 'brrr', verdict: 'Partial BRRRR — Capital Trapped or Tight', cls: 'warm', date: 'Dec 26, 2026', stats: stored, data });
+  const page = SV.buildSharedDealHTML({ name: 'Synthetic', type: 'brrr', verdict: 'Textbook BRRRR — Capital Recycled', cls: 'hot', date: 'Dec 26, 2026', stats: stored, data });
   const tiles = (page.match(/<div class="dsv[^"]*">[^<]*/g) || []).map((x) => x.replace(/.*>/, ''));
-  ok(tiles[0] === 'Pending' && !/>2\.34</.test(page) && !/Partial BRRRR/.test(page) && /deal-badge warm/.test(page), 'W4a the DSCR tile reads Pending and the badge is the "needs taxes or insurance" one, not the verdict stored with the deal: ' + tiles.join(' | '));
+  ok(tiles[0] === 'Pending' && !/>2\.34</.test(page) && !/Textbook BRRRR/.test(page) && /deal-badge warm/.test(page) && !/deal-badge hot/.test(page), 'W4a the DSCR tile reads Pending and the badge is the "needs taxes or insurance" one, not the verdict stored with the deal: ' + tiles.join(' | '));
   ok(tiles[1] === '$30,000' && tiles[2] === '62.5%', 'W4b the two refinance figures, which do not depend on those expenses, are still shown');
   const ltr = SV.buildSharedDealHTML({ name: 'L', type: 'ltr', verdict: 'Strong Rental — Clears Every DealFit Bar', cls: 'hot', date: 'Dec 26, 2026', stats: [{ l: 'DSCR', v: '1.80' }, { l: 'Cash-on-cash', v: '12%' }, { l: 'Cash flow/mo', v: '$900' }], data: { price: 200000, rent: 2000, loan: 150000, dscr: 1.8, coc: 12, cashFlowMo: 900 } });
-  ok(!/>1\.80</.test(ltr) && !/Strong Rental/.test(ltr) && (ltr.match(/>Pending</g) || []).length >= 3, 'W4c the same for a Long-Term deal: no stored DSCR or "Strong" badge while it waits');
+  ok(!/>1\.80</.test(ltr) && !/Strong Rental/.test(ltr) && /deal-badge warm/.test(ltr) && !/deal-badge hot/.test(ltr) && (ltr.match(/>Pending</g) || []).length >= 3, 'W4c the same for a Long-Term deal: no stored DSCR or "Strong" badge while it waits');
   const ready = SV.buildSharedDealHTML({ name: 'Synthetic', type: 'brrr', verdict: 'Partial BRRRR — Capital Trapped or Tight', cls: 'warm', date: 'Dec 26, 2026', stats: stored, data: { ...data, ...rentSide } });
   ok(/Partial BRRRR/.test(ready) && />2\.34</.test(ready), 'W4d a deal that is not waiting is shown exactly as before');
   ok(DS.pendingDealStats('brrr', { ...data, waitMonths: 8 }).slice(1).every((t) => t.v === 'Pending') && /return sharedPendingStats\(d\.type, d\.data \|\| \{\}, d\.stats\);/.test(src('docs/src/js/pipeline.js')), 'W4e the card and the shared page use one rule for these tiles');

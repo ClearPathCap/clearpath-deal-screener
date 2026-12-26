@@ -41,7 +41,12 @@ export function bottomLine(type, data, pending) {
     if (!fin(d.price) || !fin(d.refiLoan)) return [];
     add('Loan to buy and repair (est.)', d.acqLoan > 0 ? fmt(d.acqLoan) : 'None, all cash');
     // When the refinance does not cover the first loan and its costs, the rest is cash too: say so (review, 2026-12-22).
-    if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', fmt(d.cashInvested), fin(d.cashOut) && d.cashOut < 0 ? 'plus ' + fmt(-d.cashOut) + ' more at the refinance' : '');
+    // Aspire 05 (review round 15): when the seasoning sets the refinance month, say what the figure counted and what it did not.
+    // Only a deal analyzed since then carries `monthsToRefi`; an earlier one counted the rehab months alone and gets no such line.
+    const waited = fin(d.monthsToRefi) && fin(d.hold) && d.monthsToRefi > d.hold
+      ? 'includes loan interest and holding costs for ' + r0(d.monthsToRefi) + ' months, until the refinance; rent before the refinance is not counted' : '';
+    const more = fin(d.cashOut) && d.cashOut <= -0.5 ? 'plus ' + fmt(-d.cashOut) + ' more at the refinance' : '';
+    if (fin(d.cashInvested)) add('Cash you need before the refinance (est.)', fmt(d.cashInvested), [more, waited].filter(Boolean).join('; '));
     add('Refinance loan (est.)', fmt(d.refiLoan), fin(d.capitalLeft) ? (d.capitalLeft < 0 ? fmt(-d.capitalLeft) + ' comes back to you beyond what you put in' : fmt(d.capitalLeft) + ' of your cash stays in the deal') : '');
     if (fin(d.refiDebtYr)) add('Loan payment after the refinance (est.)', fmt(r0(d.refiDebtYr / 12)) + ' a month');
     if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? 'waiting on taxes or insurance' : 'after the loan payment, taxes, insurance, upkeep and reserves');

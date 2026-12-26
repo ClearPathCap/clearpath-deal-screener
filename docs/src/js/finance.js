@@ -101,6 +101,9 @@ export function validateInputs(type, raw) {
     if (oob(raw.acqRate,     RANGE.rate))  err('b-acqrate','Bridge rate','must be between 0% and 30%.');
     if (oob(raw.refiRate,    RANGE.rate))  err('b-refirate','Refi rate','must be between 0% and 30%.');
     if (oob(raw.acqPoints,   RANGE.points))err('b-acqpoints','Bridge points','must be between 0 and 15.');
+    // Aspire 05 review (round 15, note 6): the seasoning months now count, so a slipped digit (120 for 12) costs years of interest.
+    if (Number.isFinite(+raw.season) && +raw.season > 24)
+      warn('b-season', 'Seasoning', raw.season + ' months is unusually long — most lenders ask for 12 or fewer. Loan interest and holding costs are counted for the whole wait; check the number.');
   } else if (type === 'str') {
     // STR % fields are whole numbers (validate the raw value before the /100). No
     // points field and no separate loan input — so no flip-style loan-vs-cost check.
@@ -1233,7 +1236,7 @@ export function brrrVerdict(m) {
   // Aspire 05 (2026-12-26): a refinance that does not cover the purchase loan AND its own costs returns no cash: the
   // shortfall is cash the investor brings. It is named in dollars in every sentence below; "only −4.3% of your capital
   // comes back" was the old wording. The class of each deal is decided exactly as before.
-  const short = Number.isFinite(m.cashOut) && m.cashOut < 0 ? -m.cashOut : 0;
+  const short = Number.isFinite(m.cashOut) && m.cashOut <= -0.5 ? -m.cashOut : 0;   // under 50 cents rounds to $0: not a shortfall
   const shortText = "the refinance comes up about " + money(short) + " short of your purchase loan and the refinance costs (est.), so no cash comes back and you would bring that amount to the refinance";
   if (hardFail) {
     cls = "pass";
@@ -1241,22 +1244,22 @@ export function brrrVerdict(m) {
     if (m.refiLoan <= m.acqPayoff) {
       // Aspire 05: the cash needed is named (it includes the refinance costs), not left as "you'd bring cash".
       vsub =
-        "The refi (~$" + Math.round(m.refiLoan).toLocaleString() + ") doesn't cover your $" +
-        Math.round(m.acqPayoff).toLocaleString() +
-        " acquisition loan" + (short >= 1
-          ? " and the refinance costs. You would need to bring about " + money(short) + " (est.) to the refinance."
-          : " — you'd bring cash to the refi.") + " Lower the basis or raise ARV.";
+        "The refinance loan (about $" + Math.round(m.refiLoan).toLocaleString() + ") " + (short > 0
+          ? "doesn't cover your $" + Math.round(m.acqPayoff).toLocaleString() + " purchase loan and the refinance costs. You would need to bring about " + money(short) + " (est.) to the refinance."
+          : "only just pays off your $" + Math.round(m.acqPayoff).toLocaleString() + " purchase loan, so no cash comes back.") + " Lower the basis or raise ARV.";
     } else if (m.equityCreated <= 0) {
       vsub =
         "All-in cost ($" + Math.round(m.allInCost).toLocaleString() + ") meets or exceeds ARV ($" +
         Math.round(m.arv).toLocaleString() +
-        ") — no equity is created, so there's nothing to refinance. This isn't a BRRRR.";
+        ") — no equity is created, so there's nothing to refinance. This isn't a BRRRR." +
+        (short > 0 ? " Also, " + shortText + "." : "");
     } else {
       // Debt not covered: DSCR < 1.0 (financed) or negative NOI (all-cash). This
       // branch is honest by construction — it is inside hardFail.
       vsub = m.dscr !== null
         ? "DSCR " + dscrText + " is below 1.0 — rent doesn't cover the refi debt at this structure. Rework the basis, rent, or refi terms."
         : "Even all-cash, operating costs exceed income before any debt service — the hold is cash-flow negative on its own. Rework rent or expenses, or walk.";
+      if (short > 0) vsub += " Also, " + shortText + ".";
     }
   } else if (d >= hotDscr && rec >= 75 && cf > 0 && survives) {
     cls = "hot";
@@ -1280,7 +1283,7 @@ export function brrrVerdict(m) {
       "DSCR " + dscrText + " covers the refi debt, but the hold runs about $" +
       Math.abs(Math.round(cf)) + "/mo negative after the CapEx reserve. Build a cushion — push rent, " +
       "trim the refi loan, or negotiate the basis to firm it up." +
-      (short >= 1 ? " Also, " + shortText + "." : "");
+      (short > 0 ? " Also, " + shortText + "." : "");
   } else if (
     (d >= 1.1 && cf >= 0 && rec >= 40) ||
     (d >= hotDscr && cf > 0 && rec >= 40 && rec < 75) ||
@@ -1302,7 +1305,7 @@ export function brrrVerdict(m) {
     // typically low capital recovery, or DSCR in [1.0, 1.1). Never COLD (decision B5).
     cls = "warm";
     verdict = "Partial BRRRR — Capital Trapped or Tight";
-    const why = short >= 1
+    const why = short > 0
       ? shortText
       : rec < 40
       ? "only " + recText + " of your capital comes back — the hold works, but the recycle doesn't"

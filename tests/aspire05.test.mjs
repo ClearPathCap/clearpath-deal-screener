@@ -79,7 +79,7 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
      && !/of your capital comes back/.test(v.vsub) && !/-\d/.test(v.vsub) && !/−\d+(\.\d+)?%/.test(v.vsub), 'C3 the sentence names the 5,000 and prints no negative "capital comes back": ' + v.vsub);
   // The 380,000 loan of the brief: 20,000 needed. Still "breaks", now with the amount.
   const m2 = refi(380000), v2 = F.brrrVerdict(m2);
-  ok(near(m2.cashOut, -20000) && near(m2.capitalLeft, 100000) && v2.cls === 'pass' && /You would need to bring about \$20,000 \(est\.\) to the refinance\./.test(v2.vsub) && /doesn't cover your \$390,000 acquisition loan and the refinance costs/.test(v2.vsub),
+  ok(near(m2.cashOut, -20000) && near(m2.capitalLeft, 100000) && v2.cls === 'pass' && /You would need to bring about \$20,000 \(est\.\) to the refinance\./.test(v2.vsub) && /^The refinance loan \(about \$380,000\) doesn't cover your \$390,000 purchase loan and the refinance costs\./.test(v2.vsub) && !/acquisition loan|The refi \(/.test(v2.vsub),
      'C4 a 380,000 loan: still "BRRRR Breaks", and the sentence names the 20,000 to bring: ' + v2.vsub);
   // Every screen: one name, a plain amount, no negative "cash out" and no negative percentage.
   const st = DS.buildDealStats('brrr', { dscr: m.dscr, capitalLeft: m.capitalLeft, cashRecoveredPct: m.cashRecoveredPct, cashOut: m.cashOut });
@@ -98,16 +98,18 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
   ok(BL.bottomLine('brrr', rec).some((r) => r.sub === 'plus $5,000 more at the refinance'), 'C10 the bottom line names the same 5,000');
   // The calculator's own rows and tile, by source (they are built in the page).
   ok(/const refiCash = refiCashStat\(m\.cashOut\);/.test(brrrSrc) && /refiCash\.needed \? \{ label: 'Cash Needed at Refinance', val: refiCash\.v, cls: 'bad', est: true \}/.test(brrrSrc)
-     && /refiCash\.needed \? \{ l: refiCash\.l \+ ' \(est\.\)', v: refiCash\.v, color: 'var\(--danger\)' \} : \{ l: refiCash\.l, v: refiCash\.v \}/.test(brrrSrc) && /\{ l: 'Cash recovered',\s+v: cashRecoveredText\(m\) \}/.test(brrrSrc),
+     && /refiCash\.needed \? \{ l: refiCash\.l \+ ' \(est\.\)', v: refiCash\.v, color: 'var\(--danger\)' \} : \{ l: refiCash\.l \+ ' \(est\.\)', v: refiCash\.v \}/.test(brrrSrc) && /\{ l: 'Cash recovered',\s+v: cashRecoveredText\(m\) \}/.test(brrrSrc),
      'C11 the calculator shows the same name and amount in its tile and its breakdown');
 }
 { // 3 · one name everywhere.
   const all = ['brrr.js', 'pipeline.js', 'sharedView.js', 'share.js', 'dealStats.js', 'guideTerms.js', 'bottomLine.js'].map((f) => src('docs/src/js/' + f)).join('\n') + html;
   ok(!/Cash back at refinance/i.test(all) && /'Cash out at refinance'/.test(src('docs/src/js/dealStats.js')) && /cash out at refinance/.test(src('docs/brrrr-calculator/index.html')),
      'D1 "Cash back at refinance" is gone: the calculator, the card, the shared page and the landing page all say "Cash out at refinance"');
-  const ex = GT.explainTerm('refi', { results: { brrr: { refiLoan: 395000, cashOut: -5000 } } }, 'brrr');
-  ok(/Below zero, it is cash you bring to the refinance\./.test(GT.GUIDE_TERMS.refi.calc), 'D2 the Guide says what a figure below zero means');
-  void ex;
+  const ex = GT.explainTerm('refi', { brrr: { refiLoan: 395000, cashOut: -5000 } }, 'brrr');
+  const exOk = GT.explainTerm('refi', { brrr: { refiLoan: 450000, cashOut: 50000 } }, 'brrr');
+  const txt = (x) => JSON.stringify(x);
+  ok(/Below zero, it is cash you bring to the refinance\./.test(GT.GUIDE_TERMS.refi.calc) && /cash needed at the refinance \$5,000 \(est\.\)/.test(txt(ex)) && !/cash out [−-]?\$-?5,000|−\$5,000|\$-5,000/.test(txt(ex))
+     && /cash out \$50,000 \(est\.\)/.test(txt(exOk)) && !/cash needed/.test(txt(exOk)), 'D2 the Guide says what a figure below zero means, and its example names the cash needed (never a negative cash out): ' + txt(ex).slice(0, 200));
 }
 { // 2 · all cash recovered: no "∞", no "infinite return", and the real cash flow stays in view.
   const full = F.computeBrrr({ ...acq, ...rentSide, price: 370000, refiLtv: 75, reficost: 10000 / 450000 * 100 });   // 50,000 in, 50,000 back
@@ -123,7 +125,8 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
   ok(/m\.postRefiCoC === Infinity \? 'n\/a \(all cash recovered\)' : pct\(m\.postRefiCoC\)/.test(brrrSrc) && !/∞/.test(brrrSrc) && /\{ l: 'Net cash flow \(annual\)', v: insP \? insP\.pendingText : fmt\(m\.cashFlowYr\)/.test(brrrSrc),
      'E4 the calculator prints "n/a (all cash recovered)" for cash-on-cash and keeps the annual cash flow row, negative or not');
   ok(!/∞|infinite/i.test(src('docs/src/js/finance.js').slice(src('docs/src/js/finance.js').indexOf('export function brrrVerdict'))), 'E5 no "infinite" wording is left in the BRRRR verdict');
-  ok(/Not applicable once all your cash is back out\./.test(GT.GUIDE_TERMS.coc.calc.brrr) && GT.explainTerm('coc', { results: { brrr: { cashFlowYr: -8000, capitalLeft: -10000 } } }, 'brrr') !== undefined,
+  ok(/Not applicable once all your cash is back out\./.test(GT.GUIDE_TERMS.coc.calc.brrr) && !/∞|Infinity|NaN/.test(JSON.stringify(GT.explainTerm('coc', { brrr: { cashFlowYr: -8000, capitalLeft: -10000 } }, 'brrr')))
+     && /\$24,000 ÷ \$30,000 left in = 80\.0%/.test(JSON.stringify(GT.explainTerm('coc', { brrr: { cashFlowYr: 24000, capitalLeft: 30000 } }, 'brrr'))),
      'E6 the Guide says cash-on-cash does not apply once all the cash is back out');
 }
 { // 4 · seasoning. The refinance cannot happen before the seasoning months are up: interest and holding costs run until then.
@@ -156,12 +159,68 @@ const refi = (loan, extra = {}) => F.computeBrrr({ ...acq, ...rentSide, refiLtv:
      && GT.GUIDE_TERMS.dscr.calc === 'NOI ÷ a year of principal and interest payments. All cash: no loan, so no DSCR.' && /may calculate DSCR differently, so a lender's figure can differ from DealFit's\./.test(html)
      && /<div class="gi-val">NOI ÷ Annual Principal &amp; Interest<\/div>/.test(html), 'G1 the Guide says a lender may calculate DSCR differently; DealFit\'s formula (NOI ÷ principal and interest) is as it was');
   // On the fixture: DealFit 1.30; rent ÷ (payment + taxes + insurance) = 120,000 ÷ 98,000 = 1.22. Both are right; they measure different things.
-  ok(near(F.computeLtr(ltrBase).dscr, 1.30, 0.0001) && near(120000 / (50000 + 30000 + 18000), 1.2245, 0.0001), 'G2 the fixture shows why: 1.30 by DealFit\'s formula, 1.22 as rent ÷ full payment');
+  const g = F.computeLtr(ltrBase);
+  ok(near(g.dscr, g.NOI / g.debtYr, 1e-9) && near(g.dscr, 1.30, 0.0001) && g.dscr > g.rentYr / (g.debtYr + 30000 + 18000), 'G2 DealFit\'s figure is NOI ÷ loan payments (1.30 here); rent ÷ the full payment with taxes and insurance is a different number (1.22)');
 }
 { // What must NOT move: classes and funding rule on deals this wave does not touch.
   const m = refi(450000), v = F.brrrVerdict(m);
   ok(v.cls === 'warm' && /62\.5% recovered/.test(v.vsub), 'H1 a refinance that returns cash keeps its class and its sentence');
   ok(F.qualifiesForCpcBrrr({ loan: 450000, ltv: 0.75, dscr: 1.5 }) === true && F.qualifiesForCpcBrrr({ loan: 90000, ltv: 0.75, dscr: 1.5 }) === false, 'H2 the funding rule is untouched');
+}
+
+// ── §R · independent review, round 15 ────────────────────────────────────────
+{ // R1 the card DETAIL rows (the one screen of six with no check; two planted faults went unnoticed there).
+  const pl = src('docs/src/js/pipeline.js');
+  ok(/d\.cashOut != null \? \(\(\{ l, v \}\) => \(\{ l, v \}\)\)\(refiCashStat\(d\.cashOut\)\) : \{ l: 'Cash out at refinance', v: '—' \}/.test(pl) && /\{ l: 'Cash recovered',\s+v: d\.cashRecoveredPct != null \? cashRecoveredText\(d\) : '—' \}/.test(pl)
+     && !/l: 'Cash out at refinance',\s+v: d\.cashOut != null \? fmt\(d\.cashOut\)/.test(pl) && !/l: 'Cash recovered',\s+v: d\.cashRecoveredPct != null \? pct\(d\.cashRecoveredPct\)/.test(pl),
+     'R1 the saved card\'s detail rows use the same two helpers: a shortfall is "Cash needed at refinance", and "Cash recovered" is never a negative percentage');
+}
+{ // R2 "thin after reserves" with cash also needed: debt covered, the reserve tips cash flow negative, the refinance is short.
+  const m = F.computeBrrr({ ...acq, rent: 3600, vac: 5, selfManage: true, maint: 5, capex: 12, tax: 4000, ins: 2000, units: 1, refiLtv: 395000 / 600000 * 100, reficost: 10000 / 395000 * 100 }), v = F.brrrVerdict(m);
+  ok(m.dscr >= 1 && m.cashFlowMo < 0 && near(m.cashOut, -5000) && v.cls === 'warm' && v.verdict === 'Covers Debt — Thin After Reserves' && /Also, the refinance comes up about \$5,000 short of your purchase loan and the refinance costs \(est\.\)/.test(v.vsub),
+     'R2 "Covers Debt — Thin After Reserves" also names the cash needed at the refinance: ' + v.cls + ' / ' + v.verdict + ' / ' + v.vsub);
+}
+{ // R3 (note 3) the two other "not a deal" sentences name the cash needed too. Class and headline as before.
+  const noEq = F.computeBrrr({ ...acq, ...rentSide, arv: 460000, refiLtv: 395000 / 460000 * 100, reficost: 10000 / 395000 * 100 }), v1 = F.brrrVerdict(noEq);
+  ok(noEq.equityCreated <= 0 && noEq.refiLoan > noEq.acqPayoff && near(noEq.cashOut, -5000) && v1.cls === 'pass' && /no equity is created/.test(v1.vsub) && /Also, the refinance comes up about \$5,000 short/.test(v1.vsub), 'R3a "no equity" with cash needed names the 5,000: ' + v1.vsub);
+  const lowD = F.computeBrrr({ ...acq, ...rentSide, rent: 5000, refiLtv: 395000 / 600000 * 100, reficost: 10000 / 395000 * 100 }), v2 = F.brrrVerdict(lowD);
+  ok(lowD.dscr < 1 && near(lowD.cashOut, -5000) && v2.cls === 'pass' && /is below 1\.0/.test(v2.vsub) && /Also, the refinance comes up about \$5,000 short/.test(v2.vsub), 'R3b "DSCR below 1.0" with cash needed names the 5,000: ' + v2.vsub);
+  // …and neither sentence gains anything when cash comes back.
+  const fine = F.brrrVerdict(F.computeBrrr({ ...acq, ...rentSide, rent: 5000, refiLtv: 75, reficost: 10000 / 450000 * 100 }));
+  ok(fine.cls === 'pass' && !/comes up about/.test(fine.vsub), 'R3c a refinance that returns cash adds no such sentence');
+}
+{ // R4 (finding 1) Rapid Fire. It calls the same engine and has a "Rehab time" row; it now has a seasoning row beside it, so a
+  // rehab time under 6 months is explained on the screen and can be changed.
+  const R = await import(JS + 'rapidFire.js');
+  const rows = R.RF_ASSUMPTIONS.brrrr, i = rows.findIndex((r) => r.key === 'holdMonths'), sr = rows[i + 1];
+  ok(sr && sr.key === 'season' && sr.label === 'Seasoning before the refinance' && sr.unit === 'mo' && sr.def === 6, 'R4a Rapid Fire lists "Seasoning before the refinance 6 mo" directly under "Rehab time"');
+  ok(/hold: a\.holdMonths, season: a\.season, carry: a\.carry/.test(src('docs/src/js/rapidFire.js')), 'R4b Rapid Fire passes the seasoning it shows to the engine');
+  // The reviewer's deal: price 200,000, repairs 40,000, ARV 320,000, the BRRRR defaults.
+  const eng = (hold, season) => F.computeBrrr({ price: 200000, rehab: 40000, arv: 320000, rent: 2000, acqLoan: 150000, acqRate: 10, acqPoints: 2, cc: 2, hold, season, carry: 600, contingency: 15,
+    refiLtv: 75, refiRate: 7, refiAmort: 30, reficost: 3, vac: 5, pm: 8, maint: 5, capex: 5, tax: 4000, ins: 3200 });
+  ok(near(eng(3, 6).cashInvested, 114100) && near(eng(6, 6).cashInvested, 114100) && near(eng(3, 3).cashInvested, 108550) && near(eng(3, 0).cashInvested, 108550) && near(eng(9, 6).cashInvested, 119650),
+     'R4c a 3-month rehab: 114,100 with 6 months of seasoning, 108,550 when the investor sets the seasoning to 3 or 0');
+}
+{ // R5 (finding 2, for this release) the result says what the waiting months counted and that rent before the refinance is not counted.
+  const m = F.computeBrrr({ price: 400000, rehab: 60000, contingency: 10, cc: 2, carry: 800, acqLoan: 390000, acqRate: 10, acqPoints: 2, ...rentSide, arv: 600000, refiLtv: 75, reficost: 3, refiRate: 7, refiAmort: 30, hold: 4, season: 12 });
+  const rec = { price: m.price, refiLoan: m.refiLoan, acqLoan: m.acqLoan, cashInvested: m.cashInvested, cashOut: m.cashOut, capitalLeft: m.capitalLeft, refiDebtYr: m.refiDebtYr, cashFlowMo: m.cashFlowMo, hold: 4, season: 12, monthsToRefi: m.monthsToRefi };
+  const row = (r) => BL.bottomLine('brrr', r).find((x) => /Cash you need before the refinance/.test(x.l));
+  ok(row(rec).sub === 'includes loan interest and holding costs for 12 months, until the refinance; rent before the refinance is not counted', 'R5a the bottom line says it: ' + row(rec).sub);
+  ok(row({ ...rec, cashOut: -5000 }).sub === 'plus $5,000 more at the refinance; includes loan interest and holding costs for 12 months, until the refinance; rent before the refinance is not counted', 'R5b with cash needed too, both are said');
+  // A deal saved before this release counted the rehab months alone: it carries no monthsToRefi and gets no such line.
+  const old = { ...rec }; delete old.monthsToRefi;
+  ok(row(old).sub === undefined && row({ ...rec, hold: 12, monthsToRefi: 12 }).sub === undefined, 'R5c no line on an earlier saved deal, nor when the seasoning did not set the month');
+  ok(/monthsToRefi: m\.monthsToRefi,/.test(brrrSrc), 'R5d the calculator saves the months it counted with the deal');
+  const page = SV.buildSharedDealHTML({ name: 'Synthetic', type: 'brrr', verdict: 'x', cls: 'warm', date: 'Dec 26, 2026', stats: [], data: { ...rec, rehabTotal: 66000, arv: 600000, allInCost: m.allInCost, cashRecoveredPct: m.cashRecoveredPct, dscr: m.dscr, rent: 10000, insStatus: 'entered', taxStatus: 'entered' } });
+  ok(/rent before the refinance is not counted/.test(page), 'R5e the shared page carries the same line');
+}
+{ // R6 (note 6) small points.
+  ok(DS.refiCashStat(-0.4).l === 'Cash out at refinance' && DS.refiCashStat(-0.4).v === '$0' && DS.refiNeedsCash(-0.5) === true && DS.cashRecoveredText({ cashOut: -0.4, cashRecoveredPct: 0 }) === '0%'
+     && !/comes up about/.test(F.brrrVerdict({ ...refi(450000), cashOut: -0.4 }).vsub), 'R6a a shortfall under 50 cents is not printed as "Cash needed at refinance $0"');
+  const w = (season) => F.validateInputs('brrr', { season }).warnings.filter((x) => x.field === 'b-season');
+  ok(w(120).length === 1 && /120 months is unusually long/.test(w(120)[0].message) && w(24).length === 0 && w(12).length === 0 && w(undefined).length === 0 && F.validateInputs('brrr', { season: 120 }).errors.length === 0,
+     'R6b a seasoning above 24 months carries a note (it is never blocked)');
+  ok(/How long you must own it before a lender will refinance\./.test(html), 'R6c the seasoning hint says "a lender will refinance"');
 }
 
 console.log(`aspire05: ${pass} passed, ${fail} failed`);

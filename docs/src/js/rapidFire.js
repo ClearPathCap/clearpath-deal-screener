@@ -127,6 +127,9 @@ export const RF_ASSUMPTIONS = {
     { key: 'acqPoints',   label: 'Purchase loan points',                 unit: '%',  def: 2,   financed: true },
     { key: 'buyCost',     label: 'Purchase costs (% of purchase)',       unit: '%',  def: 2 },
     { key: 'holdMonths',  label: 'Rehab time',                           unit: 'mo', def: 6 },
+    // Aspire 05 (review round 15): the refinance waits for the later of the rehab time and the seasoning, and interest and
+    // holding costs run until then. Without this row a rehab time under 6 months changed nothing and the list did not say why.
+    { key: 'season',      label: 'Seasoning before the refinance',       unit: 'mo', def: 6 },
     { key: 'carry',       label: 'Holding cost per month',               unit: '$',  def: 600 },
     { key: 'contingency', label: 'Rehab contingency',                    unit: '%',  def: 15 },
     { key: 'refiLtv',     label: 'Refinance loan (% of ARV)',            unit: '%',  def: 75,  note: RF_LABELS.ltv },
@@ -346,7 +349,7 @@ export function rfRunBrrrr(state, rep) {
   const a = valuesOf(rfAssumptions(state, 'brrrr'));
   const financed = !!state.financed.brrrr;
   const inp = { price: state.price, rehab: rep, arv: state.arv, rent: state.rent, acqLoan: financed ? state.price * (a.acqPct / 100) : 0,
-                acqRate: a.acqRate, acqPoints: a.acqPoints, cc: a.buyCost, hold: a.holdMonths, carry: a.carry, contingency: a.contingency,
+                acqRate: a.acqRate, acqPoints: a.acqPoints, cc: a.buyCost, hold: a.holdMonths, season: a.season, carry: a.carry, contingency: a.contingency,
                 refiLtv: a.refiLtv, refiRate: a.refiRate, refiAmort: a.refiAmort, reficost: a.refiCost,
                 vac: a.vac, pm: a.pm, maint: a.maint, capex: a.capex, tax: a.tax, ins: a.ins };
   return { m: computeBrrr(inp), inp, financed };

@@ -185,7 +185,7 @@ export function analyzeBrrr() {
     { l: 'New loan at ' + refiLtvPct + '% of ARV (est.)',  v: fmt(m.refiLoan) },
     { l: 'Refinance costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: neg(m.refiCosts) },
     ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off (est.)', v: neg(m.acqPayoff) }] : []),
-    refiCash.needed ? { l: refiCash.l + ' (est.)', v: refiCash.v, color: 'var(--danger)' } : { l: refiCash.l, v: refiCash.v },
+    refiCash.needed ? { l: refiCash.l + ' (est.)', v: refiCash.v, color: 'var(--danger)' } : { l: refiCash.l + ' (est.)', v: refiCash.v },
     m.capitalLeft < 0 ? { l: 'Cash back out (more than you put in)', v: fmt(-m.capitalLeft), tot: true, color: leftColor }
       : { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },
     { l: 'Cash recovered',                          v: cashRecoveredText(m) },
@@ -217,6 +217,7 @@ export function analyzeBrrr() {
     rent, vac: input.vac == null ? BAND_RULES[band].vac : input.vac, tax: input.tax || 0, taxStatus: tStat, ins: input.ins || 0, insStatus, hoa: input.hoa || 0, util: input.util || 0,
     maint: input.maint == null ? BAND_RULES[band].maint : input.maint, pm: selfManage ? 0 : (input.pm == null ? BAND_RULES[band].pm : input.pm),
     capex: capexPct, ptype: input.ptype,
+    monthsToRefi: m.monthsToRefi,   // Aspire 05: the months of interest and holding costs these figures counted (absent on a deal saved earlier)
     rehabTotal: m.rehabTotal, allInCost: m.allInCost, cashInvested: m.cashInvested,
     refiLoan: m.refiLoan, refiCosts: m.refiCosts, cashOut: m.cashOut, capitalLeft: m.capitalLeft,
     cashRecoveredPct: m.cashRecoveredPct, equityCreated: m.equityCreated,

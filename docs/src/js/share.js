@@ -214,7 +214,7 @@ export function buildDealSummaryText(d) {
     lines.push('DSCR: ' + pend(dscrS, data.dscr));
     lines.push(data.capitalLeft < 0 ? 'Cash back out: ' + money(-data.capitalLeft) : 'Cash left in deal: ' + money(data.capitalLeft));   // PIPE-09: the analyzer's name
     // Aspire 05: a refinance that needs cash says so in dollars; a negative "cash recovered" told the reader nothing.
-    lines.push(data.cashOut < 0 ? 'Cash needed at refinance: ' + money(-data.cashOut) : 'Cash recovered: ' + perc(data.cashRecoveredPct));
+    lines.push(data.cashOut <= -0.5 ? 'Cash needed at refinance: ' + money(-data.cashOut) : 'Cash recovered: ' + perc(data.cashRecoveredPct));
     if (data.util > 0) lines.push('Owner-paid utilities: ' + money(data.util) + '/yr');
   } else {
     lines.push('SHORT-TERM RENTAL ANALYSIS');

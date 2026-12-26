@@ -172,7 +172,7 @@ export const GUIDE_TERMS = Object.freeze({
     def: 'Replacing the purchase loan with a long-term rental loan sized on the ARV, taking cash back out.',
     calc: 'Refinance loan = ARV × refinance LTV (75% by default). Cash out = refinance loan − purchase-loan payoff − refinance costs. Below zero, it is cash you bring to the refinance.',
     why: 'It decides how much of your money comes back to use on the next deal.',
-    ex: (c) => { const r = res(c, 'brrr'); return r && has(r.refiLoan, r.cashOut) ? 'Refinance loan ' + money(r.refiLoan) + (r.cashOut < 0 ? '; cash needed at the refinance ' + money(-r.cashOut) : '; cash out ' + money(r.cashOut)) + ' (est.).' : null; },
+    ex: (c) => { const r = res(c, 'brrr'); return r && has(r.refiLoan, r.cashOut) ? 'Refinance loan ' + money(r.refiLoan) + (r.cashOut <= -0.5 ? '; cash needed at the refinance ' + money(-r.cashOut) : '; cash out ' + money(r.cashOut)) + ' (est.).' : null; },
   },
   // Result tiles (DF-UX UX-11 wording, kept): shown as tappable labels in Guide mode.
   profit: { term: 'Projected profit', title: 'Projected profit',

@@ -593,8 +593,19 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
     ok(led > 40 && ledBelow === 0, `V11f where the target sets the range (${led} cases, hired and Self-Renovating) the target is inside it every time`);
     ok(F.flipGuideTargetLed(gs(20000)) === true && F.flipGuideTargetLed(s18) === false && F.flipGuideTargetLed(s8) === false && F.flipGuideTargetLed(s31) === false && F.flipGuideTargetLed(F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: false, target: 15000 })) === true && F.flipGuideTargetLed(null) === false,
        'V11g "the target set it" is true only when the target, not DealFit\'s figure or its $25,000 minimum, set the range (a just-adopted midpoint does not count)');
-    ok(flipSrc.includes("if (flipGuideTargetLed(g)) return 'Built around your own target. DealFit\\u2019s figure for a project this size is lower.';") && flipSrc.includes("adopt.style.display = flipGuideTargetLed(g) ? 'none' : '';"),
-       'V11h the form says "Built around your own target" then, and does not offer the investor their own number as DealFit\'s midpoint'); }
+    ok(flipSrc.includes("if (flipGuideTargetLed(g)) return 'Built around your own target. DealFit\\u2019s own figure for a project this size is about ' + fmt(flipGuideOwnFigure(g)) + ' (est.).';") && flipSrc.includes("adopt.style.display = flipGuideTargetLed(g) || cur === g.mid ? 'none' : '';"),
+       'V11h the form says "Built around your own target" then, names DealFit\'s own figure, and does not offer the investor their own number as DealFit\'s midpoint');
+    // Re-check of round 14, note 1: adopting DealFit's OWN midpoint must not be relabelled "your own target". Self-Renovating, ARV 108,000 (labor 5,400),
+    // target 40,000: DealFit's midpoint is 25,000 + 5,400 = 30,400 → $30,000. With the target then 30,000 the point is 24,600, within $500 of the $25,000 minimum.
+    { const before = F.flipProfitGuidance({ arv: 108000, rep: 16000, hold: 4, self: true, target: 40000 }), after = F.flipProfitGuidance({ arv: 108000, rep: 16000, hold: 4, self: true, target: before.mid });
+      ok(before.mid === 30000 && after.investmentPoint === 24600 && after.mid === 30000 && F.flipGuideTargetLed(before) === false && F.flipGuideTargetLed(after) === false, 'V11i a target that is DealFit\'s own midpoint just adopted is not called "your own target"');
+      let n = 0, wrong = 0;
+      for (const arv of [60000, 90000, 108000, 150000, 200000, 260000, 400000]) for (const repP of [0.05, 0.15, 0.25, 0.4]) for (const hold of [3, 5, 8, 11, 14]) for (const self of [false, true]) for (let t = 1000; t <= 60000; t += 700) {
+        const g0 = F.flipProfitGuidance({ arv, rep: arv * repP, hold, self, target: t }); if (g0.mid === t || F.flipGuideTargetLed(g0)) continue;   // a tap is offered only here
+        const pct0 = 0.10 * arv * g0.intensity * g0.holdMult; if (!(Math.abs(g0.investmentPoint - pct0) < 1e-6 || g0.investmentPoint === 25000)) continue;   // the range is DealFit's OWN (its figure or its minimum), so the midpoint is DealFit's
+        n++; if (F.flipGuideTargetLed(F.flipProfitGuidance({ arv, rep: arv * repP, hold, self, target: g0.mid }))) wrong++; }
+      ok(n > 10000 && wrong === 0, `V11j on ${n} deals where the range is DealFit's own and the button is offered, tapping it never turns the label into "your own target" (${wrong})`); }
+    ok(F.flipGuideOwnFigure(gs(20000)) === 18000 && F.flipGuideOwnFigure(F.flipProfitGuidance({ arv: 110000, rep: 20000, hold: 4, self: false, target: 15000 })) === 12000, 'V11k DealFit\'s own figure named on that line: 12,100 + 5,500 labor → $18,000 Self-Renovating; 12,100 → $12,000 hired'); }
 }
 
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);

@@ -333,9 +333,13 @@ export function flipProfitGuidance({ arv, rep, hold, self, target }) {
 // True when the investor's own target, not DealFit's percent-of-ARV figure or its $25,000 minimum, is what set the range (review
 // round 14, note 3): the screen then says so and does not offer the investor their own number as "DealFit's midpoint".
 export function flipGuideTargetLed(g) {
-  // More than $500 above DealFit's own figure: a target that is only DealFit's midpoint rounded to the $1,000 (just adopted) is not "led".
-  return !!g && g.investmentPoint < FLIP_GUIDE_FLOOR - 1e-6 && g.investmentPoint > 0.10 * g.arv * g.intensity * g.holdMult + 500;
+  // More than $500 away from DealFit's own figure AND from its $25,000 minimum: a target that is only DealFit's midpoint rounded to the
+  // $1,000 (just adopted, either way) is not "led" (re-check of round 14, note 1).
+  return !!g && g.investmentPoint < FLIP_GUIDE_FLOOR - 500 && g.investmentPoint > 0.10 * g.arv * g.intensity * g.holdMult + 500;
 }
+// DealFit's own whole-project figure for a deal this size (percent of ARV plus the labor allowance), to the $1,000: what the form
+// names when the investor's target has set the range instead (re-check of round 14, note 2).
+export function flipGuideOwnFigure(g) { return Math.round((0.10 * g.arv * g.intensity * g.holdMult + (g.laborAllowance || 0)) / 1000) * 1000; }
 
 // §D · derived-price solver — computeFlip IS the law. profit(P) is strictly
 // decreasing in price (each extra $1 of price costs 1 + cc1 of profit), so a

@@ -332,8 +332,8 @@ export const UW1_SWAPS = {
 "  const laborAllowance = self ? 0.05 * arv : 0;\n  const lowRaw  = investmentPoint * 0.90 + laborAllowance;"
 ],
 [
-"  };\n}\n\n// True when the investor's own target, not DealFit's percent-of-ARV figure or its $25,000 minimum, is what set the range (review\n// round 14, note 3): the screen then says so and does not offer the investor their own number as \"DealFit's midpoint\".\nexport function flipGuideTargetLed(g) {\n  // More than $500 above DealFit's own figure: a target that is only DealFit's midpoint rounded to the $1,000 (just adopted) is not \"led\".\n  return !!g && g.investmentPoint < FLIP_GUIDE_FLOOR - 1e-6 && g.investmentPoint > 0.10 * g.arv * g.intensity * g.holdMult + 500;\n}",
-"  };\n}"
+"}\n\n// True when the investor's own target, not DealFit's percent-of-ARV figure or its $25,000 minimum, is what set the range (review\n// round 14, note 3): the screen then says so and does not offer the investor their own number as \"DealFit's midpoint\".\nexport function flipGuideTargetLed(g) {\n  // More than $500 away from DealFit's own figure AND from its $25,000 minimum: a target that is only DealFit's midpoint rounded to the\n  // $1,000 (just adopted, either way) is not \"led\" (re-check of round 14, note 1).\n  return !!g && g.investmentPoint < FLIP_GUIDE_FLOOR - 500 && g.investmentPoint > 0.10 * g.arv * g.intensity * g.holdMult + 500;\n}\n// DealFit's own whole-project figure for a deal this size (percent of ARV plus the labor allowance), to the $1,000: what the form\n// names when the investor's target has set the range instead (re-check of round 14, note 2).\nexport function flipGuideOwnFigure(g) { return Math.round((0.10 * g.arv * g.intensity * g.holdMult + (g.laborAllowance || 0)) / 1000) * 1000; }\n",
+"}\n"
 ],
 [
 "// - user-target ceiling: solver against the user's Min Profit Target\n// - walk-away: the user-target ceiling. Owner ruling 2026-12-25 (\"Yes, warning only\"): the 70/75% rule no longer limits the\n//   walk-away price or makes a deal \"not a deal\". It is shown as a rule-of-thumb cross-check, and `overRule` says the asking\n//   price is above it. (It was the MIN of the two, owner ruling 2026-12-21, now reversed by the owner.)\n// - conservative ceiling (educational): solver against the DealFit low bound",
@@ -482,7 +482,7 @@ export const UW1_SWAPS = {
 "docs/src/js/flip.js": [
 // AUDIT-350 docs/src/js/flip.js BEGIN
 [
-"import { maybeShowFundingButton } from './clearpath.js';\nimport { showBottomLine } from './bottomLine.js';\nimport { cleanInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3: which inputs were assumed travels with the saved deal\nimport { flipGuideTargetLed } from './finance.js';   // review round 14: the suggested range says when the investor's own target set it\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';\n",
+"import { maybeShowFundingButton } from './clearpath.js';\nimport { showBottomLine } from './bottomLine.js';\nimport { cleanInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3: which inputs were assumed travels with the saved deal\nimport { flipGuideTargetLed, flipGuideOwnFigure } from './finance.js';   // review round 14: the suggested range says when the investor's own target set it\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures, flipNegoSentence } from './finance.js';\n",
 "import { maybeShowFundingButton } from './clearpath.js';\nimport { computeFlip, computeFlipStress, flipVerdict, mosLabel, validateInputs, flipProfitClass,\n         flipNegotiationGuidance, flipDecisionFigures } from './finance.js';\n"
 ],
 [
@@ -590,11 +590,11 @@ export const UW1_SWAPS = {
 "    legacyZero: Object.fromEntries(FLIP_ZERO_OK.map(id => [FLIP_ZERO_KEY[id], !document.getElementById(id)?.dataset?.zeroEntered])),   // RF-P1 legacy-zero correction / 7j\n    addr: val('f-addr'), state: val('f-state'),\n    tier: (document.querySelector && document.querySelector('#page-flip .repair-tiers .tier.active .tier-name')?.textContent) || '',"
 ],
 [
-"function guideBasisLine(g) {\n  // Review round 14, note 3: when the investor's own target is what set the range, the ARV / rehab / hold line no longer described it.\n  if (flipGuideTargetLed(g)) return 'Built around your own target. DealFit\\u2019s figure for a project this size is lower.';\n  const arvK = g.arv >= 1000 ? '$' + Math.round(g.arv / 1000) + 'K' : fmt(g.arv);",
+"function guideBasisLine(g) {\n  // Review round 14, note 3: when the investor's own target is what set the range, the ARV / rehab / hold line no longer described it.\n  if (flipGuideTargetLed(g)) return 'Built around your own target. DealFit\\u2019s own figure for a project this size is about ' + fmt(flipGuideOwnFigure(g)) + ' (est.).';\n  const arvK = g.arv >= 1000 ? '$' + Math.round(g.arv / 1000) + 'K' : fmt(g.arv);",
 "function guideBasisLine(g) {\n  const arvK = g.arv >= 1000 ? '$' + Math.round(g.arv / 1000) + 'K' : fmt(g.arv);"
 ],
 [
-"  const adopt = document.getElementById('fg-adopt');\n  if (adopt) { adopt.textContent = 'Use DealFit midpoint: ' + fmt(g.mid); adopt.style.display = flipGuideTargetLed(g) ? 'none' : ''; }   // nothing to adopt when the range is the investor's own target\n  updateGuideSoftState();",
+"  const adopt = document.getElementById('fg-adopt');\n  if (adopt) { adopt.textContent = 'Use DealFit midpoint: ' + fmt(g.mid);\n    // Nothing to adopt when the range is the investor's own target, or when the midpoint already IS their target (re-check 14, note 2).\n    const cur = parseComma(document.getElementById('f-target')?.value || '') || 0;\n    adopt.style.display = flipGuideTargetLed(g) || cur === g.mid ? 'none' : ''; }\n  updateGuideSoftState();",
 "  const adopt = document.getElementById('fg-adopt');\n  if (adopt) adopt.textContent = 'Use DealFit midpoint: ' + fmt(g.mid);\n  updateGuideSoftState();"
 ],
 // AUDIT-350 docs/src/js/flip.js END

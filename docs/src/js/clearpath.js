@@ -791,7 +791,10 @@ export function handlePipelineFundingClick(id) {
   const deal = deals.find(d => d.id === id);
   if (!deal) return;
   const cfg = getTierConfig();
-  const summary = summaryFor(deal.type, deal.data, cfg.tag);
+  // Re-check of review round 13, note 1: the summary copied on this click carried the verdict STORED with a saved flip; it is
+  // re-derived like the card's badge (the funding link itself carries no verdict).
+  const liveV = deal.type === 'flip' ? flipVerdictFromSaved(deal.data) : null;
+  const summary = summaryFor(deal.type, liveV ? { ...deal.data, verdict: liveV.verdict } : deal.data, cfg.tag);
   navigator.clipboard.writeText(summary).catch(() => {});  // clipboard fallback stays
   window.open(buildCpcUrl(buildDealParams(deal.data)), '_blank', 'noopener');
   if (window.showToast) window.showToast(cfg.toast);

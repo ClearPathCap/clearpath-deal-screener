@@ -352,7 +352,7 @@ export function analyzeFlip() {
   { const box = document.getElementById('flip-nego'), txt = document.getElementById('flip-nego-text');
     if (box && txt) {
       const s = !nego || nego.noWorkablePrice ? 'No purchase price meets your ' + fmt(target) + ' target under these assumptions — walk away unless the numbers truly change.'
-        : ask <= nego.walkAway ? 'The asking price is already at or below your walk-away price (' + fmt(nego.walkAway) + ') — negotiate from the ask.'
+        : ask <= nego.walkAway ? 'The asking price is already at or below your walk-away price (' + fmt(nego.walkAway) + ') — negotiate from the ask.' + (nego.walkAwayStressFails ? ' At that walk-away price the stress test would lose money (est.).' : '')   // re-check 13, note 2
         : flipNegoSentence(nego, target, self);
       txt.textContent = s + (fixedLoanAt.length ? ' Your fixed loan would exceed purchase plus repairs at those prices, so they are hypothetical under this financing.' : '');
       box.style.display = nego || maxOffer > 0 ? '' : 'none';

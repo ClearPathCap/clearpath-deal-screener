@@ -514,6 +514,32 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(mainSrc.includes("    return '<p>No purchase price above $0 meets your ' + (sc ? fmt(sc.target) : '') + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.</p>';"), 'V8o the plan\'s no-price message names the target, nothing else');
   ok(rd('fix-and-flip-calculator/index.html').includes('ROI is at least 15%, and the deal survives the stress test. A price above the 70% rule is flagged as a warning.') && !/must be within the 70% rule|maximum offer is positive/.test(rd('fix-and-flip-calculator/index.html')), 'V8p the landing page states the strongest verdict as the code applies it');
   ok(gt.includes("why: 'That price is your walk-away price.', ex: () => null },") && !/smaller of|lower of/.test(gt), 'V8q the Guide\'s target entry: that price IS the walk-away price');
+
+  // V9 · the short re-check of round 13: two small leftovers and three faults that passed every suite.
+  ok(rd('src/js/clearpath.js').includes("const summary = summaryFor(deal.type, liveV ? { ...deal.data, verdict: liveV.verdict } : deal.data, cfg.tag);") && rd('src/js/clearpath.js').includes("const liveV = deal.type === 'flip' ? flipVerdictFromSaved(deal.data) : null;"),
+     'V9a the summary copied when the card\'s funding button is tapped carries today\'s verdict for a saved flip');
+  ok(flipSrc.includes("negotiate from the ask.' + (nego.walkAwayStressFails ? ' At that walk-away price the stress test would lose money (est.).' : '')"), 'V9b the strategy line says it too when the asking price is already under the walk-away');
+  // (c) the owner's under-$15,000 warning on the card, the summary and the shared page: profit 12,860, stress 8,740 (V7d's deal, saved).
+  { const TH = { id: 9002, name: 'Thin Fixture', type: 'flip', cls: 'pass', verdict: 'Counter at Max Offer — Walk Away', notes: '', date: 'Dec 20, 2026', stats: [],
+      data: { type: 'flip', ask: 32000, arv: 60000, rep: 10000, hold: 3, cc1: 2, cc2: 6, carry: 300, loan: 0, rate: 0.10, points: 0.03, self: false, target: 10000, cls: 'pass', profit: 12860, roi: 30, maxOffer: 32000 } };
+    const THIN = 'Thin margin: under $15,000 of profit leaves little room. If the sale price, repairs or timing slip, this deal could lose money.';
+    const tv = F.flipVerdictFromSaved(TH.data), SH9 = await import('../docs/src/js/share.js'), SV9 = await import('../docs/src/js/sharedView.js');
+    ok(tv.cls === 'warm' && JSON.stringify(tv.warnings) === JSON.stringify([THIN]) && SH9.buildDealSummaryText(TH).includes('Note: ' + THIN)
+       && SV9.buildSharedDealHTML({ name: TH.name, type: 'flip', cls: 'pass', verdict: TH.verdict, data: TH.data }).includes('>' + THIN + '</div>'), 'V9c the thin-margin warning is in the list and reaches the summary and the shared page'); }
+  // (d) the walk-away stress flag uses the loan AS IT WOULD BE at the walk-away price: on percentage-financed deals it must agree with the
+  //     plan's own "at the walk-away" block, which re-figures the loan there. Both answers must occur in the sample.
+  { let agree = 0, yes = 0, no = 0, n = 0;
+    for (const arv of [180000, 240000, 320000]) for (const repP of [0.10, 0.20, 0.30]) for (const target of [8000, 20000, 35000]) for (const hold of [4, 9]) for (const lp of [70, 90]) {
+      const sdeal = { ask: Math.round(arv * 0.6), arv, rep: Math.round(arv * repP), hold, cc1: 2, cc2: 6, carry: 900, loan: 0, rate: 0.11, points: 0.03, self: false, target, loanMode: 'pct', levPurchase: lp, levRehab: 100 };
+      sdeal.loan = sdeal.ask * lp / 100 + sdeal.rep;
+      const sc9 = F.computeNegotiationScenario(sdeal); if (!sc9 || sc9.noWorkablePrice || !sc9.atWalkAway) continue;
+      n++; const fails = sc9.atWalkAway.marginOfSafety === 'fails'; if (sc9.walkAwayStressFails === fails) agree++; if (fails) yes++; else no++;
+    }
+    ok(n >= 60 && agree === n && yes >= 5 && no >= 5, `V9d on ${n} percentage-financed deals the walk-away stress flag equals the plan's own figure at that price (${yes} fail, ${no} do not; ${agree} agree)`); }
+  // (e) "Below Your Target at Any Price" keeps its warnings (a thin profit against a target no price can reach).
+  { const bt = F.flipVerdict({ profit: 9000, roi: 12, target: 60000, maxOffer: 40000, marginOfSafety: 'tight', stressedProfit: 1500, self: false, ask: 20000, nego: far.n });
+    ok(bt.verdict === 'Below Your Target at Any Price' && bt.warnings.length === 1 && bt.vsub.endsWith('otherwise walk away. Thin margin: under $15,000 of profit leaves little room. If the sale price, repairs or timing slip, this deal could lose money.'),
+       'V9e a thin deal below its target keeps the thin-margin warning in the sentence and the list'); }
 }
 
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);

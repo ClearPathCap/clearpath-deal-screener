@@ -9,6 +9,7 @@ import { supabase } from './supabaseClient.js';
 import { isNetworkFailure } from './connectivity.js';
 import { fmt, pct, escapeHtml } from './format.js';
 import { flipProfitClass, flipNegotiationGuidance } from './finance.js';
+import { flipVerdictFromSaved } from './finance.js';   // review round 13: a shared flip's badge by today's rules
 import { freshDealStats, cleanInputSrc, repIsEstimate, INPUT_SRC_LABEL } from './dealStats.js';
 import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the same plain-words bottom line as the Pipeline card
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
@@ -24,7 +25,10 @@ const perc  = (v) => (v == null ? '—' : pct(v));
 // server already stripped them).
 export function buildSharedDealHTML(deal) {
   const d = deal.data || {};
-  const badgeCls = ['hot', 'warm', 'pass'].includes(deal.cls) ? deal.cls : 'warm';
+  // Review round 13, findings 1 and 2: a flip's badge is re-derived from the shared inputs (the stored class and text are the
+  // fallback), and its warnings are shown under it.
+  const liveFlip = deal.type === 'flip' ? flipVerdictFromSaved(d) : null;
+  const badgeCls = liveFlip ? liveFlip.cls : (['hot', 'warm', 'pass'].includes(deal.cls) ? deal.cls : 'warm');
   const typeLabel = deal.type === 'flip' ? 'Fix & Flip'
     : deal.type === 'ltr' ? 'Long-Term Rental' : deal.type === 'brrr' ? 'BRRRR' : 'Short-Term Rental';
 
@@ -69,7 +73,8 @@ export function buildSharedDealHTML(deal) {
     <div class="shared-card">
       <div class="shared-name">${escapeHtml(String(deal.name ?? 'Deal'))}</div>
       ${hidden ? hiddenLine : `<div class="shared-sub">${typeLabel}${d.addr ? ' · ' + escapeHtml(String(d.addr)) : ''}${placeLine(d, deal)}</div>`}
-      <div class="deal-badge ${badgeCls}" style="display:inline-block">${escapeHtml(String(deal.verdict ?? ''))}</div>
+      <div class="deal-badge ${badgeCls}" style="display:inline-block">${escapeHtml(String((liveFlip ? liveFlip.verdict : deal.verdict) ?? ''))}</div>
+      ${liveFlip && liveFlip.warnings.length ? liveFlip.warnings.map(w => `<div class="shared-warn" role="note" style="font-size:12px;line-height:1.45;color:var(--warn);margin-top:8px">${escapeHtml(w)}</div>`).join('') : ''}
       ${stats}
       ${bottomLineHTML(deal.type, d, sharedPending(deal.type, d))}
       <div class="detail-section" style="margin-top:12px">

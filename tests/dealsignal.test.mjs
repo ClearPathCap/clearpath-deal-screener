@@ -199,13 +199,15 @@ ok("BADGE-A2: the button is gated to flip deals with an ARV to plan from",
 ok("BADGE-A3: every other badge stays an inert div (no scenario, no control)",
    /<div class="deal-badge \$\{badgeCls\}">\$\{badgeText\}<\/div>/.test(pipeJs));
 ok("BADGE-CURRENT: badge text derives at render time from the canonical chain",
-   /export function liveFlipVerdict/.test(pipeJs) &&
-   /const nego = flipNegotiationGuidance\(eng\);/.test(pipeJs.slice(pipeJs.indexOf('function liveFlipVerdict'))) &&
+   // RE-PINNED 2026-12-25 (independent review round 13), finding 1: the derivation moved to finance.js (flipVerdictFromSaved) so the card's funding
+   // button, the copied summary and the shared page use the SAME one; pipeline.liveFlipVerdict is now that call.
+   /export function liveFlipVerdict\(data\) \{ return flipVerdictFromSaved\(data\); \}/.test(pipeJs) &&
+   /const nego = flipNegotiationGuidance\(eng\);/.test(src("docs/src/js/finance.js").slice(src("docs/src/js/finance.js").indexOf('function flipVerdictFromSaved'))) &&
    /badgeText\s*=\s*live \? live\.verdict/.test(pipeJs));
 ok("BADGE-CURRENT: card badge and negotiation modal share ONE guidance law",
    /flipNegotiationGuidance\(eng\)/.test(src("docs/src/js/finance.js").slice(
      src("docs/src/js/finance.js").indexOf('function computeNegotiationScenario'))) &&
-   /flipNegotiationGuidance\(eng\)/.test(pipeJs.slice(pipeJs.indexOf('function liveFlipVerdict'))));
+   /flipNegotiationGuidance\(eng\)/.test(src("docs/src/js/finance.js").slice(src("docs/src/js/finance.js").indexOf('function flipVerdictFromSaved'))));
 ok("BADGE-CURRENT: ONE badge slot per card — collapsed and expanded share it",
    (pipeJs.slice(pipeJs.indexOf('function buildDealCard')).match(/class="deal-badge/g) || []).length === 2);
 ok("BADGE-CURRENT: render derivation never writes back to the record",

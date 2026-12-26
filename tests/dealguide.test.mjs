@@ -125,9 +125,12 @@ const g1e = F.computeFlip({ ...BASE, ask: 210000 });
 const g1s = F.computeFlipStress({ ...BASE, ask: 210000, financed: false, target: 500000 });
 const g1v = F.flipVerdict({ profit: g1e.profit, roi: g1e.roi, target: 500000, maxOffer: g1e.maxOffer,
   marginOfSafety: g1s.marginOfSafety, stressedProfit: g1s.stressedProfit, self: false, ask: 210000, nego: g1b });
-ok("N12: verdict names the truth — No Workable Price — Walk Away",
-   g1v.verdict === 'No Workable Price — Walk Away' &&
-   /No purchase price above \$0 meets your \$500,000 minimum-profit target under the current assumptions\./.test(g1v.vsub));
+// RE-PINNED 2026-12-25 (independent review round 13), finding 7: these two deals MAKE money at the ask (22,000 and 32,000) while a $500,000 target is out of
+// reach. The headline said "No Workable Price — Walk Away" beside a "needs review" tag and a funding button; it now says what the
+// deal makes and that no price reaches the target. A LOSING deal keeps the old headline (uwaudit V4c2).
+ok("N12: verdict names the truth — Below Your Target at Any Price",
+   g1e.profit > 0 && g1v.verdict === 'Below Your Target at Any Price' &&
+   /but no purchase price above \$0 meets your \$500,000 target under the current assumptions\./.test(g1v.vsub));
 ok("N12: no counter is invented", g1b.counter === null && g1b.cushionDollars === null);
 
 // ── §G1 corrective (GPT review of 3336faa) · guidance overrides EVERY grade ──
@@ -153,10 +156,10 @@ const warmS = F.computeFlipStress({ ...warmD, financed: false, target: 500000 })
 const warmV = F.flipVerdict({ profit: warmE.profit, roi: warmE.roi, target: 500000, maxOffer: warmE.maxOffer,
   marginOfSafety: warmS.marginOfSafety, stressedProfit: warmS.stressedProfit, self: false, ask: 200000, nego: warmN });
 ok("G1-B: the deal grade remains WARM (class + architecture untouched)", warmV.cls === 'warm');
-ok("G1-B: the negotiation guidance is still No Workable Price — Walk Away",
-   warmV.verdict === 'No Workable Price — Walk Away');
+ok("G1-B: the negotiation guidance says the target is out of reach at any price",
+   warmV.verdict === 'Below Your Target at Any Price');
 ok("G1-B/E: expanded copy uses the approved conditional wording",
-   /No purchase price above \$0 meets your \$500,000 minimum-profit target under the current assumptions\./.test(warmV.vsub));
+   /^This deal makes \$32,000 at the asking price \(est\.\), but no purchase price above \$0 meets your \$500,000 target under the current assumptions\. If that profit works for you, lower your target; otherwise walk away\./.test(warmV.vsub));
 // C · WARM grade + reachable target → existing Dig Deeper behavior unchanged.
 const warmOkN = F.flipNegotiationGuidance({ ...BASE, ask: 200000, target: 40000 });
 const warmOkS = F.computeFlipStress({ ...BASE, ask: 200000, financed: false, target: 40000 });
@@ -313,7 +316,7 @@ ok("I: pipeline editor passes ask+nego into flipVerdict (one law on both surface
 // to be "needs review" whether or not it survives the stress test.
 ok("I: legacy flipVerdict calls (no nego) keep the pre-wave text",
    F.flipVerdict({ profit: -10000, roi: -5, target: 40000, maxOffer: 170000,
-     marginOfSafety: 'fails', stressedProfit: -25000, self: false }).verdict === 'Counter at Max Offer — Walk Away' &&
+     marginOfSafety: 'fails', stressedProfit: -25000, self: false }).verdict === 'No Profit at This Price — Walk Away' &&   // review round 13, finding 5: no figure is a "max offer" now
    F.flipVerdict({ profit: 10000, roi: 5, target: 40000, maxOffer: 170000,
      marginOfSafety: 'fails', stressedProfit: -5000, self: false }).verdict === 'Dig Deeper & Negotiate' &&
    F.flipVerdict({ profit: 10000, roi: 5, target: 40000, maxOffer: 170000,

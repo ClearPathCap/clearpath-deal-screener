@@ -335,9 +335,8 @@ export function analyzeFlip() {
     + (fixedLoanAt.length ? ' At the ' + fixedLoanAt.map(x => x.w).join(' and the ') + ' your fixed ' + fmt(loan) + ' loan would be more than the purchase plus repairs, so those price scenarios are hypothetical under this financing — this result at the asking price stands.' : '');   // DF-UX UX-02
 
   // Track D → design wave: the verdict is explorable — a NON-MUTATING
-  // negotiation plan (counter, walk-away, both scenarios). Offered whenever a
-  // positive purchase price exists under the acquisition rule; the modal
-  // itself explains the no-workable-price cases honestly.
+  // negotiation plan (counter, walk-away, both scenarios). Offered whenever the
+  // guidance exists; the modal itself explains the no-workable-price case honestly.
   const whatifBtn = document.getElementById('fv-whatif');
   if (whatifBtn) {
     if (nego || maxOffer > 0) {   // 2026-12-25: the plan no longer depends on the rule of thumb leaving a price

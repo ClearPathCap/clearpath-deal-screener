@@ -1,6 +1,7 @@
 // ─── Clear Path Capital integration ──────────────────────────────────────────
 
 import { getDeals } from './storage.js';
+import { flipVerdictFromSaved } from './finance.js';   // review round 13: a saved flip's class by today's rules
 import { buildCpcUrl, qualifiesForCpc, qualifiesForCpcLtr, qualifiesForCpcBrrr, CPC_BROKER_MIN, propertyBand, BAND_RULES } from './funding.js';
 import { resultInsuranceStatus, insuranceReady, insuranceSummaryWarning, insurancePresentation, resultTaxStatus, taxReady, incomePresentation, incomeDependentHandoff, taxSummaryWarning, strExpensePresentation, strExpenseSummaryWarning, INS_MISSING, INS_EXPLICIT_ZERO } from './insuranceReadiness.js';
 
@@ -758,7 +759,11 @@ export function maybeShowFundingButton(result) {
 
 export function getPipelineFundingButtonHTML(deal) {
   // Show for positive-return deals (not just hot) — Task 10
-  const result = deal.data || deal;
+  // Review round 13, finding 1: a saved flip is judged by TODAY's rules, like its badge, not by the class stored when it was saved
+  // (a deal saved under the earlier rules kept "not a deal" here and lost its button though it makes money).
+  const stored = deal.data || deal;
+  const live = (stored.type || deal.type) === 'flip' ? flipVerdictFromSaved(stored) : null;
+  const result = live ? { ...stored, cls: live.cls } : stored;
   if (!shouldShowFunding(result)) return '';
   // Same CPC qualification gate as the analyzer; mirror the below-minimum
   // inactive-button treatment and the specific outside-box reasons.

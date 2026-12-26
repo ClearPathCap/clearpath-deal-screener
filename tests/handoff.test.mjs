@@ -281,7 +281,8 @@ has("share imports readiness", shSrc, "from './insuranceReadiness.js'");
 // (blocker-fix F-5/F-6: headline overlay sourced from the shared
 // pendingPresentationFor decision — taxes join the gate, STR pends too, and a
 // tax-missing/insurance-valid deal cannot dereference a null presentation.)
-has("share headline gated", shSrc, "headline      = pendP ? pendP.tag : d.verdict.toUpperCase()");
+// RE-PINNED 2026-12-25 (independent review round 13), finding 1: a flip's headline is re-derived from its saved inputs; the pending gate still comes first.
+has("share headline gated", shSrc, "headline      = pendP ? pendP.tag : String(liveFlip ? liveFlip.verdict : d.verdict).toUpperCase()");
 // Wave 5 re-pin (same commit, SR-7): the three inline `unresolvedIns ? 'Pending'`
 // gates became ONE shared helper — `pend(s, v)` — applied at every
 // insurance-dependent value across all four type branches (STR: cashflow, coc,

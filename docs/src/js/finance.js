@@ -356,7 +356,7 @@ export function solveMaxPriceForProfit(d, threshold) {
 // - conservative ceiling (educational): solver against the DealFit low bound
 // - suggested counter: comfortable price for the DealFit high bound, clamped
 //   into the governed 92–97% cushion below the USER walk-away, then rounded
-//   DOWN to a practical increment ($5K when walk-away ≥ $100K, else $1K),
+//   DOWN to a practical increment ($5K when walk-away ≥ $100K, else $1K; after rounding the cushion can exceed 8%),
 //   never above asking. The cushion is a DealFit v1 product heuristic — not a
 //   claim about typical market spreads, and never a promise of acceptance.
 // Returns null when guidance itself is unavailable (§G4).
@@ -373,10 +373,15 @@ export function flipNegotiationGuidance(d) {
     return { guidance, ruleCeiling, userCeiling, target, walkAway: null, ruleBound: null,
              conservativeCeiling: null, counterComfortRaw: null, counter: null,
              cushionDollars: null, cushionPct: null,
-             highUnachievable: false, noWorkablePrice: true, askBelowWalkAway: false, overRule };
+             highUnachievable: false, noWorkablePrice: true, askBelowWalkAway: false, overRule, walkAwayStressFails: false };
   }
   const walkAway = userCeiling;
   const ruleBound = false;   // kept for readers of this object: the walk-away is never the rule price now
+  // Review round 13, finding 3: the walk-away is the price that meets the target, not a price that is safe under stress. Say so
+  // when the stress test would lose money AT that price (same engine, same loan rule as the plan's own "at the walk-away" block).
+  const eW = computeFlip({ ...d, ask: walkAway, loan: d.loan || 0 });
+  const walkAwayStressFails = computeFlipStress({ ask: walkAway, arv: d.arv, rep: d.rep, cc1: d.cc1, cc2: d.cc2, carry: d.carry, hold: d.hold,
+    financed: eW.loan > 0, loan: eW.loan, rate: d.rate ?? 0.10, points: d.points ?? 0.03, target }).marginOfSafety === 'fails';
   // §E · educational conservative ceiling (DealFit low bound; raw model value):
   const conservativeCeiling = solveMaxPriceForProfit(d, guidance.lowRaw);
   // §F · comfortable price for the DealFit high bound (raw model value):
@@ -399,20 +404,19 @@ export function flipNegotiationGuidance(d) {
     conservativeCeiling, counterComfortRaw, counter,
     cushionDollars: counter !== null ? walkAway - counter : null,
     cushionPct: counter !== null ? ((walkAway - counter) / walkAway) * 100 : null,
-    highUnachievable, noWorkablePrice: false, askBelowWalkAway, overRule,
+    highUnachievable, noWorkablePrice: false, askBelowWalkAway, overRule, walkAwayStressFails,
   };
 }
 
 // Compact card money: "$175K" for clean thousands, exact otherwise. The
 // expanded detail always keeps exact dollars — this is card-level only.
-// FF-03 / FF-09 (owner ruling 2026-12-21: "keep the 70% rule" + "yes, add it"): the walk-away price is unchanged (the lower
-// of the rule price and the price that still meets the investor's target). When the rule is the binding limit, the sentence
-// names it and adds the price the investor's own target still works up to, so a workable deal is not walked away from blind.
-// Wording only: every figure comes from flipNegotiationGuidance.
+// The one-line strategy. Owner ruling 2026-12-25 ("Yes, warning only"): the walk-away is the price that still meets the
+// investor's own target (until then it was the lower of that and the rule price, owner ruling 2026-12-21). When the stress
+// test would lose money at that price the sentence says so. Wording only: every figure comes from flipNegotiationGuidance.
 export function flipNegoSentence(nego, target, self) {
-  // 2026-12-25: the walk-away is always the price that still meets the investor's own target (the rule-bound form is gone).
   const open = nego.counter !== null ? 'Open at ' + money(nego.counter) + ' and walk away above ' : 'Walk away above ';
-  return open + money(nego.walkAway) + ', the highest price that still meets your ' + money(target) + ' target.';
+  return open + money(nego.walkAway) + ', the highest price that still meets your ' + money(target) + ' target.'
+    + (nego.walkAwayStressFails ? ' At that price the stress test would lose money (est.).' : '');
 }
 
 export function moneyCompact(n) {
@@ -520,6 +524,8 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
   const hotDollar = Math.max(50000, target || 0);
   let cls, verdict, vsub;
   const ruleNote = flipRuleNote({ ask, maxOffer, self });
+  // Review round 13, finding 2: the same warnings as a list, for the Pipeline card, the shared page and the copied summary.
+  const warnings = [];
 
   if (profit >= hotDollar && roi >= 15 && survives) {
     cls = 'hot';
@@ -529,6 +535,7 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
       '% ROI, and it survives a stress test (ARV −5%, rehab +10%, +1 month → ' + money(stressedProfit) +
       '). ' + (self ? 'Self-performing gives you maximum margin.' : 'Self-performing could push margin higher.') +
       ' Verify ARV with comps before committing.' + ruleNote;
+    if (ruleNote) warnings.push(ruleNote.trim());
   } else if (profit <= 0) {
     cls = 'pass';
     // §I · the counter instruction: opening offer and economic ceiling are
@@ -541,7 +548,7 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
     if (dyn) {
       verdict = 'Counter at ' + moneyCompact(nego.counter) + ' — Walk Above ' + money(nego.walkAway);
     } else {
-      verdict = 'Counter at Max Offer — Walk Away';
+      verdict = 'No Profit at This Price — Walk Away';   // review round 13, finding 5: no figure is called a max offer any more
     }
     // DF-VERDICT-NEG (owner review, 2026-12-14): the deal already loses money at the ask, so the stress test is not what makes
     // it negative. Say so first, then give the stressed figure. Wording only; no figure changes.
@@ -555,9 +562,8 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
       ? 'profit ' + money(profit) + ' is under DealFit\u2019s ' + money(hotDollar) + ' strong-deal bar' + (target > 0 && target < hotDollar ? ' (your own target is ' + money(target) + ')' : '')
       : roi < 15
         ? 'ROI ' + (Math.round(roi * 10) / 10) + '% is under the 15% bar'
-        : survives ? 'the stress-test margin is thin' : 'it loses money under the stress test';
-    // Underwriting audit 2026-12-10: the price instruction names the SAME ceiling the negotiation plan uses (the lower of
-    // the acquisition rule and the price that still clears the user's target), never the rule figure alone.
+        : 'it loses money under the stress test';   // (profit and ROI clear the strong bars here, so the stress test is what is missing)
+    // The price instruction names the SAME ceiling the negotiation plan uses: the price that still clears the user's target.
     const why = nego && !nego.noWorkablePrice && nego.walkAway > 0 ? 'the highest price that still clears your ' + money(nego.target) + ' target' : null;
     const priceLine = !why
       ? 'For reference, the ' + (self ? '75' : '70') + '% rule-of-thumb price is ' + money(Math.max(0, maxOffer)) + '.'
@@ -568,6 +574,7 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
     // A deal that fails the stress test carries that stronger, exact warning in place of the thin-margin one.
     const thin = survives && profit < FLIP_THIN_PROFIT ? ' Thin margin: under ' + money(FLIP_THIN_PROFIT) + ' of profit leaves little room. If the sale price, repairs or timing slip, this deal could lose money.' : '';
     const stressNote = survives ? '' : ' Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about ' + money(-stressedProfit) + ' (est.).';
+    for (const w of [ruleNote, stressNote, thin]) if (w) warnings.push(w.trim());
     vsub = 'Workable, but ' + miss + '. ' + priceLine + (self ? ' Your labor advantage could close the gap.' : '') + (why ? ruleNote : '') + stressNote + thin;
   }
 
@@ -581,10 +588,54 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
   // hot requires profit ≥ max($50K, target), so the ask itself satisfies the
   // solver; the override is still unconditional as defense in depth.)
   if (nego && nego.noWorkablePrice) {
-    verdict = 'No Workable Price — Walk Away';
-    vsub = 'No purchase price above $0 meets your ' + money(nego.target) + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.';
+    if (profit > 0) {
+      // Review round 13, finding 7: a deal that MAKES money read "No Workable Price — Walk Away" beside a funding button because the
+      // target (often the pre-filled one) is above anything this deal can make. The target is the investor's to set: say what the
+      // deal makes and that no price reaches the target, and keep the warnings.
+      verdict = 'Below Your Target at Any Price';
+      vsub = 'This deal makes ' + money(profit) + ' at the asking price (est.), but no purchase price above $0 meets your ' + money(nego.target) + ' target under the current assumptions. If that profit works for you, lower your target; otherwise walk away.'
+        + warnings.map(w => ' ' + w).join('');
+    } else {
+      verdict = 'No Workable Price — Walk Away';
+      vsub = 'No purchase price above $0 meets your ' + money(nego.target) + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.';
+    }
   }
-  return { cls, verdict, vsub };
+  return { cls, verdict, vsub, warnings };
+}
+
+// ── A SAVED flip, by today's rules (pure) ────────────────────────────────────
+// Review round 13, finding 1: the Pipeline badge re-derived a saved flip's verdict, but the card's funding button, the copied
+// summary and the shared page read the class and headline STORED at save time, so a deal saved under the earlier rules kept
+// them (a profitable deal with no funding button; two walk-away prices on one deal). This is the one derivation all four use.
+// Input: the saved-deal data schema (cc1/cc2 whole numbers, rate/points fractions). Null when the inputs are incomplete, and
+// the caller then falls back to what is stored.
+export function flipPctConsistent(data) {
+  if (!data || data.loanMode !== 'pct' || !Number.isFinite(data.levPurchase) && !Number.isFinite(data.levRehab)) return false;
+  const derived = (+data.ask || 0) * (Number.isFinite(data.levPurchase) ? data.levPurchase : 0) / 100 + (+data.rep || 0) * (Number.isFinite(data.levRehab) ? data.levRehab : 0) / 100;
+  return Math.abs(derived - (+data.loan || 0)) < 1;
+}
+export function flipVerdictFromSaved(data) {
+  try {
+    const pct = flipPctConsistent(data);
+    const eng = {
+      ask: data.ask, arv: data.arv, rep: data.rep, hold: data.hold,
+      cc1: (data.cc1 ?? 2) / 100, cc2: (data.cc2 ?? 5) / 100, carry: data.carry,
+      loan: data.loan || 0, rate: data.rate ?? 0.10, points: data.points ?? 0.03,
+      self: !!data.self, target: data.target,
+      // Audit 2026-12-10: a deal saved with percentage financing re-derives exactly as the analyzer analyzed it.
+      levPurchase: pct && Number.isFinite(data.levPurchase) ? data.levPurchase : null, levRehab: pct && Number.isFinite(data.levRehab) ? data.levRehab : null,   // C1 §4A L5
+    };
+    if (![eng.ask, eng.arv, eng.rep, eng.hold, eng.carry].every(Number.isFinite)) return null;
+    const nego = flipNegotiationGuidance(eng);
+    if (!nego) return null;
+    const e = computeFlip(eng);
+    const s = computeFlipStress({ ...eng, loan: e.loan, financed: e.loan > 0, target: nego.target });
+    return flipVerdict({
+      profit: e.profit, roi: e.roi, target: nego.target, maxOffer: e.maxOffer,
+      marginOfSafety: s.marginOfSafety, stressedProfit: s.stressedProfit,
+      self: eng.self, ask: eng.ask, nego,
+    });
+  } catch { return null; }
 }
 
 // Standard fully-amortizing monthly mortgage payment. annualRate is a fraction

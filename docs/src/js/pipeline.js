@@ -3,6 +3,7 @@
 import { fmt, pct, escapeHtml, parseComma } from './format.js';
 import { buildDealStats as dealStats, freshDealStats, cashLeftStat } from './dealStats.js';
 import { keptInputSrc } from './dealStats.js';   // handoff 2026-12-24 F3
+import { flipVerdictFromSaved, flipPctConsistent } from './finance.js';   // review round 13: one saved-deal verdict for every screen
 import { isAddressHidden, neutralDealName, wholesaleFee, buyerPrice, applyWholesaleChoice, sheetStartsHidden, sheetPending, repairsOf, ownsRepairs } from './wholesale.js';
 import { bottomLineHTML } from './bottomLine.js';   // 3.5.2: the plain-words bottom line (loan, cash, monthly cost, what is left)
 import { getDeals, saveDeals, hydratePipeline, pipelineLoadState, pipelineLoadFailure, PIPELINE_ALLOWANCE } from './storage.js';
@@ -544,28 +545,7 @@ export function fixedLoanFlag(data) {
       + ' it would exceed purchase plus repairs \u2014 not a realistic loan.';
   } catch { return ''; }
 }
-export function liveFlipVerdict(data) {
-  try {
-    const eng = {
-      ask: data.ask, arv: data.arv, rep: data.rep, hold: data.hold,
-      cc1: (data.cc1 ?? 2) / 100, cc2: (data.cc2 ?? 5) / 100, carry: data.carry,
-      loan: data.loan || 0, rate: data.rate ?? 0.10, points: data.points ?? 0.03,
-      self: !!data.self, target: data.target,
-      // Audit 2026-12-10: a deal saved with percentage financing re-derives exactly as the analyzer analyzed it.
-      levPurchase: pctConsistent(data) && Number.isFinite(data.levPurchase) ? data.levPurchase : null, levRehab: pctConsistent(data) && Number.isFinite(data.levRehab) ? data.levRehab : null,   // C1 §4A L5
-    };
-    if (![eng.ask, eng.arv, eng.rep, eng.hold, eng.carry].every(Number.isFinite)) return null;
-    const nego = flipNegotiationGuidance(eng);
-    if (!nego) return null;
-    const e = computeFlip(eng);
-    const s = computeFlipStress({ ...eng, loan: e.loan, financed: e.loan > 0, target: nego.target });
-    return flipVerdict({
-      profit: e.profit, roi: e.roi, target: nego.target, maxOffer: e.maxOffer,
-      marginOfSafety: s.marginOfSafety, stressedProfit: s.stressedProfit,
-      self: eng.self, ask: eng.ask, nego,
-    });
-  } catch { return null; }
-}
+export function liveFlipVerdict(data) { return flipVerdictFromSaved(data); }   // review round 13: the derivation lives in finance.js, shared with the funding button, the summary and the shared page
 
 function buildDealCard(d) {
   const data       = d.data || {};
@@ -617,10 +597,11 @@ function buildDealCard(d) {
                Guidance); STR/BRRR have no guidance model yet and stay inert
                divs — a button that opens nothing would be worse. */
             ? `<button type="button" class="deal-badge ${badgeCls} badge-action" aria-haspopup="dialog"
-                 title="${d.type === 'ltr' ? 'See what to dig into' : 'See this deal at DealFit&#8217;s max offer'}"
+                 title="${d.type === 'ltr' ? 'See what to dig into' : 'Open this deal&#8217;s negotiation plan'}"
                  onclick="event.stopPropagation();showMaxOfferScenario(${d.id})">${badgeText}</button>`
             : `<div class="deal-badge ${badgeCls}">${badgeText}</div>`}
           ${(() => { const fl = d.type === 'flip' ? fixedLoanFlag(data) : ''; return fl ? `<div class="deal-flag" role="note">${escapeHtml(fl)}</div>` : ''; })()}
+          ${live && live.warnings && live.warnings.length ? live.warnings.map(w => `<div class="deal-flag" role="note">${escapeHtml(w)}</div>`).join('') : '' /* review round 13, finding 2: the result's warnings travel with the card */}
         </div>
         <div class="deal-stats">
           ${shownStats.map(s => `<div class="deal-stat"><div class="dsl">${s.l}</div><div class="dsv${s.cls ? ' ' + s.cls : ''}">${s.v}</div></div>`).join('')}
@@ -720,11 +701,7 @@ function buildMarketOptions(currentId) {
 // C1 §4A L5: a record's percentages are honoured only while its stored loan IS what they give at its stored price and
 // rehab. An older release (384a510) can edit a percentage deal with a fixed loan and keep the keys; such a mixed record is
 // read as the fixed dollar loan it was last computed with.
-export function pctConsistent(data) {
-  if (!data || data.loanMode !== 'pct' || !Number.isFinite(data.levPurchase) && !Number.isFinite(data.levRehab)) return false;
-  const derived = (+data.ask || 0) * (Number.isFinite(data.levPurchase) ? data.levPurchase : 0) / 100 + (+data.rep || 0) * (Number.isFinite(data.levRehab) ? data.levRehab : 0) / 100;
-  return Math.abs(derived - (+data.loan || 0)) < 1;
-}
+export function pctConsistent(data) { return flipPctConsistent(data); }
 function peFinanceHTML(data, money) {
   const isPct = pctConsistent(data);
   const lp = Number.isFinite(data.levPurchase) ? data.levPurchase : '', lr = Number.isFinite(data.levRehab) ? data.levRehab : '';

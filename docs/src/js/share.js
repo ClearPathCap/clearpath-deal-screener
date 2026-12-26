@@ -4,6 +4,7 @@ import { fmt, pct } from './format.js';
 import { getDeals, pipelineSaveInFlight } from './storage.js';
 import { toStored, isAddressHidden } from './wholesale.js';
 import { repIsEstimate } from './dealStats.js';   // handoff 2026-12-24 F3
+import { flipVerdictFromSaved } from './finance.js';   // review round 13: a saved flip's headline by today's rules
 import { supabase } from './supabaseClient.js';
 import { noteServerResult, serverUnreachable } from './connectivity.js';
 import { resultInsuranceStatus, resultTaxStatus, pendingPresentationFor } from './insuranceReadiness.js';
@@ -177,7 +178,10 @@ export function buildDealSummaryText(d) {
   const taxSt         = resultTaxStatus(data); // F-5/F-6: blank expenses pend shared text
   const pendP         = pendingPresentationFor(d.type, taxSt, insStatus);
   const unresolvedIns = !!pendP;
-  const headline      = pendP ? pendP.tag : d.verdict.toUpperCase();
+  // Review round 13, finding 1: a flip's headline is re-derived from its saved inputs (the stored text is the fallback), so a deal
+  // saved under earlier rules does not send an old walk-away line beside today's figures. Its warnings follow the figures (finding 2).
+  const liveFlip      = d.type === 'flip' ? flipVerdictFromSaved(data) : null;
+  const headline      = pendP ? pendP.tag : String(liveFlip ? liveFlip.verdict : d.verdict).toUpperCase();
   // Never let a missing field print as "undefined" in someone's message thread.
   const money = (v) => (v == null ? 'n/a' : fmt(v));
   const perc  = (v) => (v == null ? 'n/a' : pct(v));
@@ -193,6 +197,7 @@ export function buildDealSummaryText(d) {
     { const d = data; lines.push('Financing: ' + ((d.loanMode === 'pct' && d.loan > 0 && Math.abs((+d.ask || 0) * (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) / 100 + (+d.rep || 0) * (Number.isFinite(d.levRehab) ? d.levRehab : 0) / 100 - d.loan) < 1) ? (Number.isFinite(d.levPurchase) ? d.levPurchase : 0) + '% of price + ' + (Number.isFinite(d.levRehab) ? d.levRehab : 0) + '% of rehab = ' + money(d.loan) + ' loan (est.)' : d.loan > 0 ? money(d.loan) + ' fixed loan' : 'All cash')); }   // 2026-12-10: the financing mode travels with the deal
     lines.push('Profit: ' + money(data.profit) + '  |  ROI: ' + perc(data.roi));
     lines.push((data.self ? '75' : '70') + '% rule price (a rule of thumb): ' + money(Math.max(0, data.maxOffer)));   // 2026-12-25: a cross-check, not the max offer; never below $0
+    if (liveFlip) for (const w of liveFlip.warnings) lines.push('Note: ' + w);
   } else if (d.type === 'ltr') {
     // Every LTR headline stat is insurance-dependent (matches pendingDealStats).
     lines.push('LONG-TERM RENTAL (DSCR) ANALYSIS');

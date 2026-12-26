@@ -149,7 +149,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
     // was no guidance, or the target was out of reach). Where production's walk-away was the rule price, or the rule left no price
     // while the target was reachable, the ONE intended difference is checked instead: the walk-away is now production's own target
     // price, with every other input to it (rule price, target price, guidance band, conservative and comfort prices) unchanged.
-    const unflag = (o) => { if (!o || typeof o !== 'object') return o; const c = strip(o); delete c.overRule; return c; };
+    const unflag = (o) => { if (!o || typeof o !== 'object') return o; const c = strip(o); delete c.overRule; delete c.walkAwayStressFails; return c; };   // the two new flags are wording, not figures
     let bad = 0, n = 0, same = 0, moved = 0;
     for (let i = 0; i < 3000; i++) {
       const arv = pick(60000, 900000, 1000), ask = pick(20000, arv, 1000), rep = pick(0, 200000, 500);
@@ -402,12 +402,17 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
      'V4a the warning: none at the rule price, one sentence a dollar above it, its own sentence when repairs leave the rule no price, 75% when self-performed');
   // (b) a $1,000 rule price no longer sets the walk-away: ARV 200,000, repairs 139,000, 3 months at 500, target 20,000: (200,000 − 12,000 − 139,000 − 1,500 − 20,000) ÷ 1.02 = 26,960.
   const thin = flip({ ask: 30000, arv: 200000, rep: 139000, hold: 3, cc1: 0.02, cc2: 0.06, carry: 500, target: 20000 });
-  ok(thin.e.maxOffer === 1000 && thin.n.walkAway === 26960 && thin.n.ruleBound === false && thin.n.overRule === true && /walk away above \$26,960, the highest price that still meets your \$20,000 target\.$/.test(F.flipNegoSentence(thin.n, 20000, false))
+  ok(thin.e.maxOffer === 1000 && thin.n.walkAway === 26960 && thin.n.ruleBound === false && thin.n.overRule === true && /walk away above \$26,960, the highest price that still meets your \$20,000 target\./.test(F.flipNegoSentence(thin.n, 20000, false))
      && thin.v.vsub.includes(RULE_OVER('$1,000')), 'V4b a $1,000 rule price: the walk-away is the target price ($26,960) and the rule is a sentence');
   // (c) a target no price can meet: ARV 100,000, repairs 30,000, 6 months at 1,000; a $1 price leaves 57,998.98 against a 60,000 target.
   const far = flip({ ask: 20000, arv: 100000, rep: 30000, hold: 6, cc1: 0.02, cc2: 0.06, carry: 1000, target: 60000 });
-  ok(far.e.maxOffer === 40000 && far.n.userCeiling === null && far.n.noWorkablePrice === true && far.n.overRule === false && far.v.verdict === 'No Workable Price — Walk Away' && /^No purchase price above \$0 meets your \$60,000 minimum-profit target/.test(far.v.vsub),
-     'V4c a target no price can meet keeps "No Workable Price" and its sentence');
+  // RE-PINNED 2026-12-25 (independent review round 13), finding 7: this deal MAKES 100,000 − 6,000 − 20,000 − 30,000 − 400 − 6,000 = 37,600 at the ask. It read
+  // "No Workable Price — Walk Away" beside a funding button. It now says what it makes and that the target is out of reach.
+  ok(far.e.maxOffer === 40000 && far.e.profit === 37600 && far.n.userCeiling === null && far.n.noWorkablePrice === true && far.n.overRule === false && far.v.cls === 'warm' && far.v.verdict === 'Below Your Target at Any Price'
+     && far.v.vsub === 'This deal makes $37,600 at the asking price (est.), but no purchase price above $0 meets your $60,000 target under the current assumptions. If that profit works for you, lower your target; otherwise walk away.',
+     'V4c a profitable deal whose target no price can meet says so, without "walk away" in its headline: ' + far.v.vsub);
+  { const lossFar = F.flipVerdict({ profit: -4000, roi: -3, target: 60000, maxOffer: 40000, marginOfSafety: 'fails', stressedProfit: -9000, self: false, ask: 20000, nego: far.n });
+    ok(lossFar.cls === 'pass' && lossFar.verdict === 'No Workable Price — Walk Away' && /^No purchase price above \$0 meets your \$60,000 minimum-profit target/.test(lossFar.vsub), 'V4c2 a LOSING deal whose target no price can meet keeps "No Workable Price — Walk Away"'); }
   // (d) a call without the negotiation figures (older callers): the rule price is given for reference, never as a limit.
   ok(F.flipVerdict({ profit: 30000, roi: 20, target: 10000, maxOffer: 50000, marginOfSafety: 'tight', stressedProfit: 2000, self: false }).vsub === 'Workable, but profit $30,000 is under DealFit’s $50,000 strong-deal bar (your own target is $10,000). For reference, the 70% rule-of-thumb price is $50,000.',
      'V4d a call without negotiation figures gives the rule price for reference');
@@ -463,6 +468,52 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
     ok(strongFail.cls === 'warm' && /^Workable, but it loses money under the stress test\./.test(strongFail.vsub) && strongIn.cls === 'hot' && !/rule of thumb/.test(strongIn.vsub) && strongOver.cls === 'hot' && strongOver.vsub.endsWith('Verify ARV with comps before committing.' + RULE_NONE),
        'V7h strong still needs the stress test; over the rule of thumb a strong deal stays strong and carries the warning'); }
   ok(!/25000 \|\||\$25K floor|!survives\) \{/.test(finSrc.split('export function flipVerdict')[1].split('\nexport ')[0]), 'V7i no $25,000 test, and no stress-test gate on "not a deal", is left in the verdict');
+
+  // V8 · independent review round 13. Finding 1: a flip SAVED under the earlier rules kept its stored class and headline on the card's
+  // funding button, the copied summary and the shared page. Finding 2: the warnings showed only in the analyzer's sentence.
+  // The record below is stored exactly as the earlier build stored it: profit 300,000 − 18,000 − 196,000 − 45,000 − 3,920 − 4,500 −
+  // 8,333.33 − 6,000 = 18,246.67; stress 285,000 − 17,100 − 196,000 − 49,500 − 3,920 − 5,400 − 10,000 − 6,000 = −2,920; rule 165,000.
+  const OLD = { id: 9001, name: 'Old Rules Fixture', type: 'flip', cls: 'pass', verdict: 'Counter at $160K — Walk Above $165,000', notes: '', date: 'Dec 20, 2026', stats: [],
+    data: { type: 'flip', ask: 196000, arv: 300000, rep: 45000, hold: 5, cc1: 2, cc2: 6, carry: 900, loan: 200000, rate: 0.10, points: 0.03, self: false, target: 15000,
+            cls: 'pass', verdict: 'Counter at $160K — Walk Above $165,000', profit: 18246.67, roi: 28.6, maxOffer: 165000, financed: true, marginOfSafety: 'fails', stressedProfit: -2920 } };
+  const WARN_RULE = 'The price is above the 70% rule of thumb ($165,000), which leaves less cushion.', WARN_STRESS = 'Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about $2,920 (est.).';
+  const lv = F.flipVerdictFromSaved(OLD.data);
+  ok(lv && lv.cls === 'warm' && lv.verdict === 'Dig Deeper & Negotiate' && JSON.stringify(lv.warnings) === JSON.stringify([WARN_RULE, WARN_STRESS]) && lv.vsub.endsWith(WARN_RULE + ' ' + WARN_STRESS),
+     'V8a a flip saved as "not a deal" under the earlier rules derives as "needs review" with its two warnings, as a list and in the sentence');
+  ok(F.flipVerdictFromSaved({ type: 'flip', ask: 289000, arv: 365000, rep: 98000, self: true }) === null && F.flipVerdictFromSaved(null) === null, 'V8b incomplete saved inputs give null (the caller falls back to what is stored)');
+  { const P8 = await import('../docs/src/js/pipeline.js'), pv = P8.liveFlipVerdict(OLD.data);
+    ok(pv && pv.cls === lv.cls && pv.verdict === lv.verdict && pv.vsub === lv.vsub && P8.pctConsistent({ loanMode: 'pct', levPurchase: 85, levRehab: 100, ask: 135000, rep: 50000, loan: 164750 }) === true && P8.pctConsistent({ loanMode: 'pct', levPurchase: 85, levRehab: 100, ask: 135000, rep: 50000, loan: 150000 }) === false,
+       'V8c the Pipeline badge uses that same derivation (and the same percentage-loan check)');
+    ok(/\$\{live && live\.warnings && live\.warnings\.length \? live\.warnings\.map\(w => `<div class="deal-flag" role="note">\$\{escapeHtml\(w\)\}<\/div>`\)\.join\(''\)/.test(pipeSrc), 'V8d the card shows the warnings as its own small notes'); }
+  { const SH = await import('../docs/src/js/share.js'), txt = SH.buildDealSummaryText(OLD);
+    ok(/DIG DEEPER & NEGOTIATE/.test(txt) && !/WALK ABOVE \$165,000|COUNTER AT/.test(txt) && txt.includes('Note: ' + WARN_RULE) && txt.includes('Note: ' + WARN_STRESS) && /70% rule price \(a rule of thumb\): \$165,000/.test(txt),
+       'V8e the copied summary: today\'s headline, the two warnings as notes, no stored walk-away line');
+    const neg = SH.buildDealSummaryText({ ...OLD, data: { ...OLD.data, rep: 250000, maxOffer: -40000 } });
+    ok(/70% rule price \(a rule of thumb\): \$0/.test(neg) && !/\u2212\$40,000|-\$40,000/.test(neg), 'V8f a rule price below $0 is written as $0 in the summary'); }
+  { const SV8 = await import('../docs/src/js/sharedView.js'), html = SV8.buildSharedDealHTML({ name: OLD.name, type: 'flip', cls: 'pass', verdict: OLD.verdict, data: OLD.data });
+    ok(/<div class="deal-badge warm" style="display:inline-block">Dig Deeper &amp; Negotiate<\/div>/.test(html) && !/Walk Above \$165,000/.test(html) && (html.match(/class="shared-warn"/g) || []).length === 2 && html.includes('would lose about $2,920 (est.).'),
+       'V8g the shared page: today\'s badge and class, the two warnings under it, no stored walk-away line');
+    const legacy = SV8.buildSharedDealHTML({ name: 'L', type: 'flip', cls: 'pass', verdict: 'Stored Line', data: { type: 'flip', ask: 289000, arv: 365000 } });
+    ok(/<div class="deal-badge pass" style="display:inline-block">Stored Line<\/div>/.test(legacy) && !/shared-warn/.test(legacy), 'V8h a shared flip without full inputs keeps its stored badge'); }
+  { const CP = await import('../docs/src/js/clearpath.js');
+    const btn = CP.getPipelineFundingButtonHTML(OLD), loss = CP.getPipelineFundingButtonHTML({ ...OLD, cls: 'warm', data: { ...OLD.data, cls: 'warm', ask: 260000 } });
+    ok(typeof btn === 'string' && btn.length > 0 && loss === '', 'V8i the card\'s funding button: shown for the old-rules deal that makes money, hidden for a deal that loses money even if it was stored as "needs review"'); }
+  // Finding 3: the walk-away is not a stress-safe price. Saddlebrooke's (215,686) loses 287 under stress; the base fixture's (203,921) keeps 8,250.
+  { const sad = F.flipNegotiationGuidance({ ask: 289000, arv: 365000, rep: 88000, hold: 5, cc1: 0.02, cc2: 0.05, carry: 2150, loan: 0, rate: 0.10, points: 0.03, self: true, target: 28000 });
+    const base = F.flipNegotiationGuidance({ ask: 250000, arv: 300000, rep: 40000, hold: 6, cc1: 0.02, cc2: 0.05, carry: 1500, loan: 0, rate: 0.10, points: 0.03, self: false, target: 28000 });
+    ok(sad.walkAway === 215686 && sad.walkAwayStressFails === true && F.flipNegoSentence(sad, 28000, true).endsWith('the highest price that still meets your $28,000 target. At that price the stress test would lose money (est.).')
+       && base.walkAway === 203921 && base.walkAwayStressFails === false && F.flipNegoSentence(base, 28000, false).endsWith('your $28,000 target.') && far.n.walkAwayStressFails === false,
+       'V8j the strategy sentence says when the stress test would lose money at the walk-away price, and only then');
+    ok(mainSrc.includes("+ (sc.walkAwayStressFails ? ' At this price the stress test would lose money (est.).' : '')"), 'V8k the negotiation plan\'s walk-away line says the same'); }
+  // Finding 5: no "max offer" headline or tooltip is left.
+  ok(!/Counter at Max Offer/.test(finSrc) && !/max offer/i.test(pipeSrc.replace(/^\s*\/\/.*$/gm, '')) && F.flipVerdict({ profit: -1, roi: -1, target: 20000, maxOffer: 50000, marginOfSafety: 'fails', stressedProfit: -9000, self: false }).verdict === 'No Profit at This Price — Walk Away',
+     'V8l a losing deal with no opening offer is headed "No Profit at This Price — Walk Away"; nothing is called a max offer');
+  // Finding 8: the six faults that passed every suite, each pinned here.
+  ok(flipSrc.includes("document.getElementById('fvtag').textContent   = cls === 'hot' ? 'STRONG SIGNAL' : cls === 'warm' ? 'NEEDS REVIEW' : 'NOT A DEAL';"), 'V8m the analyzer tag: strong / needs review / not a deal, by class');
+  ok(rd('src/js/uwSteps.js').includes("walkAway: nego ? nego.walkAway : null, counter: nego ? nego.counter : null, ruleCeiling: nego ? nego.ruleCeiling : null };"), 'V8n the live panel takes the walk-away from the guidance (never the lower of it and the rule price)');
+  ok(mainSrc.includes("    return '<p>No purchase price above $0 meets your ' + (sc ? fmt(sc.target) : '') + ' minimum-profit target under the current assumptions. Adjust the underwriting only if the numbers truly support it — otherwise walk away.</p>';"), 'V8o the plan\'s no-price message names the target, nothing else');
+  ok(rd('fix-and-flip-calculator/index.html').includes('ROI is at least 15%, and the deal survives the stress test. A price above the 70% rule is flagged as a warning.') && !/must be within the 70% rule|maximum offer is positive/.test(rd('fix-and-flip-calculator/index.html')), 'V8p the landing page states the strongest verdict as the code applies it');
+  ok(gt.includes("why: 'That price is your walk-away price.', ex: () => null },") && !/smaller of|lower of/.test(gt), 'V8q the Guide\'s target entry: that price IS the walk-away price');
 }
 
 console.log(`uwaudit: ${pass} passed, ${fail} failed`);

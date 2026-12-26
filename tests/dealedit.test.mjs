@@ -84,7 +84,8 @@ ok("[GOLDEN] total project cost incl. selling costs is $421,780", g.totalIn + g.
 ok("[GOLDEN] all-cash view labels Price/ARV, not LTV", g.ltvLabel === 'Price / ARV' && !g.financed);
 const sv = finance.flipVerdict({ profit: g.profit, roi: g.roi, target: 40000, maxOffer: g.maxOffer,
   ...finance.computeFlipStress({ ...SB, financed: false, rate: 0.10, points: 0.03, target: 40000 }), self: true });
-ok("[GOLDEN] verdict is the walk-away the app showed live", sv.cls === 'pass' && /Counter at Max Offer/.test(sv.verdict));
+// RE-PINNED 2026-12-25 (independent review round 13), finding 5: the headline of a losing deal with no opening offer no longer says "Max Offer".
+ok("[GOLDEN] verdict is the walk-away the app showed live", sv.cls === 'pass' && sv.verdict === 'No Profit at This Price — Walk Away');
 
 // Engine identity: the stress test IS the engine on haircut inputs — one formula set.
 const stress = finance.computeFlipStress({ ...SB, financed: false, rate: 0.10, points: 0.03, target: 40000 });

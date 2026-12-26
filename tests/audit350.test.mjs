@@ -350,7 +350,8 @@ const strf = await import(JS + 'strFinance.js');
   // 3.5.20 (2026-12-25, evening): the flip law of that day. DealFit warns and the investor decides: no fixed profit floor, the 70% rule
   // and the stress test are warnings, "not a deal" means no profit at the asking price; plus the validation wording and hold note
   // 3.5.21 (2026-12-25, late): DealFit's suggested profit range takes its minimum from the investor's own target when that is lower
-  ok(v.version === '3.5.21' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.21 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.22 (2026-12-26): the BRRRR refinance corrections of the Aspire 05 review (cash needed at refinance, no infinite return, one name, seasoning counted)
+  ok(v.version === '3.5.22' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.22 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a

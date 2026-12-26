@@ -120,8 +120,10 @@ const shSrc = src("docs/src/js/share.js");
 const dealPath = shSrc.slice(shSrc.indexOf('export async function shareDeal'), shSrc.indexOf('// ─── Helpers'));
 ok("[DEFECT-CLOSING] the deal share path contains no sms: protocol", !/['"]sms:/.test(dealPath));
 ok("[DEFECT-CLOSING] the deal share path never calls promptPhoneAndSend", !/promptPhoneAndSend/.test(dealPath));
-ok("[PRESERVATION] buildDealSummaryText is untouched (its 7 pend gates included)",
-   (shSrc.match(/pend\((money|perc|dscrS),/g) || []).length === 7);
+// RE-PINNED 2026-12-26 (Aspire 05, owner ruling: count the rent before the refinance): 7 → 10 pend gates. The three new ones are the
+// BRRRR cash figures that depend on the rent before the refinance, which waits on taxes and insurance (see handoff.test.mjs).
+ok("[PRESERVATION] buildDealSummaryText keeps its 7 pend gates (plus the 3 BRRRR rental-months gates of 2026-12-26)",
+   (shSrc.match(/pend\((money|perc|dscrS),/g) || []).length === 10);
 ok("[PRESERVATION] the share-link RPC is the 0014 one", /rpc\('create_deal_share', \{ p_deal_id: id \}\)/.test(shSrc));
 // "lender" appears only as the pre-existing Email recipient descriptor ("your
 // partner or lender") — a recipient, not a lending claim; the compliance sweep

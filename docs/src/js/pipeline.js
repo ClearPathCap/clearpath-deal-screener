@@ -446,6 +446,8 @@ function pendingDealStats(d) {
   ];
   // BRRRR: only DSCR waits on insurance; the two refinance figures are re-read from the saved analysis (3.5.0, same names).
   const rest = freshDealStats('brrr', d.data || {});
+  // Aspire 05: with months rented before the refinance, the two cash figures depend on that rent, which waits on taxes and insurance too.
+  if ((d.data || {}).waitMonths > 0 && rest) return [{ l: 'DSCR', v: 'Pending' }, ...rest.slice(1).map((s) => (s.l === 'Cash needed at refinance' ? s : { l: s.l === 'Cash back out' ? 'Cash left in deal' : s.l, v: 'Pending' }))];
   return [
     { l: 'DSCR', v: 'Pending' },
     ...(rest ? rest.slice(1) : (Array.isArray(d.stats) ? d.stats.slice(1) : [])),
@@ -502,6 +504,7 @@ function buildBrrrDetail(d) {
   // PIPE-09 (owner phone audit 2026-12-21): a plain title (an all-cash deal is not a "bridge" deal), one name for the cash
   // left in the deal (the analyzer's), and the utilities row with the rental rows instead of between the loan rows.
   const left = cashLeftStat(d.capitalLeft != null ? d.capitalLeft : 0);
+  const cashPend = d.waitMonths > 0 && !!unresolvedInsPresentation('brrr', d);   // Aspire 05: the rent before the refinance waits on taxes and insurance
   return detailSection('BRRRR', [
     (d.city || d.state) ? { l: 'Location', v: escapeHtml([d.city, d.state].filter(Boolean).join(', ')) } : null,   // A1
     { l: 'Purchase price',            v: d.price != null ? fmt(d.price) : '—' },
@@ -510,8 +513,8 @@ function buildBrrrDetail(d) {
     { l: 'All-in cost',               v: d.allInCost != null ? fmt(d.allInCost) : '—' },
     { l: 'Refinance loan',            v: d.refiLoan != null ? fmt(d.refiLoan) : '—' },
     d.cashOut != null ? (({ l, v }) => ({ l, v }))(refiCashStat(d.cashOut)) : { l: 'Cash out at refinance', v: '—' },   // Aspire 05: one name; a shortfall is cash needed
-    { l: left.l,                      v: d.capitalLeft != null ? left.v : '—' },
-    { l: 'Cash recovered',            v: d.cashRecoveredPct != null ? cashRecoveredText(d) : '—' },
+    cashPend ? { l: cashLeftStat(1).l, v: 'Pending' } : { l: left.l, v: d.capitalLeft != null ? left.v : '—' },
+    { l: 'Cash recovered',            v: cashPend ? 'Pending' : d.cashRecoveredPct != null ? cashRecoveredText(d) : '—' },
     { l: 'DSCR',                      v: unresolvedInsPresentation('brrr', d) ? 'Pending' : (d.dscr != null ? d.dscr.toFixed(2) : 'n/a') },
     { l: 'Monthly cash flow',         v: unresolvedInsPresentation('brrr', d) ? 'Pending' : (d.cashFlowMo != null ? fmt(d.cashFlowMo) : '—') },
     { l: 'Owner-paid utilities',      v: fmt(d.util || 0) + '/yr' },

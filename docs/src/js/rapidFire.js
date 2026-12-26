@@ -127,8 +127,8 @@ export const RF_ASSUMPTIONS = {
     { key: 'acqPoints',   label: 'Purchase loan points',                 unit: '%',  def: 2,   financed: true },
     { key: 'buyCost',     label: 'Purchase costs (% of purchase)',       unit: '%',  def: 2 },
     { key: 'holdMonths',  label: 'Rehab time',                           unit: 'mo', def: 6 },
-    // Aspire 05 (review round 15): the refinance waits for the later of the rehab time and the seasoning, and interest and
-    // holding costs run until then. Without this row a rehab time under 6 months changed nothing and the list did not say why.
+    // Aspire 05 (review round 15): the refinance waits for the later of the rehab time and the seasoning; the months in
+    // between count rent against the purchase-loan interest. Without this row the screen could not say which months it used.
     { key: 'season',      label: 'Seasoning before the refinance',       unit: 'mo', def: 6 },
     { key: 'carry',       label: 'Holding cost per month',               unit: '$',  def: 600 },
     { key: 'contingency', label: 'Rehab contingency',                    unit: '%',  def: 15 },

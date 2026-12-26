@@ -103,7 +103,7 @@ export function validateInputs(type, raw) {
     if (oob(raw.acqPoints,   RANGE.points))err('b-acqpoints','Bridge points','must be between 0 and 15.');
     // Aspire 05 review (round 15, note 6): the seasoning months now count, so a slipped digit (120 for 12) costs years of interest.
     if (Number.isFinite(+raw.season) && +raw.season > 24)
-      warn('b-season', 'Seasoning', raw.season + ' months is unusually long — most lenders ask for 12 or fewer. Loan interest and holding costs are counted for the whole wait; check the number.');
+      warn('b-season', 'Seasoning', raw.season + ' months is unusually long — most lenders ask for 12 or fewer. DealFit counts rent and loan interest for the whole wait; check the number.');
   } else if (type === 'str') {
     // STR % fields are whole numbers (validate the raw value before the /100). No
     // points field and no separate loan input — so no flip-style loan-vs-cost check.
@@ -1083,25 +1083,18 @@ export function computeBrrr(inp) {
   // ── Acquisition / all-in basis ──
   const rehabTotal = rehab * (1 + contingencyF);
   const purchCosts = price * ccF;
-  // Aspire 05 (2026-12-26): a lender will not refinance on the after-repair value before the seasoning months are up, so
-  // the refinance happens at the LATER of the rehab period and the seasoning. The purchase loan keeps charging interest,
-  // and the property keeps costing taxes, insurance and utilities, until that month. The seasoning box used to change no
-  // figure at all: a 4-month rehab with 12 months of seasoning counted 4 months of interest. Rent collected while waiting
-  // is not counted, as before (no rent is counted ahead of the refinance). Seasoning at or below the rehab period: unchanged.
-  const monthsToRefi = Math.max(hold, Number.isFinite(season) && season > 0 ? season : 0);
-  const carryTotal = carry * monthsToRefi;
-  const acqInterest = acqLoan > 0 ? acqLoan * (acqRateF / 12) * monthsToRefi : 0;
+  // The all-in cost is the cost of buying and renovating: holding costs and purchase-loan interest for the REHAB months.
+  // (The months between the end of the rehab and the refinance are rental months: see "Renting before the refinance" below.)
+  const carryTotal = carry * hold;
+  const acqInterest = acqLoan > 0 ? acqLoan * (acqRateF / 12) * hold : 0;
   const acqFees = acqLoan > 0 ? acqLoan * acqPointsF : 0;
   const allInCost = price + rehabTotal + purchCosts + carryTotal + acqInterest + acqFees;
-  const cashInvested = allInCost - acqLoan;
 
   // ── Refinance (cash-out takeout) ──
   const refiLoan = arv * refiLtvF;
   const refiCosts = refiLoan * reficostF;
   const acqPayoff = acqLoan;
   const cashOut = refiLoan - acqPayoff - refiCosts;
-  const capitalLeft = cashInvested - cashOut;
-  const cashRecoveredPct = cashInvested > 0 ? (cashOut / cashInvested) * 100 : 0;
 
   // ── Equity ──
   const equityCreated = arv - allInCost;
@@ -1125,6 +1118,26 @@ export function computeBrrr(inp) {
   });
   const cashFlowMo = ib.cashFlowYr / 12;
 
+  // ── Renting before the refinance (Aspire 05, 2026-12-26; owner ruling the same day: count the rent) ──
+  // A lender will not refinance on the after-repair value before the seasoning months are up, so the refinance happens at
+  // the LATER of the rehab period and the seasoning. The seasoning box used to change no figure at all. In the months
+  // between the end of the rehab and the refinance the property is a rental that still carries the purchase loan:
+  //   rent after vacancy, operating costs and the reserve (the deal's own rental figures: NOI − CapEx reserve, per month)
+  //   − purchase-loan interest for those months
+  // = the rental cash flow before the refinance. It is its own figure: it is not refinance cash and not recovered capital.
+  // It lowers (or, when negative, raises) the cash the investor has put in by the refinance. Taxes, insurance and
+  // utilities for those months are inside the rental operating costs, so the rehab-period holding cost is NOT charged
+  // again. ASSUMPTION, disclosed on the result: renting starts the month the rehab is complete.
+  // Seasoning at or below the rehab period: no waiting months, and every figure is exactly as before.
+  const monthsToRefi = Math.max(hold, Number.isFinite(season) && season > 0 ? season : 0);
+  const waitMonths = monthsToRefi - hold;
+  const preRefiRent = waitMonths > 0 ? ((ib.NOI - ib.capexRes) / 12) * waitMonths : 0;
+  const preRefiInterest = waitMonths > 0 && acqLoan > 0 ? acqLoan * (acqRateF / 12) * waitMonths : 0;
+  const preRefiCashFlow = preRefiRent - preRefiInterest;
+  const cashInvested = allInCost - acqLoan - preRefiCashFlow;
+  const capitalLeft = cashInvested - cashOut;
+  const cashRecoveredPct = cashInvested > 0 ? (cashOut / cashInvested) * 100 : 0;
+
   // ── Returns ──
   const capRate = allInCost > 0 ? (ib.NOI / allInCost) * 100 : 0;
   const postRefiCoC = capitalLeft > 0 ? (ib.cashFlowYr / capitalLeft) * 100 : Infinity;
@@ -1136,8 +1149,6 @@ export function computeBrrr(inp) {
   const sArv = arv * 0.95;
   const sRefiLoan = sArv * refiLtvF;
   const sCashOut = sRefiLoan - acqPayoff - sRefiLoan * reficostF;
-  const sCapitalLeft = cashInvested - sCashOut;
-  const sCapitalLeftPct = cashInvested > 0 ? (sCapitalLeft / cashInvested) * 100 : 0;
   const stressVac = band === '5-8'
     ? Math.max(vacF + 0.05, (+inp.units > 0 ? 1 / Number(inp.units) : vacF + 0.05))
     : vacF;
@@ -1156,6 +1167,12 @@ export function computeBrrr(inp) {
     amortYears: refiAmort,
   });
   const stressedDscr = sIb.dscr;
+  // The stressed rent (−5%) also applies to the months rented before the refinance, so the stressed cash invested is a
+  // little higher. No waiting months: sCashInvested is cashInvested exactly, and the stress test is exactly as before.
+  const sPreRefiRent = waitMonths > 0 ? ((sIb.NOI - sIb.capexRes) / 12) * waitMonths : 0;
+  const sCashInvested = allInCost - acqLoan - (sPreRefiRent - preRefiInterest);
+  const sCapitalLeft = sCashInvested - sCashOut;
+  const sCapitalLeftPct = cashInvested > 0 ? (sCapitalLeft / cashInvested) * 100 : 0;
   const stressSurvives = (stressedDscr === null || stressedDscr >= 1.0) && sCapitalLeftPct <= 50;
   const marginOfSafety = !stressSurvives
     ? "fails"
@@ -1204,6 +1221,10 @@ export function computeBrrr(inp) {
     season,
     hold,
     monthsToRefi,
+    waitMonths,
+    preRefiRent,
+    preRefiInterest,
+    preRefiCashFlow,
     targetDscr,
   };
 }

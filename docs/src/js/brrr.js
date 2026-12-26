@@ -126,7 +126,7 @@ export function analyzeBrrr() {
   // cash-on-cash return does not apply. It used to print an infinity sign, even beside a negative annual cash flow.
   const cocText  = m.postRefiCoC === Infinity ? 'n/a (all cash recovered)' : pct(m.postRefiCoC);
   const refiCash = refiCashStat(m.cashOut);
-  const toRefi   = m.monthsToRefi > m.hold;   // the seasoning months, not the rehab period, set the refinance month
+  const waited   = m.waitMonths > 0;   // months rented between the end of the rehab and the refinance (seasoning longer than the rehab)
   const refiRate = (input.refiRate == null ? 7.0 : input.refiRate) + '%';
   const refiLtvPct = input.refiLtv == null ? 75 : input.refiLtv;
   const cont = input.contingency == null ? 15 : input.contingency;
@@ -144,6 +144,9 @@ export function analyzeBrrr() {
   const tStat = taxStatus(input.tax);
   const insP = incomePresentation(tStat, insStatus); // null when income-ready → normal verdict
 
+  // The rent before the refinance depends on taxes and insurance, so while those are missing the cash figures it feeds wait too.
+  const cashPend = !!insP && waited;
+
   elv('brrr-verdict').className = 'verdict ' + (insP ? 'warm' : cls);
   elv('bvtag').textContent   = insP ? insP.tag : cls === 'hot' ? 'STRONG SIGNAL' : cls === 'warm' ? 'NEEDS REVIEW' : 'NOT A DEAL';
   setVerdictLabel(elv('bvlabel'), insP ? insP.label : verdict);
@@ -160,9 +163,11 @@ export function analyzeBrrr() {
   elv('brrr-metrics').innerHTML = buildMetrics([
     { label: 'DSCR (after refinance)', val: insP ? insP.pendingText : dscrText, cls: insP ? 'warn' : m.dscr === null ? 'good' : m.dscr >= 1.25 ? 'good' : m.dscr >= 1.0 ? 'warn' : 'bad', est: true },
     // 3.5.0 (walk-through): "Cash left in deal −$42" in green read as a loss; a negative is cash that came back out.
-    m.capitalLeft < 0 ? { label: 'Cash Back Out', val: fmt(-m.capitalLeft), cls: 'good', est: true }
+    cashPend ? { label: 'Cash Left In Deal', val: insP.pendingText, cls: 'warn', est: true }
+      : m.capitalLeft < 0 ? { label: 'Cash Back Out', val: fmt(-m.capitalLeft), cls: 'good', est: true }
       : { label: 'Cash Left In Deal',   val: fmt(m.capitalLeft),      cls: leftCls, est: true },
     refiCash.needed ? { label: 'Cash Needed at Refinance', val: refiCash.v, cls: 'bad', est: true }
+      : cashPend ? { label: 'Cash Recovered', val: insP.pendingText, cls: 'warn', est: true }
       : { label: 'Cash Recovered',      val: pct(m.cashRecoveredPct), cls: cClass(m.cashRecoveredPct, 75, 40), est: true },
     { label: 'Monthly Cash Flow',   val: insP ? insP.pendingText : fmt(m.cashFlowMo),       cls: insP ? 'warn' : cClass(m.cashFlowMo, 150, 0), est: true },
     { label: 'Stress test',         val: insP ? insP.pendingText : mos.label,               cls: insP ? 'warn' : mos.cls, wide: true, sub: insP ? '' : 'ARV −5%, rent −5%' },
@@ -176,19 +181,28 @@ export function analyzeBrrr() {
     { l: 'Purchase price',                          v: fmt(m.price) },
     { l: 'Rehab + contingency (' + cont + '%)',     v: fmt(m.rehabTotal) },
     { l: 'Purchase costs (' + (input.cc == null ? 2 : input.cc) + '%)', v: fmt(m.purchCosts) },
-    { l: 'Holding costs (' + m.monthsToRefi + ' mo' + (toRefi ? ', until the refinance' : '') + ')', v: fmt(m.carryTotal) },
-    ...(m.acqLoan > 0 ? [{ l: 'Purchase loan interest' + (toRefi ? ' (' + m.monthsToRefi + ' mo)' : '') + ' + points (est.)', v: fmt(m.acqInterest + m.acqFees) }] : []),
+    { l: 'Holding costs (' + (input.hold == null ? 6 : input.hold) + ' mo)', v: fmt(m.carryTotal) },
+    ...(m.acqLoan > 0 ? [{ l: 'Purchase loan interest + points (est.)', v: fmt(m.acqInterest + m.acqFees) }] : []),
     { l: 'All-in cost', v: fmt(m.allInCost), tot: true },
-    { l: m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: fmt(m.cashInvested) },
+    // Aspire 05: the months between the end of the rehab and the refinance are rental months that still carry the purchase
+    // loan. Their cash flow is its own block: it is not refinance cash and not recovered capital.
+    ...(waited ? [
+      { l: '— Renting before the refinance (' + m.waitMonths + ' mo) —', v: '', tot: true },
+      { l: 'Rent after operating costs and reserve (est.)', v: cashPend ? insP.pendingText : fmt(m.preRefiRent) },
+      ...(m.preRefiInterest > 0 ? [{ l: 'Purchase loan interest, those months (est.)', v: neg(m.preRefiInterest) }] : []),
+      { l: 'Rental cash flow before the refinance (est.)', v: cashPend ? insP.pendingText : fmt(m.preRefiCashFlow), tot: true },
+    ] : []),
+    { l: waited ? 'Cash invested, after that rental cash flow' : m.acqLoan > 0 ? 'Cash invested (all-in cost − purchase loan)' : 'Cash invested', v: cashPend ? insP.pendingText : fmt(m.cashInvested) },
     { l: '— Refinance —', v: '', tot: true },
     { l: 'ARV',                                     v: fmt(m.arv) },
     { l: 'New loan at ' + refiLtvPct + '% of ARV (est.)',  v: fmt(m.refiLoan) },
     { l: 'Refinance costs (' + (input.reficost == null ? 3 : input.reficost) + '%)', v: neg(m.refiCosts) },
     ...(m.acqPayoff > 0 ? [{ l: 'Purchase loan paid off (est.)', v: neg(m.acqPayoff) }] : []),
     refiCash.needed ? { l: refiCash.l + ' (est.)', v: refiCash.v, color: 'var(--danger)' } : { l: refiCash.l + ' (est.)', v: refiCash.v },
-    m.capitalLeft < 0 ? { l: 'Cash back out (more than you put in)', v: fmt(-m.capitalLeft), tot: true, color: leftColor }
+    cashPend ? { l: 'Cash left in deal', v: insP.pendingText, tot: true }
+      : m.capitalLeft < 0 ? { l: 'Cash back out (more than you put in)', v: fmt(-m.capitalLeft), tot: true, color: leftColor }
       : { l: 'Cash left in deal', v: fmt(m.capitalLeft), tot: true, color: leftColor },
-    { l: 'Cash recovered',                          v: cashRecoveredText(m) },
+    { l: 'Cash recovered',                          v: cashPend ? insP.pendingText : cashRecoveredText(m) },
     { l: 'Equity created (ARV − all-in cost)',      v: fmt(m.equityCreated) },
     { l: '— Rental, after the refinance —', v: '', tot: true },
     ...((input.util || 0) > 0 ? [{ l: 'Owner-paid utilities', v: neg(input.util) }] : []),
@@ -217,7 +231,8 @@ export function analyzeBrrr() {
     rent, vac: input.vac == null ? BAND_RULES[band].vac : input.vac, tax: input.tax || 0, taxStatus: tStat, ins: input.ins || 0, insStatus, hoa: input.hoa || 0, util: input.util || 0,
     maint: input.maint == null ? BAND_RULES[band].maint : input.maint, pm: selfManage ? 0 : (input.pm == null ? BAND_RULES[band].pm : input.pm),
     capex: capexPct, ptype: input.ptype,
-    monthsToRefi: m.monthsToRefi,   // Aspire 05: the months of interest and holding costs these figures counted (absent on a deal saved earlier)
+    // Aspire 05: the months rented before the refinance and their cash flow (absent on a deal saved earlier, which counted none)
+    monthsToRefi: m.monthsToRefi, waitMonths: m.waitMonths, preRefiRent: m.preRefiRent, preRefiInterest: m.preRefiInterest, preRefiCashFlow: m.preRefiCashFlow,
     rehabTotal: m.rehabTotal, allInCost: m.allInCost, cashInvested: m.cashInvested,
     refiLoan: m.refiLoan, refiCosts: m.refiCosts, cashOut: m.cashOut, capitalLeft: m.capitalLeft,
     cashRecoveredPct: m.cashRecoveredPct, equityCreated: m.equityCreated,

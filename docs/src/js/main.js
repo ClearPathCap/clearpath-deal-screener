@@ -1442,16 +1442,16 @@ function pickerBack() {
 function initNightlyRate() {
   const night = document.getElementById('v-night'), year = document.getElementById('v-rent');
   if (!night || !year || !night.addEventListener) return;
-  let writing = false;
+  let writing = false, ours = false;
   night.addEventListener('input', () => {
     const n = parseComma(night.value);
-    if (String(night.value).trim() === '') return;
-    writing = true;
+    if (String(night.value).trim() === '' && !ours) return;   // emptied: the yearly figure this box wrote goes with it (re-check 18, note 1)
+    writing = true; ours = String(night.value).trim() !== '';
     year.value = n > 0 ? Math.round(n * 365).toLocaleString('en-US') : ''; year.dataset.userEdited = '1'; delete year.dataset.reviewPrefill;
     year.dispatchEvent(new Event('input', { bubbles: true }));
     writing = false;
   });
-  year.addEventListener('input', () => { if (!writing) night.value = ''; });
+  year.addEventListener('input', () => { if (!writing) { night.value = ''; ours = false; } });
   document.getElementById('page-rental')?.addEventListener('focusin', syncNightly);
   document.getElementById('page-rental')?.addEventListener('click', syncNightly);
 }

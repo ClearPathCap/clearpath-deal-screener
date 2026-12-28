@@ -9,7 +9,7 @@ import { computeLtr, ltrVerdict, mosLabel, validateInputs, plausibilityWarnings,
 import { LTR_MARKETS, ALL_MARKETS } from './markets.js';
 import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
 import { buildCpcUrl } from './funding.js';
-import { showBottomLine } from './bottomLine.js';
+import { showBottomLine, showRentSource } from './bottomLine.js';
 import { showInsPlanOffer, usingInsPlan, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure
 import { insuranceStatus, taxStatus, incomePresentation, INS_MISSING, INS_EXPLICIT_ZERO } from './insuranceReadiness.js';
 
@@ -217,6 +217,7 @@ export function analyzeLtr() {
     verdict, cls, hot: cls === 'hot',
   };
   showBottomLine('ltr', lastLtrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
+  showRentSource('ltr', rent);
   showInsPlanOffer('ltr', insStatus === INS_MISSING);   // 3.5.7: Pending on a blank Insurance box → one tap to keep going
 
   const r = elv('ltr-results');

@@ -93,18 +93,20 @@
     </div>
     <div class="header-actions">
       <div class="tier-badge">STARTER</div>
-      <div class="mode-toggle-wrap" title="Guide mode">
+      <div class="mode-toggle-wrap" title="Help">
         <label class="toggle toggle-sm">
-          <input type="checkbox" class="beginner-toggle-input" onchange="toggleGuideMode(this.checked)" aria-label="Toggle Guide mode — plain-English help under each field">
+          <input type="checkbox" class="beginner-toggle-input" onchange="toggleGuideMode(this.checked)" aria-label="Help: plain-English notes under each box">
           <div class="toggle-track"></div>
         </label>
-        <span class="mode-label-beg">Guide</span>
+        <span class="mode-label-beg">Help</span>
       </div>
     </div>
   </div>
 
   <!-- Rapid Fire any-exit v1: the entry card (no fifth tab — the bar holds four). The same card sits at the top of Rentals. -->
-  <button type="button" class="rf-entry" onclick="openRapidFire()"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">Screen a flip, a hold or a short-term rental in seconds</span></button>
+  <button type="button" class="rf-entry" onclick="openRapidFire()"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">New here? Check a flip, a long-term or a short-term rental in seconds</span></button>
+
+  <p class="help-on" id="flip-help-on">Help is on. Tap “Explain” or an underlined word to see what it means.</p>
 
   <!-- item 6: MARKET REGIONS label + 6-slot container -->
   <div class="slabel">Market Regions</div>
@@ -128,7 +130,7 @@
       <div class="field-hint beginner-only">The price you'd pay to buy the property</div>
     </div>
     <div class="field">
-      <label for="f-arv"><span class="pro-only">ARV</span><span class="beginner-only">ARV (after-repair value)</span></label>
+      <label for="f-arv">ARV (after-repair value)</label>
       <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="f-arv" class="has-pfx" placeholder="e.g. 340,000" data-currency></div>
       <div class="field-hint beginner-only">What the property will be worth after all repairs are done</div>
     </div>
@@ -496,19 +498,19 @@
     </div>
     <div class="header-actions">
       <div class="tier-badge">STARTER</div>
-      <div class="mode-toggle-wrap" title="Guide mode">
+      <div class="mode-toggle-wrap" title="Help">
         <label class="toggle toggle-sm">
-          <input type="checkbox" class="beginner-toggle-input" onchange="toggleGuideMode(this.checked)" aria-label="Toggle Guide mode — plain-English help under each field">
+          <input type="checkbox" class="beginner-toggle-input" onchange="toggleGuideMode(this.checked)" aria-label="Help: plain-English notes under each box">
           <div class="toggle-track"></div>
         </label>
-        <span class="mode-label-beg">Guide</span>
+        <span class="mode-label-beg">Help</span>
       </div>
     </div>
   </div>
 
   <!-- Rapid Fire on Rentals (Dan, 2026-12-01): the same card as Fix & Flip's, above the sub-views, for every tier. While a
        rental analyzer holds a Rapid Fire transfer it is also the way back to Rapid Fire (rapidFireView.js openRapidFire). -->
-  <button type="button" class="rf-entry" onclick="openRapidFire('rental')"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">Screen a flip, a hold or a short-term rental in seconds</span></button>
+  <button type="button" class="rf-entry" onclick="openRapidFire('rental')"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">New here? Check a flip, a long-term or a short-term rental in seconds</span></button>
 
   <!-- Rentals sub-toggle: Short-Term | Long-Term | BRRR (SPEC_LTR D6 / SPEC_BRRR B1) -->
   <div class="sub-tabs">
@@ -585,6 +587,14 @@
       <div class="input-wrap"><input type="number" step="any" id="v-down" class="has-sfx" value="20" placeholder="20"><span class="sfx">%</span></div>
       <div class="field-hint beginner-only">DealFit starts at 20%; use the down payment your lender quotes. Clear Path can walk you through your financing options.</div>
     </div>
+  </div>
+  <!-- User test 2026-12-27: people know a nightly rate, not a year's revenue at full occupancy. Fills the box below; not saved. -->
+  <div class="field-row">
+    <div class="field">
+      <label for="v-night">Nightly rate <span>(fills the yearly figure)</span></label>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="v-night" class="has-pfx" placeholder="e.g. 180" data-currency></div>
+    </div>
+    <div class="field"></div>
   </div>
   <div class="field-row">
     <div class="field">
@@ -1651,7 +1661,7 @@
     </div>
 
     <div class="modal-actions" style="margin-top:14px">
-      <button class="btn-cancel" onclick="closeModal('modal-upgrade')">Not Now</button>
+      <button class="btn-cancel" onclick="closeModal('modal-upgrade')">Close</button>
     </div>
   </div>
 </div>

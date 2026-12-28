@@ -10,7 +10,7 @@
 // so navigation never loses, clears or saves anything. The live panel is a preview through the SAME engine
 // (computeFlip / computeFlipStress / flipNegotiationGuidance) with the analyzer's own reading rules; "Analyze" still
 // produces the full result.
-import { computeFlip, computeFlipStress, flipNegotiationGuidance } from './finance.js';
+import { computeFlip, computeFlipStress, flipNegotiationGuidance, MAX_ENTRY } from './finance.js';
 import { parseComma, fmt, pct } from './format.js';
 import { flipZeroEntered } from './flip.js';
 
@@ -21,8 +21,14 @@ function finPending() {
   const m = typeof document !== 'undefined' && document.querySelector ? document.querySelector('input[name="f-fin-method"]:checked') : null;
   return m && m.value === 'amount' ? 'Loan amount not entered — all cash for now' : m && m.value === 'pct' ? 'Percentages not entered — all cash for now' : '';
 }
+// The loan method picked with ALL of its own boxes still blank ('' = nothing is missing). A typed 0 is an answer.
+export function loanLeftEmpty() {
+  const m = document.querySelector('input[name="f-fin-method"]:checked'), blank = (id) => { const e = $(id); return !e || String(e.value).trim() === ''; };
+  return m && m.value === 'pct' && blank('f-lev-p') && blank('f-lev-r') ? 'pct' : m && m.value === 'amount' && blank('f-loan') ? 'amount' : '';
+}
+export const LOAN_NEED = Object.freeze({ pct: 'Enter the percentages, or choose All cash to go on without a loan.', amount: 'Enter the loan amount, or choose All cash to go on without a loan.' });
 export const UW_STEP_MAP = Object.freeze({
-  byId: { 'flip-slots': 1, 'flip-more-prop': 1, 'flip-more-repair': 3, 'flip-more-fin': 4, 'flip-more-costs': 5,
+  byId: { 'flip-help-on': 1, 'flip-slots': 1, 'flip-more-prop': 1, 'flip-more-repair': 3, 'flip-more-fin': 4, 'flip-more-costs': 5,
           'f-target-source': 6, 'f-target-why': 6, 'flip-guide': 6, 'flip-input-errors': 7, 'flip-results': 7 },
   byField: { 'f-ask': 2, 'f-arv': 2, 'f-rep': 3, 'f-target': 6 },
   analyzeButtons: 7,
@@ -68,6 +74,7 @@ export function flipPreview(raw, zero = () => false) {
   const zeroOr = (id, v) => (zero(id) ? 0 : v);
   const ask = parseComma(t('f-ask')), arv = parseComma(t('f-arv')), rep = parseComma(t('f-rep'));
   if (!ask || !arv) return null;
+  if (ask > MAX_ENTRY || arv > MAX_ENTRY || rep > MAX_ENTRY) return null;   // the analyzer refuses these: no preview either
   const hold = +t('f-hold') || 5;
   const cc1 = zeroOr('f-cc1', +t('f-cc1') || 2) / 100, cc2 = (t('f-cc2') === '' ? 6 : zeroOr('f-cc2', +t('f-cc2') || 5)) / 100;   // the analyzer's rule
   const carry = zeroOr('f-carry', parseComma(t('f-carry')) || 900);
@@ -204,12 +211,26 @@ export function initUwSteps({ analyze } = {}) {
     const b = e.target && e.target.closest ? e.target.closest('[data-uw-go]') : null;
     if (!b) return;
     const n = +b.dataset.uwGo;
+    // User test 2026-12-27: a loan was chosen, its boxes were left empty, and Next carried on as if the deal were all cash.
+    if (_active === 4 && n > 4 && loanLeftEmpty()) {
+      const m = loanLeftEmpty(), note = $('f-fin-note'), first = $(m === 'pct' ? 'f-lev-p' : 'f-loan');
+      if (note) { note.dataset.need = m; note.textContent = LOAN_NEED[m]; note.hidden = false; note.classList.add('fin-need'); note.setAttribute('role', 'alert'); }
+      if (first) { try { first.focus(); } catch { /* older engines */ } if (first.scrollIntoView) first.scrollIntoView({ block: 'center' }); }
+      return;
+    }
     if (n === 7 && typeof analyze === 'function') { try { analyze(); } catch { /* the analyzer reports its own errors */ } }
     // Final review D1: if Analyze was refused, show the step holding the first field that needs attention (its message is there).
     const bad = n === 7 ? page.querySelector('[aria-invalid="true"], .field-error') : null;
     const holder = bad && bad.closest ? bad.closest('[data-uw-step]') : null;
     if (holder && String(holder.dataset.uwStep) !== '7' && String(holder.dataset.uwStep) !== '0') {
       uwGoTo(+String(holder.dataset.uwStep).split(' ')[0]);
+      // User test 2026-12-27: the reason was written on the Results step only, so this step looked as if nothing had happened.
+      const why = $(bad.id + '-issue'), field = bad.closest('.field');
+      if (why && field) {
+        let m = field.querySelector('.validation-msg');
+        if (!m) { m = document.createElement('div'); m.className = 'validation-msg'; m.id = bad.id + '-error'; field.appendChild(m); }
+        if (!m.textContent) { m.textContent = why.textContent.replace(/^\W+/, ''); bad.addEventListener('input', () => { m.textContent = ''; }, { once: true }); }
+      }
       try { bad.focus({ preventScroll: false }); } catch { /* older engines */ }
       return;
     }

@@ -780,7 +780,7 @@ console.log('— §N Rapid Fire on Rentals: the permanent card, its return and i
   // otherwise it is an ordinary entry whose Back returns to Rentals as it was left.
   const html = rd('docs/index.html'), mainSrc = rd('docs/src/js/main.js');
   // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): both cards' line now names short-term rentals.
-  const flipCard = '<button type="button" class="rf-entry" onclick="openRapidFire()"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">Screen a flip, a hold or a short-term rental in seconds</span></button>';
+  const flipCard = '<button type="button" class="rf-entry" onclick="openRapidFire()"><span class="rf-entry-title">Rapid Fire</span><span class="rf-entry-sub">New here? Check a flip, a long-term or a short-term rental in seconds</span></button>';   // re-worded 2026-12-27 (user test: "hold" was not understood; the newcomer needed pointing here)
   const rentCard = flipCard.replace('openRapidFire()', "openRapidFire('rental')");
   const rental = html.slice(html.indexOf('<div class="page" id="page-rental">'), html.indexOf('id="rental-view-str"'));
   ok(html.split(flipCard).length === 2 && html.split(rentCard).length === 2 && rental.includes(rentCard)

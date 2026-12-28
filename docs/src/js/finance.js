@@ -67,6 +67,15 @@ export function loanOverArvText(loan, arv) {
   return money(loan) + ' is more than the ARV (' + money(arv) + '), more than the finished property would be worth — check the loan or its percentages, the ARV and the repair budget.';
 }
 
+// User test 2026-12-27: a value of 999,999,999,999,999 was graded "Strong Signal". Dollar boxes over this are refused, not graded.
+export const MAX_ENTRY = 100000000;
+const MONEY_FIELDS = {
+  flip: { ask: ['f-ask', 'Asking price'], arv: ['f-arv', 'ARV'], rep: ['f-rep', 'Repair costs'], loan: ['f-loan', 'Loan amount'], carry: ['f-carry', 'Monthly hold cost'] },
+  ltr:  { price: ['l-price', 'Purchase price'], rentMo: ['l-rent', 'Monthly rent'], tax: ['l-tax', 'Property taxes'], ins: ['l-ins', 'Insurance'], rehab: ['l-rehab', 'Repairs'] },
+  brrr: { price: ['b-price', 'Purchase price'], rehab: ['b-rehab', 'Rehab budget'], arv: ['b-arv', 'ARV'], rent: ['b-rent', 'Monthly rent'], tax: ['b-tax', 'Property taxes'], ins: ['b-ins', 'Insurance'] },
+  str:  { price: ['v-price', 'Purchase price'], revenue: ['v-rent', 'Annual revenue'], tax: ['v-tax', 'Taxes + insurance'], rehab: ['v-rehab', 'Repairs'] },
+};
+
 // type: 'flip' | 'ltr' | 'brrr' | 'str'. raw = the same whole-number/$ values the analyzer read.
 export function validateInputs(type, raw) {
   const errors = [];
@@ -78,6 +87,10 @@ export function validateInputs(type, raw) {
   const ids = NAN_FIELD_IDS[type] || {};
   for (const [k, v] of Object.entries(raw || {})) {
     if (typeof v === 'number' && Number.isNaN(v)) err(ids[k] || k, NAN_FIELD_LABELS[k] || k, 'looks incomplete — finish entering the number.');
+  }
+
+  for (const [k, [field, label]] of Object.entries(MONEY_FIELDS[type] || {})) {
+    if (raw && +raw[k] > MAX_ENTRY) err(field, label, 'is over $100 million, more than DealFit can check. Look for extra digits.');
   }
 
   if (type === 'ltr') {
@@ -583,7 +596,7 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
     cls = 'warm';
     verdict = 'Dig Deeper & Negotiate';
     const miss = profit < hotDollar
-      ? 'profit ' + money(profit) + ' is under DealFit\u2019s ' + money(hotDollar) + ' strong-deal bar' + (target > 0 && target < hotDollar ? ' (your own target is ' + money(target) + ')' : '')
+      ? 'profit ' + money(profit) + ' is under DealFit\u2019s ' + money(hotDollar) + ' strong-deal bar' + (target > 0 && target < hotDollar ? (profit >= target ? ' (it does meet your own ' + money(target) + ' target)' : ' (your own target is ' + money(target) + ')') : '')
       : roi < 15
         ? 'ROI ' + (Math.round(roi * 10) / 10) + '% is under the 15% bar'
         : 'it loses money under the stress test';   // (profit and ROI clear the strong bars here, so the stress test is what is missing)
@@ -923,7 +936,7 @@ export function ltrVerdict(m) {
       // B5: DSCR ≥ 1.0 covers the debt, but the CapEx reserve tips monthly cash flow negative.
       verdict = "Covers Debt — Thin After Reserves";
       vsub = "DSCR " + dscrText + " covers the debt, but it runs about $" + Math.abs(cfMo) +
-             "/mo negative after the CapEx reserve. Finance-and-hold and build a cushion — negotiate price or raise rent to firm it up.";
+             "/mo negative after setting money aside for big repairs. A lower price or a higher rent would build a cushion.";
     } else if (d >= hotDscr && !survives) {
       vsub =
         "DSCR " + dscrText + " clears DealFit's DSCR bar at base case, but a stress test (rent −5%, vacancy +3pts, rate +0.5%) thins the margin of safety. Build in more cushion before treating it as a lock.";
@@ -932,11 +945,11 @@ export function ltrVerdict(m) {
       vsub =
         "Cash-on-cash " + cocText + " is light and cash flow " + money(annualCF) +
         "/yr is below the $6,000 strong bar, but DSCR " + dscrText +
-        " clears DealFit's 1.25 DSCR bar — a finance-and-hold candidate even if it's not a yield play.";
+        " clears DealFit's 1.25 DSCR bar. The rent covers the loan comfortably, so it may suit a long hold more than quick income.";
     } else {
       vsub =
         "DSCR " + dscrText + " covers the debt and it cash-flows $" + cfMo +
-        "/mo, but it misses a HOT bar (DSCR < 1.25, light cash flow, or a thin stress margin). Negotiate price or raise rent to tighten it.";
+        "/mo. That is thinner than a strong deal, which has a DSCR of 1.25 or more, healthy cash flow and room if things slip. A lower price or a higher rent would help.";
     }
   }
   return { cls, verdict, vsub };
@@ -1285,7 +1298,7 @@ export function brrrVerdict(m) {
       // Debt not covered: DSCR < 1.0 (financed) or negative NOI (all-cash). This
       // branch is honest by construction — it is inside hardFail.
       vsub = m.dscr !== null
-        ? "DSCR " + dscrText + " is below 1.0 — rent doesn't cover the refi debt at this structure. Rework the basis, rent, or refi terms."
+        ? "DSCR " + dscrText + " is below 1.0 — the rent doesn't cover the payment on the new loan. Look for a lower price, a higher rent or better refinance terms."
         : "Even all-cash, operating costs exceed income before any debt service — the hold is cash-flow negative on its own. Rework rent or expenses, or walk.";
       if (short > 0) vsub += " Also, " + shortText + ".";
     }
@@ -1309,8 +1322,8 @@ export function brrrVerdict(m) {
     verdict = "Covers Debt — Thin After Reserves";
     vsub =
       "DSCR " + dscrText + " covers the refi debt, but the hold runs about $" +
-      Math.abs(Math.round(cf)) + "/mo negative after the CapEx reserve. Build a cushion — push rent, " +
-      "trim the refi loan, or negotiate the basis to firm it up." +
+      Math.abs(Math.round(cf)) + "/mo negative after setting money aside for big repairs. A higher rent, a smaller " +
+      "refinance loan or a lower price would build a cushion." +
       (short > 0 ? " Also, " + shortText + "." : "");
   } else if (
     (d >= 1.1 && cf >= 0 && rec >= 40) ||

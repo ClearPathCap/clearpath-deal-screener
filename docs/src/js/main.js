@@ -110,7 +110,10 @@ function migrateGuideMode() {
 }
 
 function initGuideMode() {
-  const mode = localStorage.getItem('guideMode') || 'off';
+  // User test 2026-12-27: a first-time visitor met "ARV" with the plain-English notes off and nothing saying they exist. A new
+  // visitor starts with Help on; anyone who has used DealFit on this device keeps what they had.
+  let mode = localStorage.getItem('guideMode');
+  if (!mode) { mode = localStorage.getItem('primaryMarket') || localStorage.getItem('onboardingSkipped') ? 'off' : 'on'; localStorage.setItem('guideMode', mode); }
   const isOn = mode === 'on';
   if (isOn) {
     document.body.classList.add('beginner-mode');
@@ -1222,7 +1225,7 @@ function openMarketPicker(slotIndex, isFirstLaunch, isChange = false) {
     backdrop.dataset.required = 'true';
     if (cancelRow) cancelRow.style.display = 'flex';   // always escapable — never brick the app
     if (cancelBtn) cancelBtn.textContent = 'Skip for now — pick a market later';
-    _pickerSetTitle('Where do you invest?');
+    _pickerSetTitle('Where do you invest?', PICKER_INTRO);
   } else {
     delete backdrop.dataset.required;
     if (cancelRow) cancelRow.style.display = 'flex';
@@ -1273,9 +1276,11 @@ function getPickerStateMap() {
   return map;
 }
 
-function _pickerSetTitle(text) {
+// User test 2026-12-27: the first screen asked a question before saying what the app is for.
+var PICKER_INTRO = 'DealFit shows whether a flip or a rental is worth it before you buy. Pick your state to start with local numbers. You can change it later (on the free plan, once every 30 days).';
+function _pickerSetTitle(text, intro) {
   const nav = document.getElementById('picker-nav');
-  if (nav) nav.innerHTML = `<div class="picker-title" id="picker-headline">${text}</div>`;
+  if (nav) nav.innerHTML = `<div class="picker-title" id="picker-headline">${text}</div>${intro ? `<p class="picker-intro">${intro}</p>` : ''}`;
 }
 function _pickerSetBack(code) {
   const nav = document.getElementById('picker-nav');
@@ -1319,7 +1324,7 @@ function pickerSearch(query) {
   const map = getPickerStateMap();
 
   if (!q) {
-    _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State');
+    _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State', _pickerIsFirst ? PICKER_INTRO : '');
     _pickerRenderStateList(Object.keys(map).sort());
     return;
   }
@@ -1348,7 +1353,7 @@ function pickerSearch(query) {
   // 3. State code prefix — narrows state list, no flat market dump
   const stateMatches = Object.keys(map).filter(s => s.startsWith(q)).sort();
   if (stateMatches.length > 0) {
-    _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State');
+    _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State', _pickerIsFirst ? PICKER_INTRO : '');
     _pickerRenderStateList(stateMatches);
     return;
   }
@@ -1422,8 +1427,29 @@ function pickerBack() {
   _pickerState = null;
   const search = document.getElementById('picker-search');
   if (search) search.value = '';
-  _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State');
+  _pickerSetTitle(_pickerIsFirst ? 'Where do you invest?' : 'Choose a State', _pickerIsFirst ? PICKER_INTRO : '');
   _pickerRenderStateList(Object.keys(getPickerStateMap()).sort());
+}
+
+// ─── Nightly rate → yearly revenue (user test 2026-12-27) ─────────────────────
+// The yearly box stays the one the analysis reads and a saved deal keeps. Typing a nightly rate writes rate × 365 into it;
+// typing in the yearly box (or a deal, a review or a cleared form changing it) empties the nightly one, so the two never disagree.
+function initNightlyRate() {
+  const night = document.getElementById('v-night'), year = document.getElementById('v-rent');
+  if (!night || !year || !night.addEventListener) return;
+  let writing = false;
+  night.addEventListener('input', () => {
+    const n = parseComma(night.value);
+    if (!(n > 0)) return;
+    writing = true;
+    year.value = Math.round(n * 365).toLocaleString('en-US'); year.dataset.userEdited = '1'; delete year.dataset.reviewPrefill;
+    year.dispatchEvent(new Event('input', { bubbles: true }));
+    writing = false;
+  });
+  year.addEventListener('input', () => { if (!writing) night.value = ''; });
+  const sync = () => { if (night.value && Math.round(parseComma(night.value) * 365) !== parseComma(year.value)) night.value = ''; };
+  document.getElementById('page-rental')?.addEventListener('focusin', sync);
+  document.getElementById('page-rental')?.addEventListener('click', sync);
 }
 
 // ─── Rent range hint ──────────────────────────────────────────────────────────
@@ -3055,6 +3081,7 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
   afterOpen: (type) => { if (type === 'flip' && typeof uwShow === 'function') { uwShow(6); try { window.scrollTo(0, 0); } catch { /* not in a browser */ } } },
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
+initNightlyRate();
 renderAllSlots();
 try { initUwSteps({ analyze: () => (window.analyzeFlip || analyzeFlip)() }); } catch (e) { console.warn('Guided steps unavailable:', e); }   // 2026-12-10: seven guided steps / desktop workspace
 renderGuideMarketIntel();   // item 4: build region intel from selected markets
@@ -3695,7 +3722,9 @@ function refreshFinNote() {
   if (derived) _finChosen = derived;
   // Wave 2026-12-13 (DF-UX r1 I2 / r2 N1): a loan method picked with nothing typed yet is analyzed as all cash — say so, and
   // say what to enter, instead of the plain all-cash line (the method and the summary used to disagree).
-  if (none) { const m = derived || _finChosen || 'cash';
+  const m0 = derived || _finChosen || 'cash', need = none && note.dataset && note.dataset.need === m0;   // Next was refused here (uwSteps.js): its message stands until a figure or another choice
+  if (!need) { if (note.dataset) delete note.dataset.need; if (note.classList) note.classList.remove('fin-need'); if (note.removeAttribute) note.removeAttribute('role'); }
+  if (none && !need) { const m = m0;
     note.textContent = m === 'amount' ? 'Enter the loan amount — until you do, this deal is analyzed as all cash.'
       : m === 'pct' ? 'Enter the percentages to estimate the loan — until you do, this deal is analyzed as all cash.'
       : 'All-cash view: the rate and points below are not used until you enter a loan amount or percentages.'; }
@@ -3736,6 +3765,8 @@ function chooseFinMethod(mode) {
   if (mode === 'pct' && !loan.readOnly && String(loan.value).trim() !== '') { _finStash.loan = loan.value; loan.value = ''; fire(loan); }
   if (mode === 'pct' && String(lp.value).trim() === '' && String(lr.value).trim() === '' && (_finStash.p || _finStash.r)) { lp.value = _finStash.p; lr.value = _finStash.r; fire(lp); fire(lr); }
   _finChosen = mode; refreshFinNote();   // the chosen method shows even before a number is typed
+  // User test 2026-12-27: the boxes this choice opens sat behind the button bar. Bring them into view (focus stays on the radios).
+  if (mode !== 'cash') { const box = (mode === 'pct' ? lp : loan).closest('.field-row'); if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   // DF-UX review r1 L2: focus stays on the method radios, so arrow keys keep moving between methods.
 }
 if (typeof window !== 'undefined') window.chooseFinMethod = chooseFinMethod;   // the radios call it inline (no ids: they mirror the loan fields, they are not deal data)

@@ -160,7 +160,6 @@ export async function saveDeal(type, opts = {}) {
   if (!isSignedIn()) {
     // C2: remember WHICH analysis this tap meant to save, so it can finish after sign-in.
     if (!resume) pendingSave.note(type, currentResultFor(type));
-    window.showToast && window.showToast('Create a free account to save deals');
     window.openUpgrade && window.openUpgrade('save');
     return { status: 'refused-auth' };
   }
@@ -755,7 +754,7 @@ function buildFlipEditForm(d) {
       <div class="field-row">
         <div class="field"><label>Asking price</label>
           <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="ask" value="${money(data.ask)}"></div></div>
-        <div class="field"><label>ARV</label>
+        <div class="field"><label>ARV (after-repair value)</label>
           <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" class="has-pfx" data-pe="arv" value="${money(data.arv)}"></div></div>
       </div>
       <div class="field-row">
@@ -934,6 +933,8 @@ export function startDealEdit(id) {
   if (!detail) return;
   detail.innerHTML = buildFlipEditForm(deal);
   card.classList.add('expanded');
+  // User test 2026-12-27: Edit sits at the foot of the card, so the form opened out of sight above it.
+  if (card.scrollIntoView) card.scrollIntoView({ block: 'start' });
 }
 
 // Cancel restores the prior saved values with ZERO mutation: nothing was

@@ -79,7 +79,7 @@ function truthy(label, v) {
   near("LTR-A LTV", m.ltv, 75.0, 0.05);
   const v = ltrVerdict(m);
   eq("LTR-A verdict", v.cls, "warm");
-  truthy("LTR-A DSCR-bridge sub-copy", v.vsub.includes("finance-and-hold"));
+  truthy("LTR-A DSCR-bridge sub-copy", v.vsub.includes("may suit a long hold more than quick income"));   // RE-WORDED 2026-12-27 (first-time user test: "finance-and-hold" and "HOT bar" meant nothing to a newcomer); same rule, same class
   // CPC brokering min: loan 135k ≥ 100k, LTV 75% ≤ 80%, DSCR 1.34 ≥ 1.0 → qualifies
   // (threshold history: $150K → $50K on 6/18 → $100K on 8/10, aligned with CPC's floor).
   eq(
@@ -104,7 +104,7 @@ function truthy(label, v) {
   // B's $4,936 is BELOW it and CoC 6.8% < target, so neither income path to HOT is
   // met → WARM, with the finance-and-hold DSCR bridge sub-copy (DSCR 1.41).
   eq("LTR-B verdict (below $6K floor → WARM)", v.cls, "warm");
-  truthy("LTR-B bridge sub-copy", v.vsub.includes("finance-and-hold"));
+  truthy("LTR-B bridge sub-copy", v.vsub.includes("may suit a long hold more than quick income"));
   eq(
     "LTR-B qualifiesForCpcLtr",
     qualifiesForCpcLtr({ loan: Math.round(m.loan), ltv: m.loan / m.price, dscr: m.dscr }),

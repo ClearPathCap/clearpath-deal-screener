@@ -1,0 +1,62 @@
+// The first-time user test of 2026-12-27 (3.5.24): what a newcomer tripped over, pinned so it does not come back.
+// Presentation and one input limit only: no engine figure, class, threshold or hand-off field changes (tests/finance, dealparity, uwaudit hold those).
+import { readFileSync } from 'node:fs'; import { fileURLToPath } from 'node:url'; import { dirname, join } from 'node:path';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'); const rd = (f) => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n');
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL: ' + m); } };
+const F = await import('../docs/src/js/finance.js'), BL = await import('../docs/src/js/bottomLine.js'), STR = await import('../docs/src/js/strFinance.js');
+const main = rd('docs/src/js/main.js'), html = rd('docs/index.html'), css = rd('docs/src/css/styles.css'), uw = rd('docs/src/js/uwSteps.js'), pipe = rd('docs/src/js/pipeline.js'), cp = rd('docs/src/js/clearpath.js');
+const money = (s) => Number(String(s).replace(/[^0-9.\u2212-]/g, '').replace('\u2212', '-'));
+
+// U1 · Help starts ON for a new visitor and never flips for someone who already uses DealFit here. Runs the shipped routine.
+{ const body = main.match(/function initGuideMode\(\) \{[\s\S]*?\n\}/)[0];
+  const run = (seed) => { const store = { ...seed }, cls = new Set(), box = { checked: null };
+    const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+    const doc = { body: { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, querySelectorAll: () => [box] };
+    new Function('localStorage', 'document', 'guideModeChanged', body + '\ninitGuideMode();')(ls, doc, () => {}); return { on: cls.has('beginner-mode'), box: box.checked, stored: store.guideMode }; };
+  const n = run({}), a = run({ primaryMarket: 'charlotte-nc' }), b = run({ onboardingSkipped: '1' }), off = run({ guideMode: 'off' }), on = run({ guideMode: 'on', primaryMarket: 'x' });
+  ok(n.on && n.box === true && n.stored === 'on', 'U1a a first visit starts with Help on, and remembers it');
+  ok(!a.on && !b.on && a.stored === 'off' && b.stored === 'off', 'U1b someone who chose or skipped a market before keeps Help off');
+  ok(!off.on && on.on, 'U1c an earlier choice always stands');
+  ok((html.match(/<span class="mode-label-beg">Help<\/span>/g) || []).length === 2 && /id="flip-help-on"/.test(html) && /'flip-help-on': 1/.test(uw), 'U1d the switch says Help on both pages, and step 1 says what it does'); }
+
+// U2 · The first screen says what DealFit is for, with the market rule.
+ok(/PICKER_INTRO = 'DealFit shows whether a flip or a rental is worth it before you buy\./.test(main) && /once every 30 days/.test(main) && (main.match(/_pickerSetTitle\([^\n]*PICKER_INTRO/g) || []).length === 4, 'U2 the first-launch sheet carries the one-line purpose on every render of its state list');
+
+// U3 · The Bottom Line adds up: income less monthly cost is what is left.
+{ const m = F.computeLtr({ price: 210000, rentMo: 1900, units: 1, down: 20, vac: 5, tax: 2100, ins: 1500, maint: 5, pm: 8, capex: 5, rate: 7.25, amort: 30, points: 1, cc: 2, target: 8 });
+  const rows = BL.bottomLine('ltr', { ...m, price: 210000 }), get = (re) => rows.find((r) => re.test(r.l));
+  ok(Math.abs(money(get(/^Rent to count on/).v) - money(get(/^Monthly cost/).v) - money(get(/^Left over/).v)) <= 1, 'U3a long-term: rent to count on − monthly cost = left over (within $1 of rounding)');
+  ok(/^\$1,900 a month, less \$95 set aside for empty months$/.test(get(/^Rent to count on/).sub), 'U3b it names the $95 a month kept for empty months: ' + get(/^Rent to count on/).sub);
+  const s = BL.bottomLine('rental', { price: 400000, down: 25, loan: 300000, downAmt: 120000, rent: 80000, occ: 50, noi: 28000, debt: 24000, cashflow: 4000 }), g = (re) => s.find((r) => re.test(r.l));
+  ok(Math.abs(12 * (money(g(/^Income to count on/).v) - money(g(/^Monthly cost/).v)) - money(g(/^Left over/).v)) <= 12, 'U3c short-term: income to count on − monthly cost = what is left');
+  ok(!BL.bottomLine('ltr', { price: 1, loan: 1, EGI: 12000 }).some((r) => /count on/.test(r.l)), 'U3d a record without its rent leaves the row out'); }
+
+// U4 · A rent the person never typed is named beside the answer.
+{ const src = rd('docs/src/js/bottomLine.js'), mk = () => ({ dataset: {}, hidden: false, textContent: '', kids: [], appendChild(k) { this.kids.push(k); }, addEventListener() {}, insertAdjacentElement(_, e) { nodes[e.id] = e; } }); let nodes = {};
+  globalThis.document = { getElementById: (i) => nodes[i] || null, createElement: () => mk() };
+  nodes = { 'b-rent': mk(), 'brrr-verdict': mk() }; BL.showRentSource('brrr', 1757);
+  ok(nodes['brrr-rent-source'] && /This uses \$1,757 a month in rent, DealFit’s starting figure for your market\. You did not enter it\./.test(nodes['brrr-rent-source'].textContent) && !nodes['brrr-rent-source'].hidden, 'U4a an assumed rent is stated with its figure');
+  nodes['b-rent'].dataset.userEdited = '1'; BL.showRentSource('brrr', 1900); ok(nodes['brrr-rent-source'].hidden === true, 'U4b a typed rent clears it');
+  nodes = { 'l-rent': { ...mk(), dataset: { userEdited: '1' } }, 'ltr-verdict': mk() }; BL.showRentSource('ltr', 1900); ok(!nodes['ltr-rent-source'], 'U4c nothing is drawn for a typed rent');
+  delete globalThis.document; ok(/showRentSource\('ltr', rent\)/.test(rd('docs/src/js/ltr.js')) && /showRentSource\('brrr', lastBrrrResult\.rent\)/.test(rd('docs/src/js/brrr.js')) && !/localStorage/.test(src), 'U4d both rental results call it; nothing is stored'); }
+
+// U5 · A chosen loan is not walked past empty; U6 · impossible numbers are refused, not graded.
+{ const U = await import('../docs/src/js/uwSteps.js'); const at = (method, v = {}) => { globalThis.document = { querySelector: () => ({ value: method }), getElementById: (i) => ({ value: v[i] ?? '' }) }; const r = U.loanLeftEmpty(); delete globalThis.document; return r; };
+  ok(at('pct') === 'pct' && at('amount') === 'amount' && at('cash') === '', 'U5a a loan method with nothing entered is caught; all cash is not');
+  ok(at('pct', { 'f-lev-p': '85' }) === '' && at('pct', { 'f-lev-r': '0' }) === '' && at('amount', { 'f-loan': '0' }) === '' && at('amount', { 'f-loan': '150,000' }) === '', 'U5b any figure, a typed 0 included, lets Next go on');
+  ok(/_active === 4 && n > 4 && loanLeftEmpty\(\)/.test(uw) && /choose All cash/.test(U.LOAN_NEED.pct) && /choose All cash/.test(U.LOAN_NEED.amount), 'U5c Next stops there and says both ways on'); }
+{ const big = 999999999999999, e = (t, r) => F.validateInputs(t, r).errors.map((x) => x.field);
+  ok(e('flip', { ask: 185000, arv: big, rep: 50000 }).includes('f-arv') && e('ltr', { price: big, rentMo: 1900 }).includes('l-price') && e('brrr', { price: 1, rehab: 1, arv: big, rent: 1 }).includes('b-arv') && e('str', { price: big, revenue: 1 }).includes('v-price'), 'U6a over $100 million is an error on that box, in all four analyzers');
+  ok(!e('flip', { ask: 100000000, arv: 100000000, rep: 0 }).length, 'U6b exactly $100 million still runs'); }
+
+// U7 · No in-house words in the sentences a person reads first.
+{ const texts = []; for (const dscrRent of [1500, 1700, 1900, 2100, 2300, 2600]) for (const capex of [5, 12]) { const m = F.computeLtr({ price: 210000, rentMo: dscrRent, units: 1, down: 20, vac: 5, tax: 2100, ins: 1500, maint: 5, pm: 8, capex, rate: 7.25, amort: 30, points: 1, cc: 2, target: 8 }); texts.push(F.ltrVerdict(m).vsub); }
+  for (const rent of [1400, 1757, 1950, 2200, 2600]) texts.push(F.brrrVerdict(F.computeBrrr({ price: 120000, rehab: 40000, arv: 250000, rent, units: 1, contingency: 15, acqLoan: 0, hold: 6, carry: 400, cc: 2, refiLtv: 75, refiRate: 7.25, refiAmort: 30, reficost: 3, season: 6, vac: 5, tax: 2000, ins: 1200, maint: 5, pm: 8, capex: 5, targetDscr: 1.25 })).vsub);
+  ok(texts.length === 17 && texts.every((x) => typeof x === 'string' && x.length > 20 && !/HOT bar|yield play|finance-and-hold|the basis|refi debt at this structure/i.test(x)), 'U7 rental and BRRRR sentences carry no "HOT bar", "yield play", "finance-and-hold" or "basis"');
+  ok(!/HOT bar \(|yield play|Finance-and-hold angle|Rework the basis/.test(rd('docs/src/js/finance.js') + rd('docs/src/js/strFinance.js')), 'U7b nor does any other branch'); void STR; }
+
+// U8 · Nightly rate; U9 · the funding button says where it goes; U10 · small things.
+ok(/id="v-night"/.test(html) && /year\.value = Math\.round\(n \* 365\)/.test(main) && /year\.addEventListener\('input', \(\) => \{ if \(!writing\) night\.value = ''; \}\)/.test(main) && !/v-night/.test(rd('docs/src/js/rental.js') + pipe + cp), 'U8 a nightly rate fills the yearly box, typing the yearly box clears it, and it is neither saved nor handed off');
+ok(cp.indexOf('Opens Clear Path Capital’s request form, filled in with this deal. Nothing is submitted until you send it there.') > cp.indexOf('id="${id}-trigger"'), 'U9 the funding button says where it leads before it is tapped');
+ok(/\.pe-fin-switch\{/.test(css) && /card\.scrollIntoView\(\{ block: 'start' \}\)/.test(pipe) && /\.currency-msg:not\(:empty\)~\.validation-msg/.test(css) && />Close<\/button>/.test(html) && !/Create a free account to save deals'/.test(pipe) && !/background:rgba\(10,10,10,\.92\)/.test(css), 'U10 the editor opens at its top with a styled loan switch, one message per box, Close on the account sheet, a solid bottom bar');
+console.log(`usertest: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

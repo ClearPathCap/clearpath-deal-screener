@@ -31,6 +31,8 @@ export function bottomLine(type, data, pending) {
     if (!fin(d.price) || !fin(d.loan)) return [];
     add('Loan needed (est.)', d.loan > 0 ? fmt(d.loan) : 'None, all cash');
     if (fin(d.cashToClose)) add('Cash to close (est.)', fmt(d.cashToClose), (d.loan > 0 ? 'down payment, loan and closing costs' : 'the full price and closing costs') + (d.rehab > 0 ? ', repairs' : ''));
+    // User test 2026-12-27: rent less monthly cost did not equal what is left, because the allowance for empty months was not shown.
+    if (fin(d.EGI) && fin(d.rentYr) && d.rentYr > 0) add('Rent to count on (est.)', fmt(r0(d.EGI / 12)), fmt(r0(d.rentYr / 12)) + ' a month' + (d.rentYr - d.EGI > 0.5 ? ', less ' + fmt(r0((d.rentYr - d.EGI) / 12)) + ' set aside for empty months' : ''));
     if (fin(d.EGI) && fin(d.cashFlowYr) && fin(d.debtYr)) {
       const out = (d.EGI - d.cashFlowYr) / 12, pay = d.debtYr / 12;
       add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(out)), P ? 'waiting on taxes or insurance' : (pay > 0 ? 'loan payment ' + fmt(r0(pay)) + ' + taxes, insurance, upkeep and reserves ' + fmt(r0(out - pay)) : 'taxes, insurance, upkeep and reserves'));
@@ -60,7 +62,7 @@ export function bottomLine(type, data, pending) {
     if (w && cf > -0.5) add('Rental cash flow before the refinance (est.)', cashP ? 'Pending' : fmt(cf), cashP ? 'waiting on taxes or insurance' : 'in the ' + span + '; ' + assume);
     add('Refinance loan (est.)', fmt(d.refiLoan), cashP ? '' : fin(d.capitalLeft) ? (d.capitalLeft < 0 ? fmt(-d.capitalLeft) + ' comes back to you beyond what you put in' : fmt(d.capitalLeft) + ' of your cash stays in the deal') : '');
     if (fin(d.refiDebtYr)) add('Loan payment after the refinance (est.)', fmt(r0(d.refiDebtYr / 12)) + ' a month');
-    if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? 'waiting on taxes or insurance' : 'after the loan payment, taxes, insurance, upkeep and reserves');
+    if (fin(d.cashFlowMo)) add('Left over each month (est.)', P ? 'Pending' : fmt(r0(d.cashFlowMo)), P ? 'waiting on taxes or insurance' : 'after empty months, the loan payment, taxes, insurance, upkeep and reserves');
     return rows;
   }
   // Short-term rental
@@ -73,6 +75,7 @@ export function bottomLine(type, data, pending) {
   if (fin(d.rent) && fin(d.occ) && fin(d.noi) && fin(d.debt)) {
     const occ = d.occ > 0 ? d.occ : 65;   // the analysis's own rule for a blank occupancy box (rental.js)
     const run = (d.rent * occ / 100 - d.noi) / 12, pay = d.debt / 12;
+    add('Income to count on (est.)', fmt(r0(d.rent * occ / 1200)), 'a month, booked ' + r0(occ) + '% of the time');
     add('Monthly cost (est.)', P ? 'Pending' : fmt(r0(run + pay)), P ? 'waiting on taxes' : (pay > 0 ? 'loan payment ' + fmt(r0(pay)) + ' + ' : '') + 'fees, taxes, upkeep and other running costs' + (pay > 0 ? ' ' + fmt(r0(run)) : ''));
   }
   if (fin(d.cashflow)) add('Left over each year (est.)', P ? 'Pending' : fmt(r0(d.cashflow)), P ? '' : 'about ' + fmt(r0(d.cashflow / 12)) + ' a month' + (fin(d.stressedCashflow) ? '; ' + fmt(r0(d.stressedCashflow)) + ' a year if things go worse' : ''));
@@ -93,6 +96,23 @@ export function bottomLineHTML(type, data, pending) {
 // because of it.
 export function bottomLinePending(type, data) {
   try { return !!pendingPresentationFor(type, resultTaxStatus(data), resultInsuranceStatus(data)); } catch { return false; }
+}
+// User test 2026-12-27: a BRRRR was called "Not a deal" on a rent the person never typed and never saw. When the rent is still
+// DealFit's starting figure, the result says so and offers the box. Screen only: nothing is stored and no figure changes.
+export function showRentSource(type, rent) {
+  try {
+    const el = document.getElementById(type === 'ltr' ? 'l-rent' : 'b-rent'), card = document.getElementById(type + '-verdict');
+    if (!el || !card || !card.insertAdjacentElement) return;
+    let line = document.getElementById(type + '-rent-source');
+    const assumed = !(el.dataset && el.dataset.userEdited) && fin(rent) && rent > 0;
+    if (!line) { if (!assumed) return; line = document.createElement('p'); line.id = type + '-rent-source'; line.className = 'rent-source'; card.insertAdjacentElement('afterend', line); }
+    line.hidden = !assumed;
+    if (!assumed) return;
+    line.textContent = 'This uses ' + fmt(rent) + ' a month in rent, DealFit\u2019s starting figure for your market. You did not enter it. ';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Enter the rent';
+    b.addEventListener('click', () => { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); if (el.select) el.select(); });
+    line.appendChild(b);
+  } catch { /* the result screen stands without it */ }
 }
 export function showBottomLine(type, data) {
   try {

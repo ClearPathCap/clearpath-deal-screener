@@ -352,7 +352,8 @@ const strf = await import(JS + 'strFinance.js');
   // 3.5.21 (2026-12-25, late): DealFit's suggested profit range takes its minimum from the investor's own target when that is lower
   // 3.5.22 (2026-12-26): the BRRRR refinance corrections of the Aspire 05 review (cash needed at refinance, no infinite return, one name, seasoning counted)
   // 3.5.23 (2026-12-26): the follow-up wave: needing cash at the refinance is Needs Review, not "not a deal"; the hand-off note, the no-cash-in case and the shared page of a waiting deal read consistently
-  ok(v.version === '3.5.23' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.23 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.24 (2026-12-27): the first-time user test: help on for new visitors, plainer words, the assumed rent named, a Bottom Line that adds up
+  ok(v.version === '3.5.24' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.24 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a
@@ -495,7 +496,7 @@ const strf = await import(JS + 'strFinance.js');
 { const bl = await import(JS + 'bottomLine.js');
   for (const [file, type, v] of [['flip.js', 'flip', 'lastFlipResult'], ['rental.js', 'rental', 'lastRentalResult'], ['ltr.js', 'ltr', 'lastLtrResult'], ['brrr.js', 'brrr', 'lastBrrrResult']]) {
     const s = src('docs/src/js/' + file);
-    ok(new RegExp("  \\};\\n  showBottomLine\\('" + type + "', " + v + "\\);").test(s) && (s.match(/showBottomLine\(/g) || []).length === 1 && /import \{ showBottomLine \} from '\.\/bottomLine\.js';/.test(s),
+    ok(new RegExp("  \\};\\n  showBottomLine\\('" + type + "', " + v + "\\);").test(s) && (s.match(/showBottomLine\(/g) || []).length === 1 && /import \{ showBottomLine(?:, showRentSource)? \} from '\.\/bottomLine\.js';/.test(s),
        'BL2-1 ' + type + ': the block is drawn once, straight after the result is recorded, from that same record');
   }
   // A tiny stand-in page: the tiles element, and a document that can make one more element after it.

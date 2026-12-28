@@ -94,7 +94,7 @@ body,input,select,textarea,button{font-variant-numeric:tabular-nums}
    padding inside the bar. Buttons keep .nav-btn + data-tab, so showPage and
    connectivity.js focus handling are unchanged. */
 .tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:500px;display:flex;
-  padding:0 var(--sp-2) var(--safe-bottom);background:rgba(10,10,10,.92);-webkit-backdrop-filter:saturate(1.4) blur(18px);backdrop-filter:saturate(1.4) blur(18px);
+  padding:0 var(--sp-2) var(--safe-bottom);background:#0a0a0a;
   box-shadow:var(--shadow-bar);z-index:30;transition:transform var(--dur-base) var(--ease-standard)}
 .nav-btn{flex:1;min-height:var(--tabbar-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;background:transparent;border:none;color:var(--text-2);font-family:var(--font);font-size:var(--fs-caption);font-weight:var(--fw-semibold);letter-spacing:var(--tr-label);cursor:pointer;transition:color var(--dur-fast) var(--ease-standard),transform var(--dur-instant) var(--ease-standard)}
 .nav-btn .tab-icon{width:22px;height:22px;flex-shrink:0}
@@ -155,6 +155,7 @@ body.kb-open .tabbar{transform:translate(-50%,100%);visibility:hidden;transition
 .rep-change{margin-top:8px;font-size:13px;line-height:1.45;color:var(--text)}
 .rep-undo{border:none;background:transparent;color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:var(--tap,44px);padding:0 4px}
 .fin-note{margin:-2px 0 8px}
+.fin-need{color:var(--warn);font-weight:600}
 .field.fin-unused .input-wrap{opacity:.55}
 .lev-derived{opacity:.8;font-style:italic}
 .lev-out{margin:-2px 0 8px;color:var(--text)}
@@ -1479,3 +1480,15 @@ body.beginner-mode div.field-hint.pro-only{display:none}
 .legal-topbar{top:var(--safe-top)}
 /* Financing step: a loan above the ARV (handoff 2026-12-24 F1). */
 .fin-warn{color:var(--warn);font-weight:600}.fin-warn[hidden]{display:none}
+/* User test 2026-12-27: the first-launch line, the assumed rent, where the funding button goes, the editor's loan switch, one message per box */
+.picker-intro{font-size:13px;line-height:1.45;color:var(--text-2);margin:4px 0 10px}
+.help-on{display:none;margin:8px 0 14px;font-size:12px;line-height:1.45;color:var(--text-2)}
+body.beginner-mode .uw-on.help-on{display:block}
+.field-hint.fin-need{color:var(--warn)}
+.rent-source{margin:10px 0 12px;padding:10px 12px;font-size:13px;line-height:1.45;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:var(--r-md)}
+.rent-source[hidden]{display:none}
+.rent-source button,.pe-fin-switch{background:none;border:none;padding:8px 0;min-height:36px;font-family:var(--font);font-size:13px;font-weight:600;color:var(--accent);text-decoration:underline;cursor:pointer}
+.pe-fin-switch{display:block}
+.funding-where{font-size:13px;line-height:1.45;color:var(--text);margin-top:8px}
+.currency-msg:not(:empty)~.validation-msg,.validation-msg:not(:empty)~.currency-msg{display:none}
+.deal-card{scroll-margin-top:72px}

@@ -114,7 +114,8 @@ export function strVerdictWithStress(base, stress, ctx) {
     vsub += ' Survives a stress test (' + STR_STRESS_TEXT + ').';
   } else if (cls === 'pass') {
     const near = base.debt > 0 ? base.dscr >= 0.95 : base.cashflow >= 0;
-    verdict = near ? 'Thin Margins — Misses Your Target' : 'Thin Margins — Walk Away';
+    const head = base.cashflow < 0 ? 'Loses Money' : 'Thin Margins';   // user test 2026-12-27: "thin" read as a small profit on a deal that loses money
+    verdict = head + (near ? ' — Misses Your Target' : ' — Walk Away');
     vsub = 'Cash-on-cash of ' + r1(base.coc) + '% misses your ' + ctx.tgtCoc + '% target.';
   }
   if (cls !== 'hot') {

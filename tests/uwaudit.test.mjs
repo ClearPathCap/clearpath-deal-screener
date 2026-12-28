@@ -404,8 +404,8 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   const edge = flip({ ask: 150000, arv: 1000000, rep: 720000, hold: 6, cc1: 0.02, cc2: 0.06, carry: 1500, target: 40000 });
   ok(edge.e.profit === 58000 && edge.e.maxOffer === -20000 && near(edge.s.stressedProfit, -62500, 0.01) && edge.s.marginOfSafety === 'fails' && edge.n.userCeiling === 167647 && edge.n.walkAway === 167647 && edge.n.noWorkablePrice === false && edge.n.overRule === true,
      'V3a figures by hand: profit $58,000, rule −$20,000, stress −$62,500; the walk-away is the target price, $167,647');
-  ok(edge.v.cls === 'warm' && edge.v.verdict === 'Dig Deeper & Negotiate'
-     && edge.v.vsub === 'Workable, but ROI 6.6% is under the 15% bar. The ask is at or below your walk-away price of $167,647 — the highest price that still clears your $40,000 target.' + RULE_NONE + ' Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about $62,500 (est.).',
+  ok(edge.v.cls === 'warm' && edge.v.verdict === 'Meets Your Target — Fails the Stress Test'
+     && edge.v.vsub === 'Profit $58,000 (est.) meets your own $40,000 target. It stays at Needs Review because ROI 6.6% is under the 15% bar. The ask is at or below your walk-away price of $167,647 — the highest price that still clears your $40,000 target.' + RULE_NONE + ' Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about $62,500 (est.).',
      'V3b it is "needs review" with two warnings (the rule of thumb, the stress test), not a walk-away: ' + edge.v.vsub);
 
   // V4 · edges of the rule warning.
@@ -456,8 +456,8 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   //     A 15,000 target works up to (110,000 − 6,600 − 20,000 − 1,800 − 2,000 − 1,800 − 15,000) ÷ 1.02 = 61,568.
   const low = flip({ ask: 55000, arv: 110000, rep: 20000, hold: 4, cc1: 0.02, cc2: 0.06, carry: 450, loan: 60000, target: 15000 });
   ok(near(low.e.profit, 21700, 0.01) && near(low.s.stressedProfit, 13580, 0.01) && low.s.marginOfSafety === 'strong' && low.e.maxOffer === 57000 && low.n.walkAway === 61568, 'V7a figures of the low-priced flip are as worked by hand (profit $21,700, stress $13,580, rule $57,000, target price $61,568)');
-  ok(low.v.cls === 'warm' && low.v.verdict === 'Dig Deeper & Negotiate'
-     && low.v.vsub === 'Workable, but profit $21,700 is under DealFit’s $50,000 strong-deal bar (it does meet your own $15,000 target). The ask is at or below your walk-away price of $61,568 — the highest price that still clears your $15,000 target.',
+  ok(low.v.cls === 'warm' && low.v.verdict === 'Meets Your Target — Weigh the Risk'
+     && low.v.vsub === 'Profit $21,700 (est.) meets your own $15,000 target. DealFit calls a flip strong from $50,000 of profit, so this one stays at Needs Review. The ask is at or below your walk-away price of $61,568 — the highest price that still clears your $15,000 target.',
      'V7b $21,700 against a $15,000 target: "needs review" (it was "not a deal"), no warning needed: ' + low.v.vsub);
   // (b) the same house at 61,500: profit 21,700 − 6,500 × 1.02 = 15,070; above the rule (57,000), inside the target price.
   const low2 = flip({ ask: 61500, arv: 110000, rep: 20000, hold: 4, cc1: 0.02, cc2: 0.06, carry: 450, loan: 60000, target: 15000 });
@@ -491,7 +491,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
             cls: 'pass', verdict: 'Counter at $160K — Walk Above $165,000', profit: 18246.67, roi: 28.6, maxOffer: 165000, financed: true, marginOfSafety: 'fails', stressedProfit: -2920 } };
   const WARN_RULE = 'The price is above the 70% rule of thumb ($165,000), which leaves less cushion.', WARN_STRESS = 'Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about $2,920 (est.).';
   const lv = F.flipVerdictFromSaved(OLD.data);
-  ok(lv && lv.cls === 'warm' && lv.verdict === 'Dig Deeper & Negotiate' && JSON.stringify(lv.warnings) === JSON.stringify([WARN_RULE, WARN_STRESS]) && lv.vsub.endsWith(WARN_RULE + ' ' + WARN_STRESS),
+  ok(lv && lv.cls === 'warm' && lv.verdict === 'Meets Your Target — Fails the Stress Test' && JSON.stringify(lv.warnings) === JSON.stringify([WARN_RULE, WARN_STRESS]) && lv.vsub.endsWith(WARN_RULE + ' ' + WARN_STRESS),
      'V8a a flip saved as "not a deal" under the earlier rules derives as "needs review" with its two warnings, as a list and in the sentence');
   ok(F.flipVerdictFromSaved({ type: 'flip', ask: 289000, arv: 365000, rep: 98000, self: true }) === null && F.flipVerdictFromSaved(null) === null, 'V8b incomplete saved inputs give null (the caller falls back to what is stored)');
   { const P8 = await import('../docs/src/js/pipeline.js'), pv = P8.liveFlipVerdict(OLD.data);
@@ -499,12 +499,12 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
        'V8c the Pipeline badge uses that same derivation (and the same percentage-loan check)');
     ok(/\$\{live && live\.warnings && live\.warnings\.length \? live\.warnings\.map\(w => `<div class="deal-flag" role="note">\$\{escapeHtml\(w\)\}<\/div>`\)\.join\(''\)/.test(pipeSrc), 'V8d the card shows the warnings as its own small notes'); }
   { const SH = await import('../docs/src/js/share.js'), txt = SH.buildDealSummaryText(OLD);
-    ok(/DIG DEEPER & NEGOTIATE/.test(txt) && !/WALK ABOVE \$165,000|COUNTER AT/.test(txt) && txt.includes('Note: ' + WARN_RULE) && txt.includes('Note: ' + WARN_STRESS) && /70% rule price \(a rule of thumb\): \$165,000/.test(txt),
+    ok(/MEETS YOUR TARGET — FAILS THE STRESS TEST/.test(txt) && !/WALK ABOVE \$165,000|COUNTER AT/.test(txt) && txt.includes('Note: ' + WARN_RULE) && txt.includes('Note: ' + WARN_STRESS) && /70% rule price \(a rule of thumb\): \$165,000/.test(txt),
        'V8e the copied summary: today\'s headline, the two warnings as notes, no stored walk-away line');
     const neg = SH.buildDealSummaryText({ ...OLD, data: { ...OLD.data, rep: 250000, maxOffer: -40000 } });
     ok(/70% rule price \(a rule of thumb\): \$0/.test(neg) && !/\u2212\$40,000|-\$40,000/.test(neg), 'V8f a rule price below $0 is written as $0 in the summary'); }
   { const SV8 = await import('../docs/src/js/sharedView.js'), html = SV8.buildSharedDealHTML({ name: OLD.name, type: 'flip', cls: 'pass', verdict: OLD.verdict, data: OLD.data });
-    ok(/<div class="deal-badge warm" style="display:inline-block">Dig Deeper &amp; Negotiate<\/div>/.test(html) && !/Walk Above \$165,000/.test(html) && (html.match(/class="shared-warn"/g) || []).length === 2 && html.includes('would lose about $2,920 (est.).'),
+    ok(/<div class="deal-badge warm" style="display:inline-block">Meets Your Target — Fails the Stress Test<\/div>/.test(html) && !/Walk Above \$165,000/.test(html) && (html.match(/class="shared-warn"/g) || []).length === 2 && html.includes('would lose about $2,920 (est.).'),
        'V8g the shared page: today\'s badge and class, the two warnings under it, no stored walk-away line');
     const legacy = SV8.buildSharedDealHTML({ name: 'L', type: 'flip', cls: 'pass', verdict: 'Stored Line', data: { type: 'flip', ask: 289000, arv: 365000 } });
     ok(/<div class="deal-badge pass" style="display:inline-block">Stored Line<\/div>/.test(legacy) && !/shared-warn/.test(legacy), 'V8h a shared flip without full inputs keeps its stored badge'); }

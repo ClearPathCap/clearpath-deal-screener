@@ -574,8 +574,8 @@ ok("[G1] unreachable target renders No Workable Price — Walk Away",
    /No Workable Price — Walk Away/.test(listHtml));
 // RE-PINNED 2026-12-25 (owner rulings of that day: the 70/75% rule and the stress test are warnings; the walk-away is the price that meets the investor's own target).
 // The G2 deal makes money at the ask and loses under the stress test: it is "needs review" now, still with no manufactured counter.
-ok("[G2] ask at/below the walk-away: 'Dig Deeper & Negotiate', no manufactured counter",
-   pipeline.liveFlipVerdict(G2DEAL.data).cls === 'warm' && pipeline.liveFlipVerdict(G2DEAL.data).verdict === 'Dig Deeper & Negotiate' && /Dig Deeper (&amp;|&) Negotiate/.test(listHtml) &&
+ok("[G2] ask at/below the walk-away: it meets the target and fails the stress test, no manufactured counter",
+   pipeline.liveFlipVerdict(G2DEAL.data).cls === 'warm' && pipeline.liveFlipVerdict(G2DEAL.data).verdict === 'Meets Your Target — Fails the Stress Test' && /Meets Your Target — Fails the Stress Test/.test(listHtml) &&
    !/Counter at \$1[0-9]{2}K — Walk Above \$1[0-9]{2},[0-9]{3}[\s\S]{0,80}G2 Fixture/.test(listHtml));
 ok("[GRACEFUL] legacy data without full inputs falls back to the stored text unchanged",
    /Legacy Stored Verdict/.test(listHtml));

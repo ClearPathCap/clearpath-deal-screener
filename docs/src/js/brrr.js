@@ -11,7 +11,7 @@ import { maybeShowFundingButton, addressHandoff } from './clearpath.js';
 import { buildCpcUrl } from './funding.js';
 import { insuranceStatus, taxStatus, incomePresentation } from './insuranceReadiness.js';
 import { ltrRegionalFor } from './ltr.js';
-import { showBottomLine, showRentSource } from './bottomLine.js';
+import { showBottomLine, showAssumed } from './bottomLine.js';
 import { refiCashStat, cashRecoveredText, moText, noCashIn } from './dealStats.js';
 import { showInsPlanOffer, refreshInsPlan } from './insPlan.js';   // 3.5.7: one-tap insurance planning figure
 
@@ -246,7 +246,7 @@ export function analyzeBrrr() {
     verdict, cls, hot: cls === 'hot',
   };
   showBottomLine('brrr', lastBrrrResult);   // 3.5.4: loan, cash, monthly cost and what is left, in plain words
-  showRentSource('brrr', lastBrrrResult.rent);
+  showAssumed('brrr', lastBrrrResult.rent);
   showInsPlanOffer('brrr', insStatus === 'missing');   // 3.5.7: Pending on a blank Insurance box → one tap to keep going
 
   const r = elv('brrr-results');

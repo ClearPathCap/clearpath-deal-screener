@@ -247,8 +247,8 @@
   <div class="field-row" id="f-fin-amount-row">
     <div class="field">
       <label for="f-loan">Loan amount</label>
-      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="f-loan" class="has-pfx" placeholder="optional" data-currency></div>
-      <div class="field-hint beginner-only">Leave blank for an all-cash view. Enter a loan to see true LTV/LTC and financing cost.</div>
+      <div class="input-wrap"><span class="pfx">$</span><input type="text" inputmode="numeric" id="f-loan" class="has-pfx" placeholder="e.g. 150,000" data-currency></div>
+      <div class="field-hint beginner-only">The amount you expect to borrow. The result shows what it costs.</div>
     </div>
   </div>
   <div class="field-row" id="f-fin-pct-row">
@@ -384,7 +384,7 @@
       <label for="f-ptype">Property type <span>(optional)</span></label>
       <select id="f-ptype">
         <option value="">Not specified</option>
-        <option value="SFR">SFR (Single Family Residence)</option>
+        <option value="SFR">Single-family (SFR)</option>
         <option value="2–4 Unit">2–4 units (duplex, triplex, fourplex)</option>
         <option value="5–8 Unit">5–8 units (small multifamily)</option>
         <option value="9+ Unit">9+ units (multifamily)</option>
@@ -460,13 +460,13 @@
     </div>
 
     <div class="slabel">Save This Deal</div>
+    <div class="field full" style="margin-bottom:10px">
+      <label for="flip-notes">Notes <span>(optional)</span></label>
+      <textarea id="flip-notes" placeholder="Scope notes, seller info, renovation plan..."></textarea>
+    </div>
     <div class="save-row">
       <input type="text" id="flip-deal-name" aria-label="Deal name" placeholder="Deal name e.g. 412 Oak St">
       <button class="btn-save" id="flip-save-btn" onclick="saveDeal('flip')">Save</button>
-    </div>
-    <div class="field full" style="margin-top:6px">
-      <label for="flip-notes">Notes <span>(optional)</span></label>
-      <textarea id="flip-notes" placeholder="Scope notes, seller info, renovation plan..."></textarea>
     </div>
     <div class="save-confirm" id="flip-save-confirm">Deal saved to pipeline!</div>
 
@@ -563,7 +563,7 @@
       <label for="v-ptype">Property type <span>(optional)</span></label>
       <select id="v-ptype">
         <option value="">Not specified</option>
-        <option value="SFR">SFR (Single Family Residence)</option>
+        <option value="SFR">Single-family (SFR)</option>
         <option value="2–4 Unit">2–4 units (duplex, triplex, fourplex)</option>
         <option value="5–8 Unit">5–8 units (small multifamily)</option>
         <option value="9+ Unit">9+ units (multifamily)</option>
@@ -716,13 +716,13 @@
     <div class="breakdown"><div class="btitle">Income &amp; Expense Breakdown</div><div id="rental-breakdown"></div></div>
 
     <div class="slabel">Save This Deal</div>
+    <div class="field full" style="margin-bottom:10px">
+      <label for="rental-notes">Notes <span>(optional)</span></label>
+      <textarea id="rental-notes" placeholder="HOA rules, seasonality notes, listing strategy..."></textarea>
+    </div>
     <div class="save-row">
       <input type="text" id="rental-deal-name" aria-label="Deal name" placeholder="Deal name e.g. 3BR Cabin Gatlinburg">
       <button class="btn-save" id="rental-save-btn" onclick="saveDeal('rental')">Save</button>
-    </div>
-    <div class="field full" style="margin-top:6px">
-      <label for="rental-notes">Notes <span>(optional)</span></label>
-      <textarea id="rental-notes" placeholder="HOA rules, seasonality notes, listing strategy..."></textarea>
     </div>
     <div class="save-confirm" id="rental-save-confirm">Deal saved to pipeline!</div>
 
@@ -785,7 +785,7 @@
       <div class="field">
         <label for="l-units">Units</label>
         <div class="input-wrap"><input type="number" id="l-units" class="has-sfx" value="1" min="1" placeholder="1"><span class="sfx">#</span></div>
-        <div class="field-hint">1–4 = standard DSCR · 5–8 = small multifamily DSCR · 9+ = manual CPC review.</div>
+        <div class="field-hint">1–4 = standard DSCR · 5–8 = small multifamily DSCR · 9+ = reviewed by Clear Path Capital by hand.</div>
       </div>
       <div class="field"></div>
     </div>
@@ -804,7 +804,7 @@
       <div class="field">
         <label for="l-ptype">Property type</label>
         <select id="l-ptype">
-          <option value="SFR">SFR (Single Family Residence)</option>
+          <option value="SFR">Single-family (SFR)</option>
           <option value="2–4 Unit">2–4 units (duplex, triplex, fourplex)</option>
           <option value="5–8 Unit">5–8 units (small multifamily)</option>
           <option value="9+ Unit">9+ units (multifamily)</option>
@@ -916,13 +916,13 @@
       <div class="breakdown"><div class="btitle">Income &amp; DSCR Breakdown</div><div id="ltr-breakdown"></div></div>
 
       <div class="slabel">Save This Deal</div>
+      <div class="field full" style="margin-bottom:10px">
+        <label for="ltr-notes">Notes <span>(optional)</span></label>
+        <textarea id="ltr-notes" placeholder="Lease status, tenant, condition, rent comps..."></textarea>
+      </div>
       <div class="save-row">
         <input type="text" id="ltr-deal-name" aria-label="Deal name" placeholder="Deal name e.g. 3BR Rental Memphis">
         <button class="btn-save" id="ltr-save-btn" onclick="saveDeal('ltr')">Save</button>
-      </div>
-      <div class="field full" style="margin-top:6px">
-        <label for="ltr-notes">Notes <span>(optional)</span></label>
-        <textarea id="ltr-notes" placeholder="Lease status, tenant, condition, rent comps..."></textarea>
       </div>
       <div class="btn-row">
         <button class="btn-secondary" onclick="clearNewDeal('ltr')">Clear &amp; New Deal</button>
@@ -1008,7 +1008,7 @@
       <div class="field">
         <label for="b-ptype">Property type</label>
         <select id="b-ptype">
-          <option value="SFR">SFR (Single Family Residence)</option>
+          <option value="SFR">Single-family (SFR)</option>
           <option value="2–4 Unit">2–4 units (duplex, triplex, fourplex)</option>
           <option value="5–8 Unit">5–8 units (small multifamily)</option>
           <option value="9+ Unit">9+ units (multifamily)</option>
@@ -1124,7 +1124,7 @@
       <div class="field">
         <label for="b-units">Units</label>
         <div class="input-wrap"><input type="number" id="b-units" class="has-sfx" value="1" min="1" placeholder="1"><span class="sfx">#</span></div>
-        <div class="field-hint">1–4 = standard DSCR · 5–8 = small multifamily DSCR · 9+ = manual CPC review.</div>
+        <div class="field-hint">1–4 = standard DSCR · 5–8 = small multifamily DSCR · 9+ = reviewed by Clear Path Capital by hand.</div>
       </div>
     </div>
 
@@ -1145,13 +1145,13 @@
       <div class="breakdown"><div class="btitle">BRRRR Breakdown</div><div id="brrr-breakdown"></div></div>
 
       <div class="slabel">Save This Deal</div>
+      <div class="field full" style="margin-bottom:10px">
+        <label for="brrr-notes">Notes <span>(optional)</span></label>
+        <textarea id="brrr-notes" placeholder="Rehab scope, ARV comps, refi lender, seasoning..."></textarea>
+      </div>
       <div class="save-row">
         <input type="text" id="brrr-deal-name" aria-label="Deal name" placeholder="Deal name e.g. BRRRR 77 Birch St">
         <button class="btn-save" id="brrr-save-btn" onclick="saveDeal('brrr')">Save</button>
-      </div>
-      <div class="field full" style="margin-top:6px">
-        <label for="brrr-notes">Notes <span>(optional)</span></label>
-        <textarea id="brrr-notes" placeholder="Rehab scope, ARV comps, refi lender, seasoning..."></textarea>
       </div>
       <div class="btn-row">
         <button class="btn-secondary" onclick="clearNewDeal('brrr')">Clear &amp; New Deal</button>
@@ -1174,12 +1174,12 @@
       </div>
     </div>
   </div>
-  <p class="rf-lede">Screen a deal as a flip, a hold or a short-term rental in seconds. Estimates only.</p>
+  <p class="rf-lede">Screen a deal as a flip, a long-term or a short-term rental in seconds. Estimates only.</p>
 
   <fieldset class="rf-seg rf-seg3">
     <legend class="sr-only">Exit strategy</legend>
     <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-flip" value="flip" checked onchange="rfSetStrategy('flip')"><span>Fix &amp; Flip</span></label>
-    <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-hold" value="hold" onchange="rfSetStrategy('hold')"><span>Hold</span></label>
+    <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-hold" value="hold" onchange="rfSetStrategy('hold')"><span>Long-Term</span></label>
     <label class="rf-opt"><input type="radio" name="rf-strategy" id="rf-s-str" value="str" onchange="rfSetStrategy('str')"><span>Short-Term</span></label>
   </fieldset>
   <label class="rf-brrrr" id="rf-brrrr-wrap" hidden><input type="checkbox" id="rf-brrrr" onchange="rfSetBrrrr(this.checked)"> Refinance after rehab (BRRRR)</label>
@@ -1403,7 +1403,7 @@
       </div>
       <div class="guide-item">
         <div class="gi-label">More terms, right where you use them</div>
-        <div class="gi-note">Turn on Guide (top right) and tap any underlined term in a calculator — vacancy, CapEx, seasoning, contingency, margin of safety and more — for a short explanation with your deal's own numbers.</div>
+        <div class="gi-note">Turn on Help (top right of Fix &amp; Flip and Rentals) and tap any underlined term in a calculator — vacancy, CapEx, seasoning, contingency, margin of safety and more — for a short explanation with your deal's own numbers.</div>
       </div>
     </div>
 
@@ -1566,7 +1566,7 @@
 <div class="modal-backdrop" id="modal-upgrade">
   <div class="modal modal-upgrade" id="upgrade-modal-body" role="dialog" aria-modal="true" aria-labelledby="upgrade-modal-title">
     <h3 id="upgrade-modal-title">Upgrade Your Plan</h3>
-    <p id="upgrade-subhead" style="margin-bottom:12px">Paid plans unlock real market data for the markets you invest in. Request financing on any DealFit plan.</p>
+    <p id="upgrade-subhead" style="margin-bottom:12px">Paid plans add local benchmarks for more of your markets. Cancel any time and keep the plan to the end of the month you paid for. Request financing on any DealFit plan.</p>
     <!-- D-1 P1-B: when the account block leads (signed-out), the paid framing
          sentence moves here so the "Request financing on any DealFit plan." statement
          still sits with the plans it qualifies. Hidden in the signed-in view,

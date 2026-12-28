@@ -578,7 +578,7 @@ export function flipFirstLookModel({ used, raw = {}, defaults = {}, userEdited =
   if (!String(state || '').trim()) missing.push('state');
   if (!String(ptype || '').trim()) missing.push('property type');
   const missingText = missing.length
-    ? 'Not yet provided (does not change these numbers): ' + missing.join(', ') + '. You can add them under Property details; they travel with a saved deal and a funding hand-off.'
+    ? 'Optional, not entered: ' + missing.join(', ') + '. A city and state can adjust the tax estimate slightly. You can add them under Property details; they travel with a saved deal and a funding hand-off.'
     : '';
   return { items, assumed, lead: parts.join(' '), missingText };
 }

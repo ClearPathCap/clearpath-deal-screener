@@ -1932,7 +1932,7 @@ document.querySelectorAll('.modal-backdrop').forEach(m => {
 // BOTH modal views — as the subhead when the plans lead, and as the plans'
 // lead-in when the free account leads.
 const PAID_PLANS_LEAD =
-  'Paid plans unlock real market data for the markets you invest in. Request financing on any DealFit plan.';
+  'Paid plans add local benchmarks for more of your markets. Cancel any time and keep the plan to the end of the month you paid for. Request financing on any DealFit plan.';
 
 // D-1 P1-B — state→presentation mapping for the one shared modal, in the style
 // of authChipUI: pure, no DOM, exhaustively testable.
@@ -3053,7 +3053,7 @@ initCurrencyInputs();
 // DF-P1 (re-verification N1): the flip rate, points and buying / selling costs
 // are listed too, so a keystroke during a saved-deal review makes them the
 // user's own in the quick read. No preset or default writer reads their marks.
-['l-down','l-vac','l-pm','l-maint','l-capex','b-vac','b-pm','b-maint','b-capex','f-hold','f-rate','f-points','f-cc1','f-cc2','v-occ','v-down','v-mgmt'].forEach(id => {
+['l-down','l-vac','l-pm','l-maint','l-capex','l-rate','b-contingency','b-hold','b-refiltv','v-util','b-vac','b-pm','b-maint','b-capex','f-hold','f-rate','f-points','f-cc1','f-cc2','v-occ','v-down','v-mgmt'].forEach(id => {
   const el = document.getElementById(id);
   if (!el) return;
   if (el.value !== '' && el.value !== (el.defaultValue == null ? '' : String(el.defaultValue))) el.dataset.userEdited = '1';
@@ -3741,7 +3741,7 @@ var _finChosen = null;   // var: hoisted, so refreshFinNote can run before this 
 function finMethodSync(mode, loanAmt) {
   for (const r of document.querySelectorAll('input[name="f-fin-method"]')) { r.checked = r.value === mode; const l = r.closest ? r.closest('.fin-opt') : null; if (l && l.classList) l.classList.toggle('is-on', r.checked); }
   const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
-  show('f-fin-amount-row', mode !== 'cash'); show('f-fin-pct-row', mode === 'pct');
+  show('f-fin-amount-row', mode === 'amount' || (mode === 'pct' && loanAmt > 0)); show('f-fin-pct-row', mode === 'pct');
   // FF-13 (owner audit 2026-12-21): the two loan explainers belong to the loan fields; in the all-cash view they were two
   // "Explain" links stacked with nothing between them.
   show('f-fin-explain', mode === 'pct'); show('f-fin-modes-note', mode !== 'cash');

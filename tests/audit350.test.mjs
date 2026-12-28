@@ -84,9 +84,9 @@ const strf = await import(JS + 'strFinance.js');
   const money = (n) => (n < 0 ? '\u2212' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('en-US');
   const ctx = { tgtCoc: 6, occPct: 51, occHighPct: 63, priceForTarget: p, price: 420000, money };
   const v = strf.strVerdictWithStress(bj, sj, ctx);
-  ok(v.cls === 'pass' && v.verdict === 'Thin Margins — Misses Your Target' && v.vsub === 'Cash-on-cash of \u22120.2% misses your 6% target. Cash-on-cash reaches your 6% target at about ' + money(p) + ' (est.), with every other figure as entered.'
+  ok(v.cls === 'pass' && v.verdict === 'Loses Money — Misses Your Target' && v.vsub === 'Cash-on-cash of \u22120.2% misses your 6% target. Cash-on-cash reaches your 6% target at about ' + money(p) + ' (est.), with every other figure as entered.'
      && !/significantly/.test(v.vsub), 'STR-14c a near miss reads "Misses Your Target", names the price that works and no longer says "negotiate price down significantly": ' + v.vsub);
-  ok(strf.strVerdictWithStress({ ...bj, dscr: 0.5 }, sj, ctx).verdict === 'Thin Margins — Walk Away', 'STR-14d a deal far from covering its debt still reads "Walk Away"');
+  ok(strf.strVerdictWithStress({ ...bj, dscr: 0.5 }, sj, ctx).verdict === 'Loses Money — Walk Away' && strf.strVerdictWithStress({ ...bj, cashflow: 100 }, sj, ctx).verdict === 'Thin Margins — Misses Your Target', 'STR-14d a deal far from covering its debt still reads "Walk Away"');
   // A deal that is Strong at the investor's numbers but loses money under stress is not shown as Strong.
   const k = { price: 250000, rent: 57000, down: 0.2, occ: 0.65, mgmt: 0.03, pm: 0.20, tax: 5500, maint: 3000, furnish: 15000, tgtCoc: 6, interestRate: 0.0675, util: 0, hoa: 0, rehab: 0, points: 0.01, cc: 0.02 };
   const bk = strf.computeStr(k), sk = strf.computeStrStress(k), vk = strf.strVerdictWithStress(bk, sk, { ...ctx, occPct: 65, occHighPct: null, priceForTarget: strf.strPriceForTarget(k), price: 250000 });
@@ -360,7 +360,7 @@ const strf = await import(JS + 'strFinance.js');
 //    result with no funding button, and the Terms summary and hidden-address sentence) ─────────────────────────────────────────────
 {
   const mn = src("docs/src/js/main.js"), cp = src("docs/src/js/clearpath.js"), terms = src("docs/terms.html");
-  const LEAD = "Paid plans unlock real market data for the markets you invest in. Request financing on any DealFit plan.";
+  const LEAD = "Paid plans add local benchmarks for more of your markets. Cancel any time and keep the plan to the end of the month you paid for. Request financing on any DealFit plan.";
   ok(html.includes(">" + LEAD + "</p>") && mn.includes("\x27" + LEAD + "\x27;") && !/funding stays free/i.test(html + mn + terms),
      "358-1 the plans sentence reads \"Request financing on any DealFit plan.\" in the page and in the sign-in sheet, and the old clause is gone");
   const RATE = "Rates and costs are planning estimates. Actual lender terms may vary.";
@@ -447,7 +447,7 @@ const strf = await import(JS + 'strFinance.js');
      && /try \{ initInsPlan\(\); \}/.test(mn) && /if \(typeof refreshInsPlan === 'function'\) refreshInsPlan\(type\);/.test(mn) && /refreshInsPlan\('ltr'\);/.test(ltr) && /refreshInsPlan\('brrr'\);/.test(brrr),
      '357-10 both forms carry the note line, both result screens make the offer, and the Long-Term breakdown labels the figure as a planning figure');
   const ir = src('docs/src/js/insuranceReadiness.js');
-  ok(/if \(ins == null\) return INS_MISSING;/.test(ir) && /label: 'Add Insurance to Complete the DSCR'/.test(ir) && !/insPlan/.test(ir),
+  ok(/if \(ins == null\) return INS_MISSING;/.test(ir) && /label: 'Add Insurance to Finish the Answer'/.test(ir) && !/insPlan/.test(ir),
      '357-11 a blank Insurance box is still unknown and still Pending: the readiness rules are untouched');
 }
 
@@ -496,7 +496,7 @@ const strf = await import(JS + 'strFinance.js');
 { const bl = await import(JS + 'bottomLine.js');
   for (const [file, type, v] of [['flip.js', 'flip', 'lastFlipResult'], ['rental.js', 'rental', 'lastRentalResult'], ['ltr.js', 'ltr', 'lastLtrResult'], ['brrr.js', 'brrr', 'lastBrrrResult']]) {
     const s = src('docs/src/js/' + file);
-    ok(new RegExp("  \\};\\n  showBottomLine\\('" + type + "', " + v + "\\);").test(s) && (s.match(/showBottomLine\(/g) || []).length === 1 && /import \{ showBottomLine(?:, showRentSource)? \} from '\.\/bottomLine\.js';/.test(s),
+    ok(new RegExp("  \\};\\n  showBottomLine\\('" + type + "', " + v + "\\);").test(s) && (s.match(/showBottomLine\(/g) || []).length === 1 && /import \{ showBottomLine(?:, showAssumed)? \} from '\.\/bottomLine\.js';/.test(s),
        'BL2-1 ' + type + ': the block is drawn once, straight after the result is recorded, from that same record');
   }
   // A tiny stand-in page: the tiles element, and a document that can make one more element after it.

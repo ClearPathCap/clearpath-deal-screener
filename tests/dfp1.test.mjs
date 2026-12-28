@@ -157,7 +157,7 @@ const item = (m, k) => m.items.find(i => i.key === k);
      'B13 a NOT A DEAL verdict states it is economics, not missing information');
   const warm = flip.flipFirstLookModel(base({ cls: 'warm' }));
   ok(!/strong signal/.test(warm.lead) && !/Nothing required is missing/.test(warm.lead), 'B14 a NEEDS REVIEW verdict carries neither the strong-signal nor the negative-outcome line');
-  ok(/property address, state, property type/.test(m.missingText) && /does not change these numbers/.test(m.missingText), 'B15 optional facts not yet given are listed as missing information, separately');
+  ok(/property address, state, property type/.test(m.missingText) && /^Optional, not entered: /.test(m.missingText) && /adjust the tax estimate slightly/.test(m.missingText), 'B15 optional facts not yet given are listed as missing information, separately');
   const full = flip.flipFirstLookModel(base({ addr: '1 Main St', state: 'NC', ptype: 'SFR' }));
   ok(full.missingText === '', 'B16 nothing is listed missing once address, state and type are given');
   const allMine = flip.flipFirstLookModel(base({ userEdited: { 'f-target': true, 'f-carry': true, 'f-hold': true }, raw: { ...D, 'f-hold': '4', 'f-carry': '1,000', 'f-target': '30,000', 'f-cc1': '3', 'f-cc2': '6', 'f-rate': '9', 'f-points': '2' },

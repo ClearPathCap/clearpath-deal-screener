@@ -794,6 +794,7 @@ export function getPipelineFundingButtonHTML(deal) {
   return `<button class="btn-get-funding pipeline-funding-btn" onclick="event.stopPropagation();handlePipelineFundingClick(${deal.id})">
     <span class="funding-btn-label">${btnLabel}</span>
   </button>
+  <div class="funding-where">Opens Clear Path Capital’s request form, filled in with this deal. Nothing is submitted until you send it there.</div>
   <div style="font-size:11px;color:#9aa4b2;margin-top:6px;line-height:1.45">Estimate only — not a loan offer, approval, or guarantee of terms. Business-purpose, non-owner-occupied investment property only. Clear Path Capital is a broker; final terms come from the lender.</div>`;
 }
 

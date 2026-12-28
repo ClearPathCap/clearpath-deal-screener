@@ -97,20 +97,29 @@ export function bottomLineHTML(type, data, pending) {
 export function bottomLinePending(type, data) {
   try { return !!pendingPresentationFor(type, resultTaxStatus(data), resultInsuranceStatus(data)); } catch { return false; }
 }
-// User test 2026-12-27: a BRRRR was called "Not a deal" on a rent the person never typed and never saw. When the rent is still
-// DealFit's starting figure, the result says so and offers the box. Screen only: nothing is stored and no figure changes.
-export function showRentSource(type, rent) {
+// User test 2026-12-27: a BRRRR was called "Not a deal" on a rent the person never typed and never saw. The figures still at DealFit's
+// starting value are named next to the answer, the rent first. Screen only: nothing is stored and no figure changes.
+const FILLED_IN = {
+  ltr: [['l-vac', (v) => v + '% for empty months'], ['l-down', (v) => v + '% down'], ['l-rate', (v) => 'a ' + v + '% loan rate']],
+  brrr: [['b-contingency', (v) => v + '% extra on the repairs'], ['b-hold', (v) => v + ' months of work'], ['b-refiltv', (v) => 'a refinance loan of ' + v + '% of the value']],
+  rental: [['v-occ', (v) => 'booked ' + v + '% of the time'], ['v-down', (v) => v + '% down'], ['v-util', (v) => fmt(Number(String(v).replace(/,/g, '')) || 0) + ' a year for utilities you pay']],
+};
+export function showAssumed(type, rent) {
   try {
-    const el = document.getElementById(type === 'ltr' ? 'l-rent' : 'b-rent'), card = document.getElementById(type + '-verdict');
-    if (!el || !card || !card.insertAdjacentElement) return;
-    let line = document.getElementById(type + '-rent-source');
-    const assumed = !(el.dataset && el.dataset.userEdited) && fin(rent) && rent > 0;
-    if (!line) { if (!assumed) return; line = document.createElement('p'); line.id = type + '-rent-source'; line.className = 'rent-source'; card.insertAdjacentElement('afterend', line); }
-    line.hidden = !assumed;
-    if (!assumed) return;
-    line.textContent = 'This uses ' + fmt(rent) + ' a month in rent, DealFit\u2019s starting figure for your market. You did not enter it. ';
+    const card = document.getElementById(type + '-verdict'), id = type + '-rent-source';
+    if (!card || !card.insertAdjacentElement) return;
+    const mine = (e) => !!(e && e.dataset && e.dataset.userEdited), box = type === 'ltr' ? document.getElementById('l-rent') : type === 'brrr' ? document.getElementById('b-rent') : null;
+    const rentAssumed = !!box && !mine(box) && fin(rent) && rent > 0;
+    const rest = (FILLED_IN[type] || []).map(([i, say]) => { const e = document.getElementById(i); return e && !mine(e) && String(e.value).trim() !== '' ? say(String(e.value).trim()) : ''; }).filter(Boolean);
+    let line = document.getElementById(id);
+    if (!line) { if (!rentAssumed && !rest.length) return; line = document.createElement('p'); line.id = id; line.className = 'rent-source'; card.insertAdjacentElement('afterend', line); }
+    line.hidden = !rentAssumed && !rest.length;
+    if (line.classList) line.classList.toggle('is-rent', rentAssumed);
+    line.textContent = (rentAssumed ? 'This uses ' + fmt(rent) + ' a month in rent, DealFit\u2019s starting figure for your market. You did not enter it. ' : '')
+      + (rest.length ? 'DealFit ' + (rentAssumed ? 'also ' : '') + 'filled in: ' + rest.join(', ') + '. Change any that differ. ' : '');
+    if (!rentAssumed) return;
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Enter the rent';
-    b.addEventListener('click', () => { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); if (el.select) el.select(); });
+    b.addEventListener('click', () => { box.scrollIntoView({ block: 'center' }); box.focus({ preventScroll: true }); if (box.select) box.select(); });
     line.appendChild(b);
   } catch { /* the result screen stands without it */ }
 }

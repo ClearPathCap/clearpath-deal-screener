@@ -112,7 +112,7 @@ const g2v = F.flipVerdict({ profit: g2e.profit, roi: g2e.roi, target: 28000, max
 // This deal makes 300,000 − 15,000 − 120,000 − 40,000 − 2,400 − 90,000 = 32,600 at the ask and loses under stress: it is now
 // "needs review" with the stress-test warning, and still no counter is invented (the ask is under the walk-away).
 ok("N11: a deal under its walk-away that fails the stress test is 'needs review' with the warning (no counter theater)",
-   g2e.profit === 32600 && g2v.cls === 'warm' && g2v.verdict === 'Dig Deeper & Negotiate' && / Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about \$[\d,]+ \(est\.\)\./.test(g2v.vsub) && !/Open near|counter at/i.test(g2v.vsub));
+   g2e.profit === 32600 && g2v.cls === 'warm' && g2v.verdict === 'Meets Your Target — Fails the Stress Test' && / Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about \$[\d,]+ \(est\.\)\./.test(g2v.vsub) && !/Open near|counter at/i.test(g2v.vsub));
 
 // ── §N12 · no workable positive price (§G1) ──────────────────────────────────
 // (a) rule side: repairs exceed the ARV ceiling

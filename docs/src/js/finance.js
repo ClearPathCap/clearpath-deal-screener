@@ -610,9 +610,17 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
     // 2026-12-25 (owner: "a warning is warranted for deals that have less than $15K. if things go sideways, they might lose money").
     // A deal that fails the stress test carries that stronger, exact warning in place of the thin-margin one.
     const thin = survives && profit < FLIP_THIN_PROFIT ? ' Thin margin: under ' + money(FLIP_THIN_PROFIT) + ' of profit leaves little room. If the sale price, repairs or timing slip, this deal could lose money.' : '';
+    // User test 2026-12-27: a flip bought at DealFit's own suggested price, above the investor's own target, still read "Dig Deeper &
+    // Negotiate" and never said which target counted. Same class (Needs Review); the words now say it meets theirs and what is missing.
+    const metTarget = !!why && Number.isFinite(ask) && ask <= nego.walkAway && target > 0 && profit >= target;
+    if (metTarget) verdict = 'Meets Your Target — ' + (survives ? 'Weigh the Risk' : 'Fails the Stress Test');
     const stressNote = survives ? '' : ' Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about ' + money(-stressedProfit) + ' (est.).';
     for (const w of [ruleNote, stressNote, thin]) if (w) warnings.push(w.trim());
-    vsub = 'Workable, but ' + miss + '. ' + priceLine + (self ? ' Your labor advantage could close the gap.' : '') + (why ? ruleNote : '') + stressNote + thin;
+    const lead = !metTarget ? 'Workable, but ' + miss + '. '
+      : 'Profit ' + money(profit) + ' (est.) meets your own ' + money(target) + ' target. '
+        + (profit < hotDollar ? 'DealFit calls a flip strong from ' + money(hotDollar) + ' of profit, so this one stays at Needs Review. '
+          : 'It stays at Needs Review because ' + miss + '. ');
+    vsub = lead + priceLine + (self ? ' Your labor advantage could close the gap.' : '') + (why ? ruleNote : '') + stressNote + thin;
   }
 
   // §G1 (GPT review ruling on 3336faa): when required inputs are valid and the

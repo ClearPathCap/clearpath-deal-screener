@@ -142,7 +142,7 @@ console.log('— §H compliance copy and the screen —');
   ok(/Estimate only — not a loan offer, approval, or guarantee of terms\./.test(page) && /Clear Path Capital is a broker; final terms come from the lender\./.test(page) && /Taxes, insurance and operating expenses are estimates/.test(page), 'H2 the estimate / broker disclosure and the expense-estimate line are on the screen');
   const radios = page.match(/<input type="radio" name="rf-strategy"/g) || [];
   // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): a third option, Short-Term, joins Fix & Flip and Hold.
-  ok(radios.length === 3 && /id="rf-s-flip"[^>]*checked[^>]*><span>Fix &amp; Flip<\/span><\/label>/.test(page) && /id="rf-s-hold"[^>]*><span>Hold<\/span><\/label>/.test(page)
+  ok(radios.length === 3 && /id="rf-s-flip"[^>]*checked[^>]*><span>Fix &amp; Flip<\/span><\/label>/.test(page) && /id="rf-s-hold"[^>]*><span>Long-Term<\/span><\/label>/.test(page)
      && /id="rf-s-str"[^>]*><span>Short-Term<\/span><\/label>/.test(page), 'H3 one three-option segmented control, Fix & Flip | Hold | Short-Term, Fix & Flip selected');
   ok(/id="rf-brrrr-wrap" hidden><input type="checkbox" id="rf-brrrr"[^>]*> Refinance after rehab \(BRRRR\)<\/label>/.test(page), 'H4 one checkbox "Refinance after rehab (BRRRR)", hidden until Hold');
   const p = (id) => page.indexOf('id="' + id + '"');

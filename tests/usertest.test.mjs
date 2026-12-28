@@ -31,14 +31,19 @@ ok(/PICKER_INTRO = 'DealFit shows whether a flip or a rental is worth it before 
   ok(Math.abs(12 * (money(g(/^Income to count on/).v) - money(g(/^Monthly cost/).v)) - money(g(/^Left over/).v)) <= 12, 'U3c short-term: income to count on − monthly cost = what is left');
   ok(!BL.bottomLine('ltr', { price: 1, loan: 1, EGI: 12000 }).some((r) => /count on/.test(r.l)), 'U3d a record without its rent leaves the row out'); }
 
-// U4 · A rent the person never typed is named beside the answer.
-{ const src = rd('docs/src/js/bottomLine.js'), mk = () => ({ dataset: {}, hidden: false, textContent: '', kids: [], appendChild(k) { this.kids.push(k); }, addEventListener() {}, insertAdjacentElement(_, e) { nodes[e.id] = e; } }); let nodes = {};
-  globalThis.document = { getElementById: (i) => nodes[i] || null, createElement: () => mk() };
-  nodes = { 'b-rent': mk(), 'brrr-verdict': mk() }; BL.showRentSource('brrr', 1757);
-  ok(nodes['brrr-rent-source'] && /This uses \$1,757 a month in rent, DealFit’s starting figure for your market\. You did not enter it\./.test(nodes['brrr-rent-source'].textContent) && !nodes['brrr-rent-source'].hidden, 'U4a an assumed rent is stated with its figure');
-  nodes['b-rent'].dataset.userEdited = '1'; BL.showRentSource('brrr', 1900); ok(nodes['brrr-rent-source'].hidden === true, 'U4b a typed rent clears it');
-  nodes = { 'l-rent': { ...mk(), dataset: { userEdited: '1' } }, 'ltr-verdict': mk() }; BL.showRentSource('ltr', 1900); ok(!nodes['ltr-rent-source'], 'U4c nothing is drawn for a typed rent');
-  delete globalThis.document; ok(/showRentSource\('ltr', rent\)/.test(rd('docs/src/js/ltr.js')) && /showRentSource\('brrr', lastBrrrResult\.rent\)/.test(rd('docs/src/js/brrr.js')) && !/localStorage/.test(src), 'U4d both rental results call it; nothing is stored'); }
+// U4 · What DealFit filled in is named beside a rental's answer, an assumed rent first.
+{ const mk = (o = {}) => ({ dataset: {}, value: '', hidden: false, textContent: '', kids: [], classList: { on: false, toggle(_, v) { this.on = v; } }, appendChild(k) { this.kids.push(k); }, addEventListener() {}, insertAdjacentElement(_, e) { nodes[e.id] = e; }, ...o }); let nodes = {};
+  globalThis.document = { getElementById: (i) => nodes[i] || null, createElement: () => mk() }; const mine = { dataset: { userEdited: '1' } };
+  nodes = { 'b-rent': mk({ value: '1,757' }), 'brrr-verdict': mk(), 'b-contingency': mk({ value: '15' }), 'b-hold': mk({ value: '6' }), 'b-refiltv': mk({ value: '75' }) }; BL.showAssumed('brrr', 1757);
+  const L = () => nodes['brrr-rent-source'];
+  ok(L() && L().textContent === 'This uses $1,757 a month in rent, DealFit’s starting figure for your market. You did not enter it. DealFit also filled in: 15% extra on the repairs, 6 months of work, a refinance loan of 75% of the value. Change any that differ. ' && L().classList.on && L().kids.length === 1, 'U4a BRRRR: the rent and the three figures behind the refinance: ' + (L() || {}).textContent);
+  nodes['b-rent'] = mk({ value: '1,900', ...mine }); nodes['b-hold'] = mk({ value: '4', ...mine }); BL.showAssumed('brrr', 1900);
+  ok(/^DealFit filled in: 15% extra on the repairs, a refinance loan of 75% of the value\./.test(L().textContent) && !L().classList.on, 'U4b typed figures leave the line');
+  for (const k of ['b-contingency', 'b-refiltv']) nodes[k] = mk({ value: '1', ...mine }); BL.showAssumed('brrr', 1900); ok(L().hidden === true, 'U4c nothing assumed, nothing said');
+  nodes = { 'rental-verdict': mk(), 'v-occ': mk({ value: '51' }), 'v-down': mk({ value: '20' }), 'v-util': mk({ value: '0' }) }; BL.showAssumed('rental');
+  ok(/booked 51% of the time, 20% down, \$0 a year for utilities you pay/.test(nodes['rental-rent-source'].textContent), 'U4d short-term: occupancy, down payment and the $0 utilities are named');
+  delete globalThis.document; const guard = main.slice(main.indexOf("['l-down','l-vac','l-pm'"), main.indexOf("['l-down','l-vac','l-pm'") + 260);
+  ok(['l-vac', 'l-down', 'l-rate', 'b-contingency', 'b-hold', 'b-refiltv', 'v-occ', 'v-down', 'v-util'].every((i) => guard.includes("'" + i + "'")), 'U4e every figure it can name is marked as the person\'s own once they type it'); }
 
 // U5 · A chosen loan is not walked past empty; U6 · impossible numbers are refused, not graded.
 { const U = await import('../docs/src/js/uwSteps.js'); const at = (method, v = {}) => { globalThis.document = { querySelector: () => ({ value: method }), getElementById: (i) => ({ value: v[i] ?? '' }) }; const r = U.loanLeftEmpty(); delete globalThis.document; return r; };
@@ -59,4 +64,18 @@ ok(/PICKER_INTRO = 'DealFit shows whether a flip or a rental is worth it before 
 ok(/id="v-night"/.test(html) && /year\.value = Math\.round\(n \* 365\)/.test(main) && /year\.addEventListener\('input', \(\) => \{ if \(!writing\) night\.value = ''; \}\)/.test(main) && !/v-night/.test(rd('docs/src/js/rental.js') + pipe + cp), 'U8 a nightly rate fills the yearly box, typing the yearly box clears it, and it is neither saved nor handed off');
 ok(cp.indexOf('Opens Clear Path Capital’s request form, filled in with this deal. Nothing is submitted until you send it there.') > cp.indexOf('id="${id}-trigger"'), 'U9 the funding button says where it leads before it is tapped');
 ok(/\.pe-fin-switch\{/.test(css) && /card\.scrollIntoView\(\{ block: 'start' \}\)/.test(pipe) && /\.currency-msg:not\(:empty\)~\.validation-msg/.test(css) && />Close<\/button>/.test(html) && !/Create a free account to save deals'/.test(pipe) && !/background:rgba\(10,10,10,\.92\)/.test(css), 'U10 the editor opens at its top with a styled loan switch, one message per box, Close on the account sheet, a solid bottom bar');
+// ── The second user test, the same evening ──
+// V1 · a flip that meets the person's own target says so; the class stays Needs Review. V2 · a loss is called a loss.
+{ const b = { ask: 165000, arv: 300000, rep: 50000, hold: 5, cc1: 0.02, cc2: 0.06, carry: 553, loan: 0, rate: 0.1, points: 0.03, target: 38000, self: false }; const v = (o) => { const d = { ...b, ...o }, e = F.computeFlip(d), s = F.computeFlipStress({ ...d, financed: false }), n = F.flipNegotiationGuidance(d); return { p: e.profit, w: n.walkAway, r: F.flipVerdict({ profit: e.profit, roi: e.roi, target: d.target, maxOffer: e.maxOffer, marginOfSafety: s.marginOfSafety, stressedProfit: s.stressedProfit, self: false, ask: d.ask, nego: n }) }; };
+  const at = v({ ask: 185000 }), over = v({ ask: 189000 });
+  ok(at.p >= 38000 && at.p < 50000 && at.r.cls === 'warm' && /^Meets Your Target — /.test(at.r.verdict) && at.r.vsub.startsWith('Profit $' + Math.round(at.p).toLocaleString('en-US') + ' (est.) meets your own $38,000 target. DealFit calls a flip strong from $50,000 of profit, so this one stays at Needs Review.'), 'V1a at or under the walk-away price: ' + at.r.verdict + ' | ' + at.r.vsub);
+  ok(over.p < 38000 && over.r.cls === 'warm' && !/Meets Your Target/.test(over.r.verdict) && /^Workable, but profit/.test(over.r.vsub), 'V1b under the target it does not claim to meet it'); }
+{ const base = { cls: 'pass', coc: -3, dscr: 0.8, debt: 20000, vsub: '', verdict: '' }, st = { marginOfSafety: 'fails', stressedCashflow: -9000 }, ctx = { tgtCoc: 6, money: (n) => '$' + n, price: 1, priceForTarget: null };
+  ok(STR.strVerdictWithStress({ ...base, cashflow: -826 }, st, ctx).verdict === 'Loses Money — Walk Away' && STR.strVerdictWithStress({ ...base, cashflow: 500, coc: 1 }, st, ctx).verdict === 'Thin Margins — Walk Away', 'V2 "Thin Margins" is kept for a deal that makes something'); }
+// V3 · too many zeros is said on the step; V4 · notes come before Save; V5 · words.
+{ const U = await import('../docs/src/js/uwSteps.js'); const at = (v) => { globalThis.document = { getElementById: (i) => (i in v ? { id: i, value: v[i] } : null) }; const r = U.tooBig(); delete globalThis.document; return r && r.id; };
+  ok(at({ 'f-ask': '185,000', 'f-arv': '300,000,000,000' }) === 'f-arv' && at({ 'f-ask': '100,000,000', 'f-arv': '300,000' }) === null && /const big = n > _active \? tooBig\(\) : null;/.test(uw), 'V3 the first oversized price stops Next, going back never does'); }
+ok(['flip', 'rental', 'ltr', 'brrr'].every((t) => html.indexOf('id="' + t + '-notes"') > 0 && html.indexOf('id="' + t + '-notes"') < html.indexOf('id="' + t + '-save-btn"') && html.split('id="' + t + '-notes"').length === 2), 'V4 notes sit above Save on all four, once each');
+ok(!/Turn on Guide|>Hold<|manual CPC review\.|real market data|does not change these numbers/.test(html + rd('docs/src/js/flip.js')) && !/Complete the (DSCR|Analysis)'/.test(rd('docs/src/js/insuranceReadiness.js')) && /Cancel any time and keep the plan to the end of the month you paid for/.test(html) && /continue using the applicable paid tier through that period/.test(rd('docs/terms.html')), 'V5 the second test\'s words; the cancel sentence matches Terms section 5');
+ok((cp.match(/class="funding-where"/g) || []).length === 2, 'V6 the saved deal\'s funding button carries the same line');
 console.log(`usertest: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

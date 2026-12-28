@@ -21,12 +21,6 @@ function finPending() {
   const m = typeof document !== 'undefined' && document.querySelector ? document.querySelector('input[name="f-fin-method"]:checked') : null;
   return m && m.value === 'amount' ? 'Loan amount not entered — all cash for now' : m && m.value === 'pct' ? 'Percentages not entered — all cash for now' : '';
 }
-// The loan method picked with ALL of its own boxes still blank ('' = nothing is missing). A typed 0 is an answer.
-export function loanLeftEmpty() {
-  const m = document.querySelector('input[name="f-fin-method"]:checked'), blank = (id) => { const e = $(id); return !e || String(e.value).trim() === ''; };
-  return m && m.value === 'pct' && blank('f-lev-p') && blank('f-lev-r') ? 'pct' : m && m.value === 'amount' && blank('f-loan') ? 'amount' : '';
-}
-export const LOAN_NEED = Object.freeze({ pct: 'Enter the percentages, or choose All cash to go on without a loan.', amount: 'Enter the loan amount, or choose All cash to go on without a loan.' });
 export const UW_STEP_MAP = Object.freeze({
   byId: { 'flip-help-on': 1, 'flip-slots': 1, 'flip-more-prop': 1, 'flip-more-repair': 3, 'flip-more-fin': 4, 'flip-more-costs': 5,
           'f-target-source': 6, 'f-target-why': 6, 'flip-guide': 6, 'flip-input-errors': 7, 'flip-results': 7 },
@@ -41,6 +35,15 @@ function tagBlocks(page) {
   for (const b of page.querySelectorAll('button.btn-analyze')) set(b, b.classList.contains('btn-analyze-refine') ? 0 : UW_STEP_MAP.analyzeButtons);   // one Analyze on the Results step
   for (const l of page.querySelectorAll('.slabel')) { for (const [t, n] of Object.entries(UW_STEP_MAP.labels)) if (String(l.textContent).trim().startsWith(t)) set(l, n); }
 }
+
+// The first price box holding more than the analyzer accepts (null = none).
+export function tooBig() { return ['f-ask', 'f-arv', 'f-rep'].map((id) => $(id)).find((e) => e && parseComma(e.value) > MAX_ENTRY) || null; }
+// The loan method picked with ALL of its own boxes still blank ('' = nothing is missing). A typed 0 is an answer.
+export function loanLeftEmpty() {
+  const m = document.querySelector('input[name="f-fin-method"]:checked'), blank = (id) => { const e = $(id); return !e || String(e.value).trim() === ''; };
+  return m && m.value === 'pct' && blank('f-lev-p') && blank('f-lev-r') ? 'pct' : m && m.value === 'amount' && blank('f-loan') ? 'amount' : '';
+}
+export const LOAN_NEED = Object.freeze({ pct: 'Enter the percentages, or choose All cash to go on without a loan.', amount: 'Enter the loan amount, or choose All cash to go on without a loan.' });
 
 // Touch screens (owner's "prevent accidental numeric concatenation"): which inputs a tap selects. Pure, so it is tested
 // (5059abf §4A N5). A filled number field — numeric/decimal keypad, type=number or a currency mask — inside an analyzer,
@@ -161,7 +164,7 @@ export function renderLive() {
   if (!box) return;
   let p = null;
   try { p = flipPreview(readRaw(), (id) => flipZeroEntered(id)); } catch { p = null; }
-  if (!p) { box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">Enter the price and ARV to see the deal take shape.</div>'; return; }
+  if (!p) { box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">' + (tooBig() ? 'One of the prices is over $100 million. Look for extra digits.' : 'Enter the price and ARV to see the deal take shape.') + '</div>'; return; }
   // Owner UX item 3: no profit or return while the repair budget is unknown. A typed $0 is an answer; a blank is not.
   if (liveBlockedBy({ 'f-rep': (($('f-rep') || {}).value) }) === 'repairs') {
     box.innerHTML = '<div class="uw-live-h">Live result</div><div class="uw-live-empty">Add the repair budget (step 3) to see profit \u2014 enter 0 if the property needs no work.</div>';
@@ -211,6 +214,15 @@ export function initUwSteps({ analyze } = {}) {
     const b = e.target && e.target.closest ? e.target.closest('[data-uw-go]') : null;
     if (!b) return;
     const n = +b.dataset.uwGo;
+    const big = n > _active ? tooBig() : null;
+    if (big) {
+      const field = big.closest('.field'); let m = field && field.querySelector('.validation-msg');
+      if (field && !m) { m = document.createElement('div'); m.className = 'validation-msg'; m.id = big.id + '-error'; field.appendChild(m); }
+      if (m) { m.textContent = 'Over $100 million. Look for extra digits.'; big.addEventListener('input', () => { m.textContent = ''; }, { once: true }); }
+      const at = +big.closest('[data-uw-step]').dataset.uwStep; if (at !== _active) uwGoTo(at);
+      try { big.focus(); } catch { /* older engines */ }
+      return;
+    }
     // User test 2026-12-27: a loan was chosen, its boxes were left empty, and Next carried on as if the deal were all cash.
     if (_active === 4 && n > 4 && loanLeftEmpty()) {
       const m = loanLeftEmpty(), note = $('f-fin-note'), first = $(m === 'pct' ? 'f-lev-p' : 'f-loan');

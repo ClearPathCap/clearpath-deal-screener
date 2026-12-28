@@ -52,8 +52,8 @@ export function insurancePresentation(status) {
     return {
       status,
       tag: 'NEEDS INSURANCE',
-      label: 'Add Insurance to Complete the DSCR',
-      sub: 'Insurance is required for a complete DSCR calculation — annual insurance wasn\'t entered, so the DSCR and NOI shown are Pending. Add insurance for an accurate figure; you can still explore funding in the meantime.',
+      label: 'Add Insurance to Finish the Answer',
+      sub: 'Insurance is required for a complete DSCR calculation and it wasn\'t entered, so the monthly cash flow, DSCR and NOI are Pending. Add a yearly figure to see the answer; you can still explore funding in the meantime.',
       pendingText: 'Pending',
     };
   }
@@ -61,7 +61,7 @@ export function insurancePresentation(status) {
     return {
       status,
       tag: 'VERIFY INSURANCE',
-      label: 'Verify Insurance to Complete the DSCR',
+      label: 'Verify Insurance to Finish the Answer',
       sub: 'Insurance entered as $0 — confirm before lender review. A $0 insurance figure can\'t be used without verification, so the DSCR and NOI shown are Pending; you can still explore funding in the meantime.',
       pendingText: 'Pending',
     };
@@ -152,7 +152,7 @@ export function incomePresentation(taxSt, insSt) {
     return {
       status: 'taxes_and_insurance',
       tag: 'NEEDS TAXES + INSURANCE',
-      label: 'Add Taxes & Insurance to Complete the DSCR',
+      label: 'Add Taxes & Insurance to Finish the Answer',
       sub: 'Property taxes and insurance are required for a complete DSCR calculation — taxes weren\'t entered and insurance ' +
         (insZero ? 'was entered as $0 (confirm before lender review)' : 'wasn\'t entered') +
         ', so the DSCR and NOI shown are Pending. Resolve both for accurate figures; you can still explore funding in the meantime.',
@@ -163,8 +163,8 @@ export function incomePresentation(taxSt, insSt) {
     return {
       status: 'taxes_missing',
       tag: 'NEEDS PROPERTY TAXES',
-      label: 'Add Property Taxes to Complete the DSCR',
-      sub: 'Property taxes are required for a complete DSCR calculation — annual taxes weren\'t entered, so the DSCR and NOI shown are Pending. Add taxes for an accurate figure; you can still explore funding in the meantime.',
+      label: 'Add Property Taxes to Finish the Answer',
+      sub: 'Property taxes are required for a complete DSCR calculation and they weren\'t entered, so the monthly cash flow, DSCR and NOI are Pending. Add a yearly figure to see the answer; you can still explore funding in the meantime.',
       pendingText: 'Pending',
     };
   }
@@ -189,7 +189,7 @@ export function strExpensePresentation(status) {
     return {
       status: 'str_expenses_missing',
       tag: 'NEEDS TAXES + INSURANCE',
-      label: 'Add Taxes & Insurance to Complete the Analysis',
+      label: 'Add Taxes & Insurance to Finish the Answer',
       sub: 'Taxes + insurance (annual) wasn\'t entered, so the returns shown are Pending — a blank expense is unknown, not $0. Add the combined annual figure for an accurate read; you can still explore funding in the meantime.',
       pendingText: 'Pending',
     };

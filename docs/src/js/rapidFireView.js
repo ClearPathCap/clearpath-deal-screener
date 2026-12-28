@@ -9,9 +9,6 @@ import {
   rfSetMarket, rfExpenseCarry, rfAssumptionCarry, RF_FULL_NOTE_END, rfSetStrMode, rfAssumptions, rfStrHint,
 } from './rapidFire.js';
 
-// 3.5.6: said when the quick screen raised no warning (see the warnings list below). An estimate, never a recommendation.
-const RF_ALL_CLEAR = 'No warning signs in this quick screen (est.). Open the full analyzer to check the details.';
-
 let _state = rfInitialState();
 let _deps = { showPage: null, switchRentalView: null, refreshMask: null, back: null, getMarket: null, clearDeal: null,
               reviewing: null, openModal: null, closeModal: null };
@@ -292,6 +289,15 @@ function renderResults() {
         + '</div>';
     }).join('');
   }
+  // Owner ruling 2026-12-28: the quick answer, above the figures. Its class comes from the full analyzer's own verdict (rapidFire.js rfAnswer).
+  const ans = $('rf-verdict');
+  if (ans) {
+    const a = m.answer;
+    ans.hidden = !a;
+    ans.className = 'verdict rf-verdict' + (a ? ' ' + a.cls : '');
+    ans.innerHTML = a ? '<div class="vtag">' + escapeHtml(a.tag) + '</div><div class="vlabel">' + escapeHtml(a.head) + '</div><p class="rf-why">' + escapeHtml(a.why) + '</p>'
+      + (a.other ? '<p class="rf-why">' + escapeHtml(a.other) + '</p>' : '') + '<p class="rf-basis">' + escapeHtml(a.basis) + '</p>' : '';
+  }
   const prompt = $('rf-prompt');
   if (prompt) { prompt.textContent = m.ready ? '' : m.prompts[0] || ''; prompt.hidden = m.ready; }
   const rng = $('rf-range-note');
@@ -302,9 +308,10 @@ function renderResults() {
   }
   const warn = $('rf-warnings');
   if (warn) {
-    // 3.5.6 (banked RF-08, amateur check 2026-12-22): a screen with no warning used to say nothing at all, so a first-timer could
-    // not tell good from bad. One plain line says the quick checks found nothing, and where to look next. Never a recommendation.
-    const items = m.ready ? [...(m.warnings.length ? [] : [['ok', RF_ALL_CLEAR]]), ...m.warnings.map((w) => ['warn', w]), ...m.flags.map((f) => ['flag', f])] : [];
+    // The answer above says good, maybe or bad and why, so the 3.5.6 "no warning signs" line is gone (it could stand under a maybe)
+    // and the one warning that would only repeat the answer's own sentence is left out.
+    const said = m.answer && m.answer.said;
+    const items = m.ready ? [...m.warnings.filter((w) => !(said && w.startsWith(said))).map((w) => ['warn', w]), ...m.flags.map((f) => ['flag', f])] : [];
     warn.innerHTML = items.map(([k, t]) => '<li class="rf-' + k + '">' + escapeHtml(t) + '</li>').join('');
     warn.hidden = items.length === 0;
   }
@@ -315,7 +322,7 @@ function renderResults() {
   const status = $('rf-status');
   if (status) {
     clearTimeout(_statusTimer);
-    const text = m.ready ? m.results.map((r) => r.label + ': ' + rfFormatValue(r.key, r.value)).join('. ') + '.' : '';
+    const text = m.ready ? m.answer.head + '. ' + m.answer.why + ' ' + m.results.map((r) => r.label + ': ' + rfFormatValue(r.key, r.value)).join('. ') + '.' : '';
     _statusTimer = setTimeout(() => { status.textContent = text; }, 900);
   }
 }

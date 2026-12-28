@@ -14,8 +14,9 @@
 // Never automatic: BRRRR is on only when the investor ticks it.
 // Compliance: illustrative modeling only — no lender pricing, no CPC referral
 // gates (90% LTC / 70% ARV) used as loan amounts, no "you qualify" language.
-import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings, MAX_ENTRY } from './finance.js';
-import { computeStr, computeStrStress, STR_STRESS_TEXT } from './strFinance.js';
+import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings, MAX_ENTRY,
+         flipVerdict, ltrVerdict, ltrGates, brrrVerdict, validateInputs } from './finance.js';
+import { computeStr, computeStrStress, strVerdictWithStress, STR_STRESS_TEXT } from './strFinance.js';
 import { currencyMaskValue, pct } from './format.js';
 import { HOLD_PLANNING, monthlyTaxAt, estimateInvestmentTax } from './propertyTax.js';
 
@@ -378,6 +379,87 @@ export function rfRunStr(state, rep = 0) {
   return { m: computeStr(inp), inp, financed, rev };
 }
 
+// ── The quick answer (owner ruling 2026-12-28: "yes, rapid fire should give a quick good/bad deal") ──
+// Good, maybe or bad is the CLASS the full analyzer's own verdict function gives these figures (flipVerdict, ltrVerdict,
+// brrrVerdict, strVerdictWithStress): so the two screens cannot disagree on the same numbers. The bars named below only pick the sentence, never the class. It is
+// judged at the HIGH repair estimate, the one that carries into the full analyzer. This file only says it in fewer words.
+export const RF_ANSWER = Object.freeze({
+  hot:  Object.freeze({ tag: 'STRONG SIGNAL', head: 'Looks Like a Good Deal' }),
+  warm: Object.freeze({ tag: 'NEEDS REVIEW',  head: 'Could Work \u2014 Look Closer' }),
+  pass: Object.freeze({ tag: 'NOT A DEAL',    head: 'Looks Like a Bad Deal' }),
+});
+const SLIP = 'would lose money if things slip a little';
+// Each path: { cls, why } — `why` is one plain sentence naming the figure that decided it; `said` is the start of the warning
+// that would only repeat it (the screen leaves that one out).
+function rfJudge(state, path, rep) {
+  if (path === 'flip') {
+    const r = rfRunFlip(state, rep), m = r.m, target = (state.market && state.market.flipTarget) || RF_FLIP_TARGET;
+    const s = computeFlipStress({ ...r.inp, financed: r.financed, target }), fails = s.marginOfSafety === 'fails';
+    const { cls } = flipVerdict({ profit: m.profit, roi: m.roi, target, maxOffer: m.maxOffer, marginOfSafety: s.marginOfSafety, stressedProfit: s.stressedProfit, self: false, ask: state.price });
+    const makes = 'Makes about ' + usd(m.profit) + ' (est.)', bar = 'DealFit calls a flip strong from ' + usd(Math.max(50000, target)) + '.';
+    if (cls === 'pass') return { cls, why: m.profit < 0 ? 'Loses about ' + usd(-m.profit) + ' (est.) at this price.' : 'Makes no profit at this price (est.).', said: 'Loses money at your high' };
+    if (cls === 'hot') return { cls, why: makes + ' and still makes money if things slip a little.' };
+    if (fails) return { cls, why: makes + ', but ' + SLIP + '.', said: 'Fails the stress check' };
+    if (m.profit < target) return { cls, why: makes + ', under the ' + usd(target) + ' profit target DealFit starts from.' };
+    if (m.profit < 50000) return { cls, why: makes + ', which meets the ' + usd(target) + ' starting target. ' + bar };
+    return { cls, why: makes + ', but only a ' + pct(m.roi) + ' return on the cash you put in. A strong flip makes 15% or more.' };
+  }
+  if (path === 'hold') {
+    // The repairs count in the cash invested here, as the full analyzer counts them after a transfer.
+    const m = computeLtr({ ...rfRunHold(state).inp, rehab: rep }), { cls } = ltrVerdict(m), g = ltrGates(m), noDebt = m.dscr == null;
+    const covers = noDebt ? 'The rent covers the running costs' : 'The rent covers the loan', month = usd(m.cashFlowMo) + ' a month (est.)', ratio = noDebt ? '' : ' (DSCR ' + m.dscr.toFixed(2) + ')';
+    if (cls === 'pass') return { cls, why: noDebt ? 'The rent does not cover the running costs, even with no loan (est.).' : 'The rent does not cover the loan payment' + ratio + '.', said: 'Rent does not cover' };
+    if (cls === 'hot') return { cls, why: covers + ratio + ' and leaves about ' + month + ', even after money set aside for repairs.' };
+    if (m.cashFlowMo < 0) return { cls, why: covers + ratio + ', but it runs about ' + usd(-m.cashFlowMo) + ' a month short (est.) after money set aside for repairs.', said: 'Negative monthly' };
+    if (!g.dscrOk) return { cls, why: covers + ', but with little room' + ratio + '. DealFit calls a rental strong from ' + g.hotDscr.toFixed(2) + '.', said: 'Below the ' };
+    if (!g.survives) return { cls, why: covers + ' today, but ' + SLIP + '.', said: 'Fails the stress check' };
+    return { cls, why: covers + ratio + ', but the return is light: about ' + month + ', ' + pct(m.coc) + ' a year on your cash.' };
+  }
+  if (path === 'str') {
+    const r = rfRunStr(state, rep), m = r.m, s = computeStrStress(r.inp);
+    const { cls } = strVerdictWithStress(m, s, { tgtCoc: RF_STR_TARGET, occPct: r.rev.occPct, occHighPct: null, priceForTarget: null, price: state.price, money: usd });
+    const makes = 'Makes about ' + usd(m.cashflow) + ' a year (est.)', ret = pct(m.coc) + ' on the cash you put in', fails = s.marginOfSafety === 'fails';
+    const low = m.coc < RF_STR_TARGET, cap = 'the income is low for the price (cap rate ' + pct(m.capRate) + ')';
+    if (m.cashflow < 0) return { cls, why: 'Loses about ' + usd(-m.cashflow) + ' a year (est.).', said: 'Negative annual' };
+    if (cls === 'hot') return { cls, why: makes + ', ' + ret + ', and still makes money if things slip a little.' };
+    if (cls === 'warm' && fails) return { cls, why: makes + ', but ' + SLIP + '.', said: 'Fails the stress check' };
+    if (low) return { cls, why: makes + ', only ' + ret + '. DealFit\u2019s starting target is ' + RF_STR_TARGET + '%.', said: 'Cash-on-cash of' };
+    return { cls, why: makes + ', but ' + cap + '.', said: 'Cap rate of' };
+  }
+  const m = rfRunBrrrr(state, rep).m, { cls } = brrrVerdict(m), noDebt = m.dscr == null, ratio = noDebt ? '' : ' (DSCR ' + m.dscr.toFixed(2) + ')';
+  const short = m.cashOut <= -0.5 ? usd(-m.cashOut) : null, back = m.capitalLeft <= 0.5 ? 'all of your cash' : 'about ' + pct(m.cashRecoveredPct) + ' of your cash';
+  if (cls === 'pass') {
+    if (!(m.refiLoan > 0)) return { cls, why: 'With no refinance loan there is nothing to refinance into.' };
+    if (!(m.equityCreated > 0)) return { cls, why: 'It costs about as much as it would be worth, or more, so there is no equity to refinance (est.).' };
+    return { cls, why: 'The rent does not cover the refinance payment' + ratio + '.', said: 'Rent does not cover' };
+  }
+  if (cls === 'hot') return { cls, why: 'The refinance returns ' + back + ' (est.) and the rent covers the new loan' + ratio + '.' };
+  if (short) return { cls, why: 'The refinance comes up about ' + short + ' short (est.), so you would bring that cash to it.' };
+  if (m.cashFlowMo < 0) return { cls, why: 'The rent covers the new loan' + ratio + ', but it runs about ' + usd(-m.cashFlowMo) + ' a month short (est.) after money set aside for repairs.', said: 'Negative cash flow' };
+  if (m.cashInvested <= 0) return { cls, why: 'The purchase loan covers the whole cost, so none of your own cash is in the deal. Check the loan.' };
+  if (m.cashRecoveredPct < 75) return { cls, why: 'It works as a rental, but the refinance returns only ' + back + ' (est.).' };
+  if (!noDebt && m.dscr < m.targetDscr) return { cls, why: 'The rent covers the new loan, but with little room' + ratio + '. DealFit calls it strong from ' + m.targetDscr.toFixed(2) + '.' };
+  return { cls, why: 'It works at these numbers, but does not hold up if the value or the rent slips a little.', said: 'Fails the stress check' };
+}
+// The full analyzer's own "check this number" notes (a joined digit on a phone turns $235,000 into $2,350,000). A good answer
+// leads with the first of them instead of praising a typing slip.
+function rfNumberChecks(state, path, rep) {
+  if (path === 'flip') { const i = rfRunFlip(state, rep).inp; return validateInputs('flip', { ask: i.ask, arv: i.arv, rep: i.rep, loan: i.loan, hold: i.hold, carry: i.carry }).warnings; }
+  if (path === 'hold') return validateInputs('ltr', { price: state.price, rentMo: state.rent }).warnings;
+  if (path === 'brrrr') return [...validateInputs('brrr', { price: state.price, rent: state.rent }).warnings, ...plausibilityWarnings(rfRunBrrrr(state, rep).m)];
+  return plausibilityWarnings(rfRunStr(state, rep).m);
+}
+export function rfAnswer(state, path, repLow, repHigh) {
+  const H = rfJudge(state, path, repHigh), L = repLow === repHigh ? H : rfJudge(state, path, repLow);
+  const checks = rfNumberChecks(state, path, repHigh).map((w) => w.label + ' ' + w.message);
+  const doubt = H.cls === 'hot' && checks.length > 0;
+  return {
+    cls: H.cls, ...RF_ANSWER[H.cls], why: doubt ? 'Check this first: ' + checks[0] + ' ' + H.why : H.why, said: doubt ? checks[0] : (H.said || ''), checks,
+    other: L.cls === H.cls ? '' : 'At your low repair estimate: ' + (L.cls === 'hot' ? 'looks like a good deal.' : L.cls === 'warm' ? 'could work.' : 'looks like a bad deal.'),
+    basis: 'Quick answer (est.)' + (repLow === repHigh ? '' : ' at your high repair estimate, ' + usd(repHigh)) + '. It uses the assumptions listed below.',
+  };
+}
+
 // ── The model the screen renders ──
 export function rapidFireModel(state) {
   const path = rfPath(state);
@@ -395,7 +477,7 @@ export function rapidFireModel(state) {
     const prompts = [...errors, ...need].map((k) => k === 'invalid'
       ? invalidFields.map((f) => RF_FIELD_LABELS[f]).join(', ') + ': ' + RF_PROMPTS.invalid
       : RF_PROMPTS[k]);
-    return { ...base, ready: false, need, errors, prompts, results: shell };
+    return { ...base, ready: false, need, errors, prompts, results: shell, answer: null };
   }
   const repLow = lo0, repHigh = hi0;
   const res = shell.map((r) => ({ ...r }));
@@ -462,7 +544,9 @@ export function rapidFireModel(state) {
     if (L.m.cashFlowMo < 0) warnings.push('Negative cash flow after the refinance.');
     if (H.m.marginOfSafety === 'fails') warnings.push('Fails the stress check (ARV −5%, rent −5%): the rent must still cover the refinance payment and the refinance must return at least half the cash invested.');
   }
-  return { ...base, ready: true, need: [], errors: [], prompts: [], results: res, warnings, flags, repLow, repHigh };
+  const answer = rfAnswer(state, path, repLow, repHigh);
+  for (const c of answer.checks) if (!warnings.includes(c)) warnings.push(c);
+  return { ...base, ready: true, need: [], errors: [], prompts: [], results: res, warnings, flags, repLow, repHigh, answer };
 }
 
 // The full analyzer's fields for this path (carry-over). Repairs carry the HIGH estimate (conservative).

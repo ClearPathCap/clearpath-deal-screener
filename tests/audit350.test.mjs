@@ -353,7 +353,8 @@ const strf = await import(JS + 'strFinance.js');
   // 3.5.22 (2026-12-26): the BRRRR refinance corrections of the Aspire 05 review (cash needed at refinance, no infinite return, one name, seasoning counted)
   // 3.5.23 (2026-12-26): the follow-up wave: needing cash at the refinance is Needs Review, not "not a deal"; the hand-off note, the no-cash-in case and the shared page of a waiting deal read consistently
   // 3.5.24 (2026-12-27): the first-time user test: help on for new visitors, plainer words, the assumed rent named, a Bottom Line that adds up
-  ok(v.version === '3.5.24' && /^2026-12-2\d$/.test(v.released), 'REL-1 this build is labelled 3.5.24 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.25 (2026-12-28): Rapid Fire gives a quick answer: good, maybe or bad, and why
+  ok(v.version === '3.5.25' && /^2026-12-(2\d|3[01])$/.test(v.released), 'REL-1 this build is labelled 3.5.25 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a
@@ -454,9 +455,9 @@ const strf = await import(JS + 'strFinance.js');
 // ── §356 · the banked list, reviewed with a beginner's eye (owner, 2026-12-22: "less is more") ───────────────────────
 // Most banked rows were already fixed. Four small things survived the review and are pinned here.
 { const rfv = src('docs/src/js/rapidFireView.js'), mn = src('docs/src/js/main.js'), sh = src('docs/shared.html'), css = src('docs/src/css/styles.css');
-  ok(/const RF_ALL_CLEAR = 'No warning signs in this quick screen \(est\.\)\. Open the full analyzer to check the details\.';/.test(rfv)
-     && /\.\.\.\(m\.warnings\.length \? \[\] : \[\['ok', RF_ALL_CLEAR\]\]\), \.\.\.m\.warnings\.map/.test(rfv) && /\.rf-warnings li\.rf-ok::before\{background:var\(--accent\)\}/.test(css),
-     '356-1 Rapid Fire: a screen with no warning says so in one plain line (it used to say nothing); with any warning the line is absent');
+  // Re-pinned 2026-12-28 (owner: "yes, rapid fire should give a quick good/bad deal"): the one plain line became a full answer that
+  // says good, maybe or bad and why. The old line could have stood under a "Needs Review", so it is gone (tests/rfanswer).
+  ok(!/RF_ALL_CLEAR|No warning signs/.test(rfv) && !/rf-ok/.test(rfv + css) && /id="rf-verdict"/.test(src('docs/index.html')), '356-1 Rapid Fire: every finished screen carries an answer, so the "no warning signs" line is gone');
   ok((mn.match(/'Where do you invest\?'/g) || []).length === 4 && !/Choose Your Primary Market/.test(mn), '356-2 the first-launch sheet asks "Where do you invest?" in place of "Choose Your Primary Market"');
   ok(/<link rel="apple-touch-icon" href="icons\/icon-192\.png">/.test(sh) && /<meta name="robots" content="noindex, nofollow">/.test(sh), '356-3 the shared page has a touch icon for the phone\'s share sheet, and is still not indexed');
   const labels = [['rental.js', /'Annual debt service \(est\., ' \+ rateDisplay \+ ', 30-year loan\)'/], ['ltr.js', /'Annual debt service \(est\., ' \+ rateDisp \+ '\)'/],

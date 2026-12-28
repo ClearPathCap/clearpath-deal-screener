@@ -23,7 +23,8 @@ const deal = (o = {}) => {
 };
 
 console.log('— §A one engine, no duplicate math —');
-ok(/import \{ computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings, MAX_ENTRY \} from '\.\/finance\.js';/.test(src), 'A1 the adapter imports the existing engines from finance.js');
+// Re-pinned 2026-12-28: the quick answer also imports the analyzers' own verdict functions and input checks (tests/rfanswer).
+ok(/import \{ computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings, MAX_ENTRY,\s+flipVerdict, ltrVerdict, ltrGates, brrrVerdict, validateInputs \} from '\.\/finance\.js';/.test(src), 'A1 the adapter imports the existing engines from finance.js');
 { const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   ok(!/Math\.pow|amortized|rentYr|\/ 12\b|\* 12\b|incomeBlock|NOI|EGI/.test(code), 'A2 no payment, income or interest formula of its own (no Math.pow, /12, NOI, EGI, incomeBlock)');
   // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the Short-Term path re-expresses its quick revenue entry in the analyzer's unit (annual at 100%

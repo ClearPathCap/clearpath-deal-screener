@@ -42,12 +42,13 @@ const engine = ({ price = 300000, rent, down = 0.2, occ = 0.65, mgmt = 0.03, pm 
 const r1 = (n) => Math.round(n * 10) / 10;
 
 console.log('— §A the Short-Term engine only —');
-ok(/^import \{ computeStr, computeStrStress, STR_STRESS_TEXT \} from '\.\/strFinance\.js';$/m.test(src) && !/computeStr\s*=|function computeStr/.test(src), 'A1 the adapter imports computeStr (and the stress test, STR-07) from strFinance.js and defines no engine of its own');
+// Re-pinned 2026-12-28: the quick answer also reads the Short-Term analyzer's own verdict (strVerdictWithStress).
+ok(/^import \{ computeStr, computeStrStress, strVerdictWithStress, STR_STRESS_TEXT \} from '\.\/strFinance\.js';$/m.test(src) && !/computeStr\s*=|function computeStr/.test(src), 'A1 the adapter imports computeStr (and the stress test, STR-07) from strFinance.js and defines no engine of its own');
 { const fn = code.slice(code.indexOf('export function rfStrRevenue'), code.indexOf('export function rfRunStr'));
   ok(/RF_NIGHTS_PER_YEAR = 365, RF_MONTHS_PER_YEAR = 12;/.test(code) && (code.match(/RF_NIGHTS_PER_YEAR|RF_MONTHS_PER_YEAR/g) || []).length === 4
      && /Math\.round\(state\.strRev \* RF_MONTHS_PER_YEAR\)/.test(fn) && /Math\.round\(state\.nightly \* RF_NIGHTS_PER_YEAR\)/.test(fn),
      'A2b the only added arithmetic: a nightly rate is 365 nights, monthly revenue is 12 months (whole dollars, as the analyzer\'s field holds it), inside rfStrRevenue alone');
-  const run = src.slice(src.indexOf('export function rfRunStr'), src.indexOf('// ── The model the screen renders'));
+  const run = src.slice(src.indexOf('export function rfRunStr'), src.indexOf('// ── The quick answer'));   // re-pinned 2026-12-28: the quick answer now sits between the runs and the model
   ok(/return \{ m: computeStr\(inp\), inp, financed, rev \};/.test(run) && !/computeLtr|computeBrrr|computeFlip/.test(run), 'A2c rfRunStr hands its inputs to computeStr and returns its output untouched'); }
 { const s = deal(), m = R.rapidFireModel(s), e = engine({ rent: 91250 });
   ok(m.ready && m.path === 'str' && near(val(m, 'cashflowYr').low, e.cashflow) && !val(m, 'cashflowYr').isRange, 'A3 annual cash flow is computeStr\'s cashflow (' + Math.round(e.cashflow) + ')');

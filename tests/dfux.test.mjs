@@ -134,12 +134,12 @@ const uw = src('docs/src/js/uwSteps.js');
     if (kind === 'amount') t.els['f-loan'].value = '101,250';              // e.g. carried by a Rapid Fire transfer
     if (kind === 'pct') { t.els['f-lev-p'].value = '85'; t.els['f-lev-r'].value = '100'; }
     t.api.refreshFinNote(); return t; };
-  const rows = { cash: [false, false], amount: [true, false], pct: [null, true] };   // 2026-12-27: under percentages the loan box shows only once they give a loan (either way is right here)
+  const rows = { cash: [false, false], amount: [true, false], pct: [false, true] };   // 2026-12-27: under percentages the loan is a line below the two boxes, not a box above them
   for (const from of ['cash', 'amount', 'pct']) for (const to of ['cash', 'amount', 'pct']) {
     const t = start(from); ok(t.state().m === from, `U04i start state ${from} is read from the fields`);
     t.api.chooseFinMethod(to); const s = t.state();
     ok(s.m === to, `U04j ${from} → ${to}: the chosen method stays selected (got ${s.m})`);
-    ok((to === 'pct' || s.amt === rows[to][0]) && s.pctRow === rows[to][1], `U04k ${from} → ${to}: only that method's boxes show (amount ${s.amt}, pct ${s.pctRow})`);
+    ok(s.amt === rows[to][0] && s.pctRow === rows[to][1], `U04k ${from} → ${to}: only that method's boxes show (amount ${s.amt}, pct ${s.pctRow})`);
     if (to === 'cash') ok(s.loan === '' && s.p === '' && s.r === '', `U04l ${from} → cash: no loan figure is left in use`);
     if (to === 'pct' && from === 'pct') ok(s.loan === '164,750', `U04l pct stays 85/100 = $164,750 (got ${s.loan})`);
     if (to === 'pct' && from === 'amount') ok(s.loan === '' && s.p === '' && s.r === '', `U04l amount → pct: the dollar loan steps aside until percentages are typed`);

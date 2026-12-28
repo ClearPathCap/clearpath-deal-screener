@@ -38,12 +38,13 @@ function tagBlocks(page) {
 
 // The first price box holding more than the analyzer accepts (null = none).
 export function tooBig() { return ['f-ask', 'f-arv', 'f-rep'].map((id) => $(id)).find((e) => e && parseComma(e.value) > MAX_ENTRY) || null; }
-// The loan method picked with ALL of its own boxes still blank ('' = nothing is missing). A typed 0 is an answer.
+// The loan method picked with one of its own boxes still blank ('' = nothing is missing). A typed 0 is an answer. A blank percentage
+// was counted as 0% and turned a "Needs Review" flip into a strong one (user test 2026-12-27).
 export function loanLeftEmpty() {
   const m = document.querySelector('input[name="f-fin-method"]:checked'), blank = (id) => { const e = $(id); return !e || String(e.value).trim() === ''; };
-  return m && m.value === 'pct' && blank('f-lev-p') && blank('f-lev-r') ? 'pct' : m && m.value === 'amount' && blank('f-loan') ? 'amount' : '';
+  return m && m.value === 'pct' && (blank('f-lev-p') || blank('f-lev-r')) ? 'pct' : m && m.value === 'amount' && blank('f-loan') ? 'amount' : '';
 }
-export const LOAN_NEED = Object.freeze({ pct: 'Enter the percentages, or choose All cash to go on without a loan.', amount: 'Enter the loan amount, or choose All cash to go on without a loan.' });
+export const LOAN_NEED = Object.freeze({ pct: 'Enter both percentages (0 if the loan does not cover one), or choose All cash to go on without a loan.', amount: 'Enter the loan amount, or choose All cash to go on without a loan.' });
 
 // Touch screens (owner's "prevent accidental numeric concatenation"): which inputs a tap selects. Pure, so it is tested
 // (5059abf §4A N5). A filled number field — numeric/decimal keypad, type=number or a currency mask — inside an analyzer,
@@ -225,7 +226,8 @@ export function initUwSteps({ analyze } = {}) {
     }
     // User test 2026-12-27: a loan was chosen, its boxes were left empty, and Next carried on as if the deal were all cash.
     if (_active === 4 && n > 4 && loanLeftEmpty()) {
-      const m = loanLeftEmpty(), note = $('f-fin-note'), first = $(m === 'pct' ? 'f-lev-p' : 'f-loan');
+      const m = loanLeftEmpty(), note = $('f-fin-note'), first = $(m === 'amount' ? 'f-loan' : String(($('f-lev-p') || {}).value || '').trim() === '' ? 'f-lev-p' : 'f-lev-r');
+      if (first && first.id === 'f-lev-r' && $('f-lev-out')) $('f-lev-out').hidden = true;   // a loan worked out from one percentage is not the answer yet
       if (note) { note.dataset.need = m; note.textContent = LOAN_NEED[m]; note.hidden = false; note.classList.add('fin-need'); note.setAttribute('role', 'alert'); }
       if (first) { try { first.focus(); } catch { /* older engines */ } if (first.scrollIntoView) first.scrollIntoView({ block: 'center' }); }
       return;

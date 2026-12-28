@@ -99,10 +99,12 @@ export function bottomLinePending(type, data) {
 }
 // User test 2026-12-27: a BRRRR was called "Not a deal" on a rent the person never typed and never saw. The figures still at DealFit's
 // starting value are named next to the answer, the rent first. Screen only: nothing is stored and no figure changes.
+const MONEY = (v) => fmt(Number(String(v).replace(/,/g, '')) || 0);
+const MANAGE = (p) => (v) => { const t = document.getElementById(p + 'self-manage-toggle'); return t && t.checked ? '' : v + '% for a manager'; };
 const FILLED_IN = {
-  ltr: [['l-vac', (v) => v + '% for empty months'], ['l-down', (v) => v + '% down'], ['l-rate', (v) => 'a ' + v + '% loan rate']],
-  brrr: [['b-contingency', (v) => v + '% extra on the repairs'], ['b-hold', (v) => v + ' months of work'], ['b-refiltv', (v) => 'a refinance loan of ' + v + '% of the value']],
-  rental: [['v-occ', (v) => 'booked ' + v + '% of the time'], ['v-down', (v) => v + '% down'], ['v-util', (v) => fmt(Number(String(v).replace(/,/g, '')) || 0) + ' a year for utilities you pay']],
+  ltr: [['l-vac', (v) => v + '% for empty months'], ['l-down', (v) => v + '% down'], ['l-rate', (v) => 'a ' + v + '% loan rate'], ['l-pm', MANAGE('l-')], ['l-maint', (v) => v + '% upkeep'], ['l-capex', (v) => v + '% for big repairs']],
+  brrr: [['b-contingency', (v) => v + '% extra on the repairs'], ['b-hold', (v) => v + ' months of work'], ['b-refiltv', (v) => 'a refinance loan of ' + v + '% of the value'], ['b-pm', MANAGE('b-')], ['b-maint', (v) => v + '% upkeep'], ['b-capex', (v) => v + '% for big repairs']],
+  rental: [['v-occ', (v) => 'booked ' + v + '% of the time'], ['v-down', (v) => v + '% down'], ['v-tax', (v) => MONEY(v) + ' a year for taxes and insurance'], ['v-maint', (v) => MONEY(v) + ' for upkeep'], ['v-util', (v) => MONEY(v) + ' for utilities you pay']],
 };
 export function showAssumed(type, rent) {
   try {
@@ -116,7 +118,7 @@ export function showAssumed(type, rent) {
     line.hidden = !rentAssumed && !rest.length;
     if (line.classList) line.classList.toggle('is-rent', rentAssumed);
     line.textContent = (rentAssumed ? 'This uses ' + fmt(rent) + ' a month in rent, DealFit\u2019s starting figure for your market. You did not enter it. ' : '')
-      + (rest.length ? 'DealFit ' + (rentAssumed ? 'also ' : '') + 'filled in: ' + rest.join(', ') + '. Change any that differ. ' : '');
+      + (rest.length ? 'DealFit ' + (rentAssumed ? 'also ' : '') + 'filled in: ' + rest.join(', ') + '. Check the boxes above and change any that differ. ' : '');
     if (!rentAssumed) return;
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Enter the rent';
     b.addEventListener('click', () => { box.scrollIntoView({ block: 'center' }); box.focus({ preventScroll: true }); if (box.select) box.select(); });

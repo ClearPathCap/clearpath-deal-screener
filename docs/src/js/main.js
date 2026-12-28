@@ -3722,8 +3722,9 @@ function refreshFinNote() {
   if (derived) _finChosen = derived;
   // Wave 2026-12-13 (DF-UX r1 I2 / r2 N1): a loan method picked with nothing typed yet is analyzed as all cash — say so, and
   // say what to enter, instead of the plain all-cash line (the method and the summary used to disagree).
-  const m0 = derived || _finChosen || 'cash', need = none && note.dataset && note.dataset.need === m0;   // Next was refused here (uwSteps.js): its message stands until a figure or another choice
+  const m0 = derived || _finChosen || 'cash', half = pct && (String(lp.value).trim() === '' || String(lr.value).trim() === ''), need = (none || half) && !!note.dataset && note.dataset.need === m0;   // Next was refused here (uwSteps.js): its message stands until a figure or another choice
   if (!need) { if (note.dataset) delete note.dataset.need; if (note.classList) note.classList.remove('fin-need'); if (note.removeAttribute) note.removeAttribute('role'); }
+  if (need) note.hidden = false;
   if (none && !need) { const m = m0;
     note.textContent = m === 'amount' ? 'Enter the loan amount — until you do, this deal is analyzed as all cash.'
       : m === 'pct' ? 'Enter the percentages to estimate the loan — until you do, this deal is analyzed as all cash.'
@@ -3741,7 +3742,8 @@ var _finChosen = null;   // var: hoisted, so refreshFinNote can run before this 
 function finMethodSync(mode, loanAmt) {
   for (const r of document.querySelectorAll('input[name="f-fin-method"]')) { r.checked = r.value === mode; const l = r.closest ? r.closest('.fin-opt') : null; if (l && l.classList) l.classList.toggle('is-on', r.checked); }
   const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
-  show('f-fin-amount-row', mode === 'amount' || (mode === 'pct' && loanAmt > 0)); show('f-fin-pct-row', mode === 'pct');
+  show('f-fin-amount-row', mode === 'amount');   // under percentages the loan is written below the two boxes (f-lev-out): a box appearing above them moved the next tap (user test 2026-12-27)
+  show('f-fin-pct-row', mode === 'pct');
   // FF-13 (owner audit 2026-12-21): the two loan explainers belong to the loan fields; in the all-cash view they were two
   // "Explain" links stacked with nothing between them.
   show('f-fin-explain', mode === 'pct'); show('f-fin-modes-note', mode !== 'cash');

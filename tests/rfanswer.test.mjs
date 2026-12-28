@@ -67,6 +67,32 @@ console.log('— §C repairs, typing slips and unfinished screens —');
   ok(a.cls === 'hot' && /^Check this first: ARV \$2,350,000 is more than three times/.test(a.why) && m.warnings.some((w) => /more than three times/.test(w)) && a.said && m.warnings.filter((w) => w.startsWith(a.said)).length === 1, 'C3 a joined digit is questioned before it is praised, once: ' + a.why.slice(0, 90)); }
 ok(R.rapidFireModel(make({ price: 200000 })).answer === null && R.rapidFireModel(make({ price: 200000, repLow: 5, repHigh: 1, arv: 300000 })).answer === null, 'C4 no answer until the screen is complete and valid');
 
+console.log('— §E review round 19: edges and the faults it planted —');
+const ans = (o, strat, br) => R.rapidFireModel(make(o, strat, br));
+{ const HEAD = { hot: 'Looks Like a Good Deal', warm: 'Could Work — Look Closer', pass: 'Looks Like a Bad Deal' }, TAG = { hot: 'STRONG SIGNAL', warm: 'NEEDS REVIEW', pass: 'NOT A DEAL' };
+  const all = Object.values(texts).flatMap((mp) => [...mp.values()]);
+  ok(all.every(({ a }) => a.head === HEAD[a.cls] && a.tag === TAG[a.cls]), 'E1 each class wears its own heading and tag');
+  const eg = [ans({ price: 180000, repLow: 0, repHigh: 0, arv: 215000 }), ans({ price: 200000, repLow: 0, repHigh: 0, rent: 2141 }, 'hold')].map((m) => ({ a: m.answer, m }));   // the review's own examples
+  ok(eg.every(({ a }) => /would lose money if things slip a little\.$/.test(a.why)), 'E2a the review\'s two examples still say it: ' + eg.map(({ a }) => a.why).join(' | '));
+  const slip = [...all, ...eg].filter(({ a }) => /if things slip a little\.$/.test(a.why) && a.cls === 'warm');
+  const lost = slip.filter(({ a, m }) => a.said || !m.warnings.some((w) => /^Fails the stress check \(/.test(w)));
+  ok(slip.length >= 3 && !lost.length && slip.every(({ a, m }) => !a.said && m.warnings.some((w) => /^Fails the stress check \(/.test(w))), 'E2 "if things slip a little" always keeps the warning that says how much (' + slip.length + ')' + lost.slice(0, 2).map((x) => ' ' + x.a.why + ' ' + JSON.stringify(x.m.warnings))); }
+{ const d = { price: 240000, repLow: 10000, repHigh: 10000, arv: 250000 }, a = ans(d).answer, e = flipCls(d);
+  ok(e.m.profit < 0 && a.why === 'Loses about $' + Math.round(-e.m.profit).toLocaleString('en-US') + ' (est.) at this price.', 'E3 a loss is printed once, with no second minus: ' + a.why); }
+{ const d = { price: 200000, repLow: 10000, repHigh: 10000, rent: 2800 }, a = ans(d, 'hold').answer, e = ltrCls(d);
+  ok(a.cls === 'hot' && a.why.includes('about $' + Math.round(e.m.cashFlowMo).toLocaleString('en-US') + ' a month'), 'E4 the monthly figure is the month\'s: ' + a.why); }
+{ const d = { price: 100000, repLow: 40000, repHigh: 40000, arv: 200000, rent: 2300 }, a = ans(d, 'hold', true).answer, e = brrrCls(d);
+  ok(e.m.capitalLeft > 1 && !/all of your cash/.test(a.why) && a.why.includes('about ' + e.m.cashRecoveredPct.toFixed(1) + '% of your cash'), 'E5 "all of your cash" only when all of it comes back: ' + a.why); }
+{ let bars = 0, wrong = [];   // sweep the rent a dollar at a time across every bar
+  for (let rent = 1200; rent <= 3200; rent++) for (const [s, b, o] of [['hold', false, { price: 243000, repLow: 0, repHigh: 0, rent }], ['hold', true, { price: 197000, repLow: 20000, repHigh: 20000, arv: 296000, rent }], ['hold', true, { price: 314000, repLow: 20000, repHigh: 20000, arv: 471000, rent: rent + 1500 }]]) {
+    const w = ans(o, s, b).answer.why; if (/just under|just short/.test(w)) bars++;
+    if (/little room \(DSCR 1\.2[05]\)\. .*strong from 1\.25/.test(w) && /DSCR 1\.25\)/.test(w) || /does not cover.*DSCR 1\.0/.test(w) || /\$0 a month/.test(w) || /DSCR -|−0\.00/.test(w) || /about just/.test(w)) wrong.push(rent + ': ' + w); }
+  ok(bars > 0 && !wrong.length, 'E6 a figure that only just misses a bar says so (' + bars + ' seen)' + (wrong.length ? ' ' + wrong.slice(0, 3).join(' | ') : ''));
+  const neg = ans({ price: 250000, repLow: 0, repHigh: 0, rent: 500 }, 'hold').answer.why; ok(/DSCR −0\.\d\d\)/.test(neg), 'E7 a negative ratio has a true minus sign: ' + neg); }
+{ const i0 = ans({ price: 120000, repLow: 5000, repHigh: 5000, rent: 1500 }, 'hold').answer.basis, s = R.rfSetOverride(make({ price: 120000, repLow: 5000, repHigh: 5000, rent: 1500 }, 'hold'), 'hold', 'ins', 1200), i1 = R.rapidFireModel(s).answer.basis;
+  ok(/The full analyzer will ask for your insurance cost\.$/.test(i0) && !/insurance/.test(i1) && !/insurance/.test(ans({ price: 165000, repLow: 30000, repHigh: 50000, arv: 300000 }).answer.basis), 'E8 a rental says the analyzer will ask for insurance, until it is entered'); }
+ok(/m\.warnings\.filter\(\(w\) => !\(said && w\.startsWith\(said\)\)\)/.test(view), 'E9 the screen leaves out only the one repeated warning');
+
 console.log('— §D the screen —');
 ok(html.indexOf('id="rf-verdict"') > html.indexOf('id="rf-prompt"') && html.indexOf('id="rf-verdict"') < html.indexOf('id="rf-results"') && /<div class="verdict rf-verdict" id="rf-verdict" hidden>/.test(html), 'D1 the answer sits above the figures and starts hidden');
 ok(/ans\.hidden = !a;/.test(view) && /escapeHtml\(a\.why\)/.test(view) && /m\.answer\.head \+ '\. ' \+ m\.answer\.why/.test(view), 'D2 it hides with the figures, is escaped, and a screen reader hears it first');

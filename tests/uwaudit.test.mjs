@@ -75,7 +75,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   const s = F.computeFlipStress({ ...d, financed: false });
   const v = F.flipVerdict({ profit: e.profit, roi: e.roi, target: 43000, maxOffer: e.maxOffer, marginOfSafety: s.marginOfSafety, stressedProfit: s.stressedProfit, self: false, ask: 135000, nego });
   ok(v.cls === 'warm' && /walk above \$132,352/.test(v.vsub) && !/\$135,000 max offer/.test(v.vsub) && /clears your \$43,000 target/.test(v.vsub), 'E1 warm text: ' + v.vsub);
-  ok(/strong-deal bar \(your own target is \$43,000\)/.test(v.vsub), 'E2 the $50,000 bar is named as DealFit’s and the target as the owner’s');
+  ok(/strong-deal bar \(your target is \$43,000\)/.test(v.vsub), 'E2 the $50,000 bar is named as DealFit’s and the target as the investor’s ("own" dropped 2026-12-27: it can be the pre-filled one)');
 }
 {
   const v = F.flipVerdict({ profit: 20000, roi: 10, target: 40000, maxOffer: 90000, marginOfSafety: 'tight', stressedProfit: 5000, self: false, ask: 80000, nego: null });
@@ -405,7 +405,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   ok(edge.e.profit === 58000 && edge.e.maxOffer === -20000 && near(edge.s.stressedProfit, -62500, 0.01) && edge.s.marginOfSafety === 'fails' && edge.n.userCeiling === 167647 && edge.n.walkAway === 167647 && edge.n.noWorkablePrice === false && edge.n.overRule === true,
      'V3a figures by hand: profit $58,000, rule −$20,000, stress −$62,500; the walk-away is the target price, $167,647');
   ok(edge.v.cls === 'warm' && edge.v.verdict === 'Meets Your Target — Fails the Stress Test'
-     && edge.v.vsub === 'Profit $58,000 (est.) meets your own $40,000 target. It stays at Needs Review because ROI 6.6% is under the 15% bar. The ask is at or below your walk-away price of $167,647 — the highest price that still clears your $40,000 target.' + RULE_NONE + ' Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about $62,500 (est.).',
+     && edge.v.vsub === 'Profit $58,000 (est.) meets your $40,000 target. It stays at Needs Review because ROI 6.6% is under the 15% bar. The ask is at or below your walk-away price of $167,647 — the highest price that still clears your $40,000 target.' + RULE_NONE + ' Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about $62,500 (est.).',
      'V3b it is "needs review" with two warnings (the rule of thumb, the stress test), not a walk-away: ' + edge.v.vsub);
 
   // V4 · edges of the rule warning.
@@ -427,7 +427,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   { const lossFar = F.flipVerdict({ profit: -4000, roi: -3, target: 60000, maxOffer: 40000, marginOfSafety: 'fails', stressedProfit: -9000, self: false, ask: 20000, nego: far.n });
     ok(lossFar.cls === 'pass' && lossFar.verdict === 'No Workable Price — Walk Away' && /^No purchase price above \$0 meets your \$60,000 minimum-profit target/.test(lossFar.vsub), 'V4c2 a LOSING deal whose target no price can meet keeps "No Workable Price — Walk Away"'); }
   // (d) a call without the negotiation figures (older callers): the rule price is given for reference, never as a limit.
-  ok(F.flipVerdict({ profit: 30000, roi: 20, target: 10000, maxOffer: 50000, marginOfSafety: 'tight', stressedProfit: 2000, self: false }).vsub === 'Workable, but profit $30,000 is under DealFit’s $50,000 strong-deal bar (it does meet your own $10,000 target). For reference, the 70% rule-of-thumb price is $50,000.',
+  ok(F.flipVerdict({ profit: 30000, roi: 20, target: 10000, maxOffer: 50000, marginOfSafety: 'tight', stressedProfit: 2000, self: false }).vsub === 'Workable, but profit $30,000 is under DealFit’s $50,000 strong-deal bar (it does meet your $10,000 target). For reference, the 70% rule-of-thumb price is $50,000.',
      'V4d a call without negotiation figures gives the rule price for reference');
 
   // V5 · the screens follow (source text; the browser run is the behaviour check).
@@ -457,7 +457,7 @@ ok(V({ levPurchase: NaN }).errors.some(e => e.field === 'f-lev-p'), 'D5 a half-t
   const low = flip({ ask: 55000, arv: 110000, rep: 20000, hold: 4, cc1: 0.02, cc2: 0.06, carry: 450, loan: 60000, target: 15000 });
   ok(near(low.e.profit, 21700, 0.01) && near(low.s.stressedProfit, 13580, 0.01) && low.s.marginOfSafety === 'strong' && low.e.maxOffer === 57000 && low.n.walkAway === 61568, 'V7a figures of the low-priced flip are as worked by hand (profit $21,700, stress $13,580, rule $57,000, target price $61,568)');
   ok(low.v.cls === 'warm' && low.v.verdict === 'Meets Your Target — Weigh the Risk'
-     && low.v.vsub === 'Profit $21,700 (est.) meets your own $15,000 target. DealFit calls a flip strong from $50,000 of profit, so this one stays at Needs Review. The ask is at or below your walk-away price of $61,568 — the highest price that still clears your $15,000 target.',
+     && low.v.vsub === 'Profit $21,700 (est.) meets your $15,000 target. DealFit calls a flip strong from $50,000 of profit, so this one stays at Needs Review. The ask is at or below your walk-away price of $61,568 — the highest price that still clears your $15,000 target.',
      'V7b $21,700 against a $15,000 target: "needs review" (it was "not a deal"), no warning needed: ' + low.v.vsub);
   // (b) the same house at 61,500: profit 21,700 − 6,500 × 1.02 = 15,070; above the rule (57,000), inside the target price.
   const low2 = flip({ ask: 61500, arv: 110000, rep: 20000, hold: 4, cc1: 0.02, cc2: 0.06, carry: 450, loan: 60000, target: 15000 });

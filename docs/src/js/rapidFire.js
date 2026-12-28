@@ -14,7 +14,7 @@
 // Never automatic: BRRRR is on only when the investor ticks it.
 // Compliance: illustrative modeling only — no lender pricing, no CPC referral
 // gates (90% LTC / 70% ARV) used as loan amounts, no "you qualify" language.
-import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings } from './finance.js';
+import { computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings, MAX_ENTRY } from './finance.js';
 import { computeStr, computeStrStress, STR_STRESS_TEXT } from './strFinance.js';
 import { currencyMaskValue, pct } from './format.js';
 import { HOLD_PLANNING, monthlyTaxAt, estimateInvestmentTax } from './propertyTax.js';
@@ -23,7 +23,7 @@ import { HOLD_PLANNING, monthlyTaxAt, estimateInvestmentTax } from './propertyTa
 // decimal point are INVALID (a prompt), never silently normalized into a plausible number.
 export function rfReadMoney(raw) {
   const m = currencyMaskValue(raw);
-  if (m.malformed) return { value: null, invalid: true };
+  if (m.malformed || m.value > MAX_ENTRY) return { value: null, invalid: true };   // the analyzers' own limit (2026-12-27)
   return { value: m.value == null ? null : m.value, invalid: false };
 }
 // Assumption fields: a plain non-negative decimal (commas only as thousands separators in $ fields).
@@ -305,11 +305,11 @@ export function rfMissing(state, path = rfPath(state)) {
 // DF-RF-STR: the one Short-Term revenue field in use (the other keeps its value, unused).
 export function rfStrRevenueKey(state) { return state.strMode === 'monthly' ? 'strRev' : 'nightly'; }
 export const RF_PROMPTS = {
-  invalid: 'Not a valid dollar amount — use numbers only (for example 250,000).',
+  invalid: 'Not a valid dollar amount — use numbers only, up to $100 million (for example 250,000).',
   price:   'Enter the purchase price.',
   repairs: 'Enter a repair estimate (low and high; enter 0 if none).',
   arv:     'Enter the ARV (after-repair value).',
-  rent:    'Enter the monthly rent to see Hold results.',
+  rent:    'Enter the monthly rent to see Long-Term results.',
   nightly: 'Enter the expected nightly rate to see Short-Term results.',
   strRev:  'Enter the expected gross monthly revenue to see Short-Term results.',
   order:   'Repair low must not be higher than repair high.',

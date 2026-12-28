@@ -276,7 +276,7 @@ export function analyzeFlip() {
     ask, rep, loan, price: ask,
     cc1: incomplete('f-cc1') ? NaN : cc1 * 100, cc2: incomplete('f-cc2') ? NaN : cc2 * 100,
     rate: incomplete('f-rate') ? NaN : rate * 100, points: incomplete('f-points') ? NaN : points * 100,
-    hold: incomplete('f-hold') ? NaN : hold, holdTyped: (document.getElementById('f-hold')?.value ?? ''), sqft: incomplete('sqft') ? NaN : sqft, carry, arv,
+    hold: incomplete('f-hold') ? NaN : hold, holdTyped: (document.getElementById('f-hold')?.value ?? ''), sqft: incomplete('sqft') ? NaN : sqft, carry, arv, target,
     ...(pctMode ? { levPurchase: incomplete('f-lev-p') ? NaN : levPurchase, levRehab: incomplete('f-lev-r') ? NaN : levRehab } : {}),
     ...(units == null && !incomplete('f-units') ? {} : { units: incomplete('f-units') ? NaN : units }),   // A4: validated only when supplied
   });

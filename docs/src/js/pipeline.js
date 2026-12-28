@@ -989,7 +989,7 @@ export async function saveDealEdits(id) {
 
   if (!ask || !arv) { say('Asking price and ARV are required.'); return { status: 'invalid' }; }
   if (pctMode && levPurchase == null && levRehab == null) { say('Enter the loan percentages, or switch to a fixed dollar loan.'); return { status: 'invalid' }; }
-  const vErr = validateInputs('flip', { ask, rep, loan, price: ask, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW, ...(pctMode ? { levPurchase, levRehab } : {}) });
+  const vErr = validateInputs('flip', { ask, arv, rep, loan, carry, target, price: ask, cc1: cc1W, cc2: cc2W, rate: rateW, points: pointsW, ...(pctMode ? { levPurchase, levRehab } : {}) });
   if (vErr.errors.length) { say(vErr.errors[0].label + ' ' + vErr.errors[0].message); return { status: 'invalid' }; }
 
   // ONE canonical engine — identical calls to the analyzer's.

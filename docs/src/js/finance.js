@@ -70,10 +70,10 @@ export function loanOverArvText(loan, arv) {
 // User test 2026-12-27: a value of 999,999,999,999,999 was graded "Strong Signal". Dollar boxes over this are refused, not graded.
 export const MAX_ENTRY = 100000000;
 const MONEY_FIELDS = {
-  flip: { ask: ['f-ask', 'Asking price'], arv: ['f-arv', 'ARV'], rep: ['f-rep', 'Repair costs'], loan: ['f-loan', 'Loan amount'], carry: ['f-carry', 'Monthly hold cost'] },
-  ltr:  { price: ['l-price', 'Purchase price'], rentMo: ['l-rent', 'Monthly rent'], tax: ['l-tax', 'Property taxes'], ins: ['l-ins', 'Insurance'], rehab: ['l-rehab', 'Repairs'] },
-  brrr: { price: ['b-price', 'Purchase price'], rehab: ['b-rehab', 'Rehab budget'], arv: ['b-arv', 'ARV'], rent: ['b-rent', 'Monthly rent'], tax: ['b-tax', 'Property taxes'], ins: ['b-ins', 'Insurance'] },
-  str:  { price: ['v-price', 'Purchase price'], revenue: ['v-rent', 'Annual revenue'], tax: ['v-tax', 'Taxes + insurance'], rehab: ['v-rehab', 'Repairs'] },
+  flip: { ask: ['f-ask', 'Asking price'], arv: ['f-arv', 'ARV'], rep: ['f-rep', 'Repair costs'], loan: ['f-loan', 'Loan amount'], carry: ['f-carry', 'Monthly hold cost'], target: ['f-target', 'Profit target'] },
+  ltr:  { price: ['l-price', 'Purchase price'], rentMo: ['l-rent', 'Monthly rent'], tax: ['l-tax', 'Property taxes'], ins: ['l-ins', 'Insurance'], rehab: ['l-rehab', 'Repairs'], hoa: ['l-hoa', 'HOA'], util: ['l-util', 'Utilities'] },
+  brrr: { price: ['b-price', 'Purchase price'], rehab: ['b-rehab', 'Rehab budget'], arv: ['b-arv', 'ARV'], rent: ['b-rent', 'Monthly rent'], tax: ['b-tax', 'Property taxes'], ins: ['b-ins', 'Insurance'], acqLoan: ['b-acqloan', 'Purchase loan'], carry: ['b-carry', 'Holding cost'], hoa: ['b-hoa', 'HOA'], util: ['b-util', 'Utilities'] },
+  str:  { price: ['v-price', 'Purchase price'], revenue: ['v-rent', 'Annual revenue'], tax: ['v-tax', 'Taxes + insurance'], rehab: ['v-rehab', 'Repairs'], maint: ['v-maint', 'Maintenance'], furnish: ['v-furnish', 'Furnishing'], hoa: ['v-hoa', 'HOA'], util: ['v-util', 'Utilities'] },
 };
 
 // type: 'flip' | 'ltr' | 'brrr' | 'str'. raw = the same whole-number/$ values the analyzer read.
@@ -596,7 +596,7 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
     cls = 'warm';
     verdict = 'Dig Deeper & Negotiate';
     const miss = profit < hotDollar
-      ? 'profit ' + money(profit) + ' is under DealFit\u2019s ' + money(hotDollar) + ' strong-deal bar' + (target > 0 && target < hotDollar ? (profit >= target ? ' (it does meet your own ' + money(target) + ' target)' : ' (your own target is ' + money(target) + ')') : '')
+      ? 'profit ' + money(profit) + ' is under DealFit\u2019s ' + money(hotDollar) + ' strong-deal bar' + (target > 0 && target < hotDollar ? (profit >= target ? ' (it does meet your ' + money(target) + ' target)' : ' (your target is ' + money(target) + ')') : '')
       : roi < 15
         ? 'ROI ' + (Math.round(roi * 10) / 10) + '% is under the 15% bar'
         : 'it loses money under the stress test';   // (profit and ROI clear the strong bars here, so the stress test is what is missing)
@@ -617,7 +617,7 @@ export function flipVerdict({ profit, roi, target, maxOffer, marginOfSafety, str
     const stressNote = survives ? '' : ' Stress test: a 5% lower sale price, 10% higher repairs and one more month would lose about ' + money(-stressedProfit) + ' (est.).';
     for (const w of [ruleNote, stressNote, thin]) if (w) warnings.push(w.trim());
     const lead = !metTarget ? 'Workable, but ' + miss + '. '
-      : 'Profit ' + money(profit) + ' (est.) meets your own ' + money(target) + ' target. '
+      : 'Profit ' + money(profit) + ' (est.) meets your ' + money(target) + ' target. '
         + (profit < hotDollar ? 'DealFit calls a flip strong from ' + money(hotDollar) + ' of profit, so this one stays at Needs Review. '
           : 'It stays at Needs Review because ' + miss + '. ');
     vsub = lead + priceLine + (self ? ' Your labor advantage could close the gap.' : '') + (why ? ruleNote : '') + stressNote + thin;
@@ -952,8 +952,8 @@ export function ltrVerdict(m) {
       // WARM (b) — the DSCR finance-and-hold bridge
       vsub =
         "Cash-on-cash " + cocText + " is light and cash flow " + money(annualCF) +
-        "/yr is below the $6,000 strong bar, but DSCR " + dscrText +
-        " clears DealFit's 1.25 DSCR bar. The rent covers the loan comfortably, so it may suit a long hold more than quick income.";
+        "/yr is below the $6,000 strong bar, but " + (m.dscr === null ? "there is no loan to pay" : "DSCR " + dscrText +
+        " clears DealFit's 1.25 DSCR bar. The rent covers the loan comfortably") + ", so it may suit a long hold more than quick income.";
     } else {
       vsub =
         "DSCR " + dscrText + " covers the debt and it cash-flows $" + cfMo +

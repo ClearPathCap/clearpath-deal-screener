@@ -110,7 +110,8 @@ export function showAssumed(type, rent) {
   try {
     const card = document.getElementById(type + '-verdict'), id = type + '-rent-source';
     if (!card || !card.insertAdjacentElement) return;
-    const mine = (e) => !!(e && e.dataset && e.dataset.userEdited), box = type === 'ltr' ? document.getElementById('l-rent') : type === 'brrr' ? document.getElementById('b-rent') : null;
+    const mine = (e) => !!(e && e.dataset && (e.dataset.userEdited || (e.dataset.fromSaved && e.dataset.fromSaved === e.value))),   // typed, or left by a saved deal
+      box = type === 'ltr' ? document.getElementById('l-rent') : type === 'brrr' ? document.getElementById('b-rent') : null;
     const rentAssumed = !!box && !mine(box) && fin(rent) && rent > 0;
     const rest = (FILLED_IN[type] || []).map(([i, say]) => { const e = document.getElementById(i); return e && !mine(e) && String(e.value).trim() !== '' ? say(String(e.value).trim()) : ''; }).filter(Boolean);
     let line = document.getElementById(id);

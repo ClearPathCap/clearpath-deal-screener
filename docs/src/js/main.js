@@ -359,7 +359,8 @@ const REVIEW_FIELDS = {
   flip: [['f-addr','addr','t'], ['f-ask','ask','$'], ['f-arv','arv','$'], ['f-rep','rep','$'], ['f-hold','hold','n'],
          ['f-cc1','cc1','n'], ['f-cc2','cc2','n'], ['f-carry','carry','$'], ['f-target','target','$'], ['sqft','sqft','n0'],
          ['f-loan','loan','$0'], ['f-rate','rate','x100'], ['f-points','points','x100'],
-         ['f-lev-p','levPurchase','n0'], ['f-lev-r','levRehab','n0'],   // audit 2026-12-10: percentage financing (blank on older records)
+         ['f-lev-p','levPurchase','n'], ['f-lev-r','levRehab','n'],   // a saved 0% comes back as 0, an answer (2026-12-27: a blank is asked for)
+           // audit 2026-12-10: percentage financing (blank on older records)
          ['f-ptype','ptype','sel'], ['f-units','units','n0'],   // A4: optional facts — a record without them resets to blank
          ['f-city','city','t'], ['f-state','state','t'],
          ['f-county','county','t'], ['f-zip','zip','t']],   // DF-LOCATION: optional; blank when the record lacks them        // A1: structured City / State (blank when the record lacks them)
@@ -420,6 +421,7 @@ function reviewSetField(id, value, kind, status) {
   el.dataset.userEdited = '1';
   el.dataset.reviewPrefill = '1';
   delete el.dataset.autoFilled;
+  if (id === 'v-rent' && typeof syncNightly === 'function') syncNightly();   // sliced test pages run this routine alone
   refreshMask(el);
   return true;
 }
@@ -651,6 +653,7 @@ function releaseReviewProtection(type) {
     if (el.dataset.reviewPrefill) {
       delete el.dataset.userEdited; delete el.dataset.explicitBlank;
       if (/-(city|state)$/.test(fid)) { if (el.value) el.dataset.autoFilled = '1'; else delete el.dataset.autoFilled; }
+      else if (el.value) el.dataset.fromSaved = el.value;   // review round 18: the box still holds the saved deal's figure, not DealFit's (bottomLine.js showAssumed)
     }
     delete el.dataset.reviewPrefill;
   }
@@ -825,6 +828,7 @@ function resetAnalyzerProtection(type) {
     delete el.dataset.autoFilled;
     delete el.dataset.explicitBlank;   // A1: a cleared City / State from a reviewed record is released with the rest
     delete el.dataset.reviewPrefill;
+    delete el.dataset.fromSaved;
     delete el.dataset.zeroEntered;     // RF-P1 legacy-zero correction / 7j: a fresh form carries no entry provenance
     if (el.type === 'checkbox' || el.tagName === 'SELECT' || el.options) continue;   // per-type clear owns these
     if (/addr$/.test(id)) continue;                                                  // per-type clear blanks the address
@@ -941,6 +945,7 @@ function clearNewDeal(type) {
     document.getElementById('rental-notes').value     = '';
     const hint = document.getElementById('rent-range-hint');
     if (hint) hint.style.display = 'none';
+    if (typeof syncNightly === 'function') syncNightly();
   }
   // A6: a fresh deal starts with no validation state — marks, live region and the
   // range/incomplete error box all go. Runs AFTER the values above are reset so
@@ -1277,7 +1282,7 @@ function getPickerStateMap() {
 }
 
 // User test 2026-12-27: the first screen asked a question before saying what the app is for.
-var PICKER_INTRO = 'DealFit shows whether a flip or a rental is worth it before you buy. Pick your state to start with local numbers. You can change it later (on the free plan, once every 30 days).';
+var PICKER_INTRO = 'DealFit helps you judge whether a flip or a rental is worth it before you buy. Pick your state to start with local numbers. You can change it later (on the free plan, once every 30 days).';
 function _pickerSetTitle(text, intro) {
   const nav = document.getElementById('picker-nav');
   if (nav) nav.innerHTML = `<div class="picker-title" id="picker-headline">${text}</div>${intro ? `<p class="picker-intro">${intro}</p>` : ''}`;
@@ -1440,16 +1445,20 @@ function initNightlyRate() {
   let writing = false;
   night.addEventListener('input', () => {
     const n = parseComma(night.value);
-    if (!(n > 0)) return;
+    if (String(night.value).trim() === '') return;
     writing = true;
-    year.value = Math.round(n * 365).toLocaleString('en-US'); year.dataset.userEdited = '1'; delete year.dataset.reviewPrefill;
+    year.value = n > 0 ? Math.round(n * 365).toLocaleString('en-US') : ''; year.dataset.userEdited = '1'; delete year.dataset.reviewPrefill;
     year.dispatchEvent(new Event('input', { bubbles: true }));
     writing = false;
   });
   year.addEventListener('input', () => { if (!writing) night.value = ''; });
-  const sync = () => { if (night.value && Math.round(parseComma(night.value) * 365) !== parseComma(year.value)) night.value = ''; };
-  document.getElementById('page-rental')?.addEventListener('focusin', sync);
-  document.getElementById('page-rental')?.addEventListener('click', sync);
+  document.getElementById('page-rental')?.addEventListener('focusin', syncNightly);
+  document.getElementById('page-rental')?.addEventListener('click', syncNightly);
+}
+// A saved deal, a Rapid Fire transfer or a cleared form just wrote the yearly box: a nightly rate that no longer matches it goes.
+function syncNightly() {
+  const night = document.getElementById('v-night'), year = document.getElementById('v-rent');
+  if (night && year && night.value && Math.round(parseComma(night.value) * 365) !== (parseComma(year.value) || 0)) night.value = '';
 }
 
 // ─── Rent range hint ──────────────────────────────────────────────────────────
@@ -3078,7 +3087,7 @@ initRapidFire({ showPage, switchRentalView, refreshMask, back: () => { if (!canS
                                   // DF-RF-STR: the occupancy and nightly range the Short-Term analyzer starts this market with (rental.js strMarketStart)
                                   str: (() => { try { return strMarketStart(id); } catch { return null; } })() } : null; },
   // RF-07: Fix & Flip opens on its last input step ("Profit target"), with every carried figure filled and Results one tap away.
-  afterOpen: (type) => { if (type === 'flip' && typeof uwShow === 'function') { uwShow(6); try { window.scrollTo(0, 0); } catch { /* not in a browser */ } } },
+  afterOpen: (type) => { if (type === 'flip' && typeof uwShow === 'function') { uwShow(6); try { window.scrollTo(0, 0); } catch { /* not in a browser */ } } syncNightly(); },
   clearDeal: (type) => clearNewDeal(type), openModal, closeModal,
   reviewing: (type) => { const rid = getReviewingDealId(); const d = rid != null ? getDeals().find(x => x.id === rid) : null; return d && d.type === type ? (d.name || 'this saved deal') : null; } });   // Rapid Fire: wires its own fields (after the currency masks); no work until opened
 initNightlyRate();

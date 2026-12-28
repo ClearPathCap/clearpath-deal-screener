@@ -23,7 +23,7 @@ const deal = (o = {}) => {
 };
 
 console.log('— §A one engine, no duplicate math —');
-ok(/import \{ computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings \} from '\.\/finance\.js';/.test(src), 'A1 the adapter imports the existing engines from finance.js');
+ok(/import \{ computeFlip, computeFlipStress, computeLtr, computeBrrr, plausibilityWarnings, MAX_ENTRY \} from '\.\/finance\.js';/.test(src), 'A1 the adapter imports the existing engines from finance.js');
 { const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   ok(!/Math\.pow|amortized|rentYr|\/ 12\b|\* 12\b|incomeBlock|NOI|EGI/.test(code), 'A2 no payment, income or interest formula of its own (no Math.pow, /12, NOI, EGI, incomeBlock)');
   // RE-PINNED 2026-12-14 (DF-RF-STR, Rapid Fire's Short-Term path; tests/rfstr): the Short-Term path re-expresses its quick revenue entry in the analyzer's unit (annual at 100%
@@ -69,7 +69,7 @@ console.log('— §C Hold —');
   ok(a.tax.value === 2500 && a.ins.value === 2000 && a.tax.note === 'Tax rate: flat estimate — select your market for a more localized estimate · 1.25% of purchase price · Preliminary estimate — enter actual to firm up'
      && a.ins.note === 'Preliminary estimate — enter actual to firm up', 'C6 no market: taxes 1.25% (flat fallback, labeled) / insurance 1.0% of purchase, labeled preliminary');
   const m2 = R.rapidFireModel(R.rfSetField(s, 'rent', null));
-  ok(!m2.ready && m2.prompts.includes('Enter the monthly rent to see Hold results.') && m2.results.every((r) => r.value === null), 'C7 missing rent: a prompt, no numbers');
+  ok(!m2.ready && m2.prompts.includes('Enter the monthly rent to see Long-Term results.') && m2.results.every((r) => r.value === null), 'C7 missing rent: a prompt, no numbers');
   ok(R.rfSetField(s, 'rent', null).rent === null, 'C8 rent is never invented');
   const cashOnly = R.rapidFireModel(R.rfSetFinanced(s, 'hold', false));
   ok(cashOnly.results[2].value === null && /All-cash/.test(cashOnly.results[2].note), 'C9 all-cash Hold: DSCR is n/a, said plainly'); }

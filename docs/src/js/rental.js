@@ -119,7 +119,7 @@ export function analyzeRental() {
     pm:    selfManage ? 0 : numRaw('v-pm'),
     rate:  numRaw('v-interest-rate'),
     tgtCoc: numRaw('v-target'),
-    tax: taxRaw, maint, furnish, hoa, rehab, points: numRaw('v-points'), cc: numRaw('v-cc'),
+    tax: taxRaw, maint, furnish, hoa, util, rehab, points: numRaw('v-points'), cc: numRaw('v-cc'),
     ...(units == null && !inputIsIncomplete(unitsEl) ? {} : { units: inputIsIncomplete(unitsEl) ? NaN : units }),   // A4: validated only when supplied
   };
   const { errors: strErrors } = validateInputs('str', strRaw);

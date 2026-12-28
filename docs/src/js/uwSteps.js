@@ -225,7 +225,8 @@ export function initUwSteps({ analyze } = {}) {
       return;
     }
     // User test 2026-12-27: a loan was chosen, its boxes were left empty, and Next carried on as if the deal were all cash.
-    if (_active === 4 && n > 4 && loanLeftEmpty()) {
+    if (n > 4 && n > _active && loanLeftEmpty()) {   // from any step: circle 3, then circle 7, used to walk around it (review round 18)
+      if (_active !== 4) uwGoTo(4);
       const m = loanLeftEmpty(), note = $('f-fin-note'), first = $(m === 'amount' ? 'f-loan' : String(($('f-lev-p') || {}).value || '').trim() === '' ? 'f-lev-p' : 'f-lev-r');
       if (first && first.id === 'f-lev-r' && $('f-lev-out')) $('f-lev-out').hidden = true;   // a loan worked out from one percentage is not the answer yet
       if (note) { note.dataset.need = m; note.textContent = LOAN_NEED[m]; note.hidden = false; note.classList.add('fin-need'); note.setAttribute('role', 'alert'); }

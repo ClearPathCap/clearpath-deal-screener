@@ -1497,3 +1497,5 @@ body.beginner-mode .uw-on.help-on{display:block}
 .funding-where{font-size:13px;line-height:1.45;color:var(--text);margin-top:8px}
 .currency-msg:not(:empty)~.validation-msg,.validation-msg:not(:empty)~.currency-msg{display:none}
 .deal-card{scroll-margin-top:72px}
+/* 3.5.26: the lending disclaimer under a funding button no longer touches the breakdown card below it */
+[id$="-funding-btn"]:not(:empty)+.breakdown{margin-top:14px}

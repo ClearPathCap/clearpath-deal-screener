@@ -354,7 +354,8 @@ const strf = await import(JS + 'strFinance.js');
   // 3.5.23 (2026-12-26): the follow-up wave: needing cash at the refinance is Needs Review, not "not a deal"; the hand-off note, the no-cash-in case and the shared page of a waiting deal read consistently
   // 3.5.24 (2026-12-27): the first-time user test: help on for new visitors, plainer words, the assumed rent named, a Bottom Line that adds up
   // 3.5.25 (2026-12-28): Rapid Fire gives a quick answer: good, maybe or bad, and why
-  ok(v.version === '3.5.25' && /^2026-12-(2\d|3[01])$/.test(v.released), 'REL-1 this build is labelled 3.5.25 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.26 (2026-12-28): the owner's free-plan walk: one answer to "which region", and no hint to add a city and state already entered
+  ok(v.version === '3.5.26' && /^2026-12-(2\d|3[01])$/.test(v.released), 'REL-1 this build is labelled 3.5.26 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a

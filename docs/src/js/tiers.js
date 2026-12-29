@@ -94,9 +94,15 @@ export function getMarket2()       { return getMarketForSlot(1); }
 // underwritten against without reaching into main.js state. Falls back through
 // the same guard renderMarketSlots applies: an empty/invalid active slot means
 // slot 0; an empty slot 0 means no market ('').
+// 3.5.26 (owner phone walk 2026-12-28): the stored choice can name a region the plan no longer unlocks (a downgrade, a customer
+// preview). The screen then falls back to the first region while this kept answering with the locked one, so "Market for this
+// deal", the suggested deal name and a saved deal's market said Memphis beside a highlighted Charlotte. The region on screen now
+// decides (main.js reports it here), and a locked slot never does. The stored choice is kept for when the plan returns.
+let _shownSlot = null;
+export function noteActiveSlot(i) { _shownSlot = i; }
 export function getActiveMarketId() {
-  const v = parseInt(localStorage.getItem('activeSlot'), 10);
-  const slot = Number.isInteger(v) && v >= 0 && v < 6 ? v : 0;
+  const v = _shownSlot != null ? _shownSlot : parseInt(localStorage.getItem('activeSlot'), 10);
+  const slot = Number.isInteger(v) && v >= 0 && v < getUnlockedSlotCount() ? v : 0;
   return getMarketForSlot(slot) || getMarketForSlot(0) || '';
 }
 

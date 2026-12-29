@@ -41,7 +41,7 @@ const STUBS = {
     getMarketSlots=()=>SLOTS.slice(),getMarketForSlot=(i)=>SLOTS[i]||'',setMarketSlot=()=>{},getPrimaryMarket=()=>SLOTS[0],
     getMarket2=()=>SLOTS[1],completePrimarySelection=()=>{},recordSlotChange=()=>{},applyServerLock=()=>{},isSlotLocked=()=>false,
     slotLockedUntilDate=()=>null,slotWillLockUntilDate=()=>'',getUnlockedSlotCount=()=>2,
-    isMarketUnlocked=()=>true,getMarketLabel=(x)=>LABELS[x]||x,getActiveMarketId=()=>globalThis.__activeMarket;`,
+    isMarketUnlocked=()=>true,getMarketLabel=(x)=>LABELS[x]||x,noteActiveSlot=()=>{},getActiveMarketId=()=>globalThis.__activeMarket;`,
   'marketIntel.js': `export const fetchMarketIntel = async () => new Map();`,
   'install.js': `export const openInstall=()=>{},triggerInstall=()=>{},initInstallHint=()=>{},consumeInstallLink=()=>false,openInstallFromLink=()=>{};`,
   'share.js': `export const openShareApp=()=>{},shareDeal=()=>{};`,

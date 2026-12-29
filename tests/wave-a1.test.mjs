@@ -59,7 +59,7 @@ const STUBS = {
     getMarketSlots=()=>[],getMarketForSlot=()=>'',setMarketSlot=()=>{},getPrimaryMarket=()=>'',
     getMarket2=()=>'',completePrimarySelection=()=>{},recordSlotChange=()=>{},applyServerLock=()=>{},isSlotLocked=()=>false,
     slotLockedUntilDate=()=>null,slotWillLockUntilDate=()=>'',getUnlockedSlotCount=()=>2,
-    isMarketUnlocked=()=>true,getMarketLabel=(x)=>x,getActiveMarketId=()=>globalThis.__activeMarket||'';`,
+    isMarketUnlocked=()=>true,getMarketLabel=(x)=>x,noteActiveSlot=()=>{},getActiveMarketId=()=>globalThis.__activeMarket||'';`,
   'marketIntel.js': `export const fetchMarketIntel = async () => new Map();`,
   'install.js': `export const openInstall=()=>{},triggerInstall=()=>{},initInstallHint=()=>{},consumeInstallLink=()=>false,openInstallFromLink=()=>{};`,
   // This stub mirrors main.js's import surface from repair.js and must grow with

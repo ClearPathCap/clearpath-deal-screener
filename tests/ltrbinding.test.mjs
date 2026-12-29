@@ -65,7 +65,7 @@ const STUBS = {
     getMarketSlots=()=>SLOTS.slice(),getMarketForSlot=(i)=>SLOTS[i]||'',setMarketSlot=()=>{},getPrimaryMarket=()=>SLOTS[0],
     getMarket2=()=>SLOTS[1],completePrimarySelection=()=>{},recordSlotChange=()=>{},applyServerLock=()=>{},isSlotLocked=()=>false,
     slotLockedUntilDate=()=>null,slotWillLockUntilDate=()=>'',getUnlockedSlotCount=()=>2,
-    isMarketUnlocked=()=>true,getMarketLabel=(x)=>LABELS[x]||x,getActiveMarketId=()=>globalThis.__activeMarket;`,
+    isMarketUnlocked=()=>true,getMarketLabel=(x)=>LABELS[x]||x,noteActiveSlot=()=>{},getActiveMarketId=()=>globalThis.__activeMarket;`,
   'marketIntel.js': `export const fetchMarketIntel = async () => new Map();`,
   'install.js': `export const openInstall=()=>{},triggerInstall=()=>{},initInstallHint=()=>{},consumeInstallLink=()=>false,openInstallFromLink=()=>{};`,
   'repair.js': `export const setRepairTier=()=>{},calcRepair=()=>{},useRepairEstimate=()=>{},onSelfRenoToggle=()=>{},updateRepairRangesForMarket=()=>{},repairFieldShouldSelectOnFocus=()=>false,repairEstimateSnapshot=()=>null,repairEstimateSnapshotFor=()=>null,undoRepairEstimate=()=>{},refreshUseEstimateLabel=()=>{},clearRepairNote=()=>{};`,

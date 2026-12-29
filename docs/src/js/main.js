@@ -39,6 +39,7 @@ import {
   isSlotLocked, slotLockedUntilDate, slotWillLockUntilDate,
   getUnlockedSlotCount, getMarketLabel,   // wave 2026-12-13: isMarketUnlocked counted held slots beyond the plan; main.js planHasMarket replaces it
   getActiveMarketId,
+  noteActiveSlot,
   migrateMarketStorage,
   redeemCode,
 } from './tiers.js';
@@ -985,6 +986,7 @@ let _activeSlot = (() => {
 
 function setActiveSlot(i) {
   _activeSlot = i;
+  if (typeof noteActiveSlot === 'function') noteActiveSlot(i);
   try { localStorage.setItem('activeSlot', String(i)); } catch {}
 }
 
@@ -999,6 +1001,8 @@ function renderMarketSlots(containerId, tabType) {
   // Guard a restored/stale active slot: must be unlocked AND populated, else
   // fall back to the primary (slot 0) so the highlight/presets are never wrong.
   if (_activeSlot >= unlocked || !getMarketForSlot(_activeSlot)) _activeSlot = 0;
+  if (typeof noteActiveSlot === 'function') noteActiveSlot(_activeSlot);   // 3.5.26: labels, deal names and saved deals follow the region shown here
+  if (typeof nameDefaultMarketOptions === 'function') nameDefaultMarketOptions();
 
   // Build 6 slot buttons using per-slot storage keys
   const html = [];

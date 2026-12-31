@@ -355,7 +355,8 @@ const strf = await import(JS + 'strFinance.js');
   // 3.5.24 (2026-12-27): the first-time user test: help on for new visitors, plainer words, the assumed rent named, a Bottom Line that adds up
   // 3.5.25 (2026-12-28): Rapid Fire gives a quick answer: good, maybe or bad, and why
   // 3.5.26 (2026-12-28): the owner's free-plan walk: one answer to "which region", and no hint to add a city and state already entered
-  ok(v.version === '3.5.26' && /^2026-12-(2\d|3[01])$/.test(v.released), 'REL-1 this build is labelled 3.5.26 with its release day: ' + v.version + ' ' + v.released);
+  // 3.5.27 (2026-12-31): two windows agree on the region after a plan change; a breakdown amount stays on its label's line
+  ok(v.version === '3.5.27' && /^2026-12-(2\d|3[01])$/.test(v.released), 'REL-1 this build is labelled 3.5.27 with its release day: ' + v.version + ' ' + v.released);
 }
 
 // ── §358 · launch wording (Aaron 2026-12-22, adopting the launch direction: plans sentence, rate hints, "(est.)", the note on a

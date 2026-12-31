@@ -3210,9 +3210,10 @@ function hideForeignAccountData() {
 // Lane-5 R1b: another tab may purge or pull the shared market slots (localStorage) while this
 // tab's own sync changes nothing; re-render from storage so this page never keeps showing a
 // value that storage no longer holds. Display only: no network write, no sync.
+// 3.5.27 (review 20): the plan (`tier`) too. A plan change in another window can lock the region shown here.
 let _slotStorageRender = 0;
 window.addEventListener('storage', (e) => {
-  if (e.key !== null && !/^(primaryMarket|market_\d|slotChangeDates|marketSlotFrom_\d)$/.test(e.key)) return;
+  if (e.key !== null && !/^(tier|primaryMarket|market_\d|slotChangeDates|marketSlotFrom_\d)$/.test(e.key)) return;
   clearTimeout(_slotStorageRender);
   _slotStorageRender = setTimeout(() => { renderAllSlots(); renderGuideMarketIntel(); }, 50);
 });

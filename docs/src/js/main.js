@@ -983,9 +983,12 @@ let _activeSlot = (() => {
   const v = parseInt(localStorage.getItem('activeSlot'), 10);
   return Number.isInteger(v) && v >= 0 && v < 6 ? v : 0;
 })();
+// 3.5.27 (review 21): the region the person chose in THIS window. A plan that drops shows the first region; when the plan comes
+// back (a preview ends, a plan check recovers) the choice returns by itself. Kept per window: a tap in another one never moves this one.
+let _chosenSlot = _activeSlot;
 
 function setActiveSlot(i) {
-  _activeSlot = i;
+  _activeSlot = _chosenSlot = i;
   if (typeof noteActiveSlot === 'function') noteActiveSlot(i);
   try { localStorage.setItem('activeSlot', String(i)); } catch {}
 }
@@ -1000,7 +1003,7 @@ function renderMarketSlots(containerId, tabType) {
 
   // Guard a restored/stale active slot: must be unlocked AND populated, else
   // fall back to the primary (slot 0) so the highlight/presets are never wrong.
-  if (_activeSlot >= unlocked || !getMarketForSlot(_activeSlot)) _activeSlot = 0;
+  _activeSlot = _chosenSlot < unlocked && getMarketForSlot(_chosenSlot) ? _chosenSlot : 0;
   if (typeof noteActiveSlot === 'function') noteActiveSlot(_activeSlot);   // 3.5.26: labels, deal names and saved deals follow the region shown here
   if (typeof nameDefaultMarketOptions === 'function') nameDefaultMarketOptions();
 
@@ -3216,6 +3219,7 @@ window.addEventListener('storage', (e) => {
   if (e.key !== null && !/^(tier|primaryMarket|market_\d|slotChangeDates|marketSlotFrom_\d)$/.test(e.key)) return;
   clearTimeout(_slotStorageRender);
   _slotStorageRender = setTimeout(() => { renderAllSlots(); renderGuideMarketIntel(); }, 50);
+  document.querySelectorAll('.tier-badge').forEach(b => { b.textContent = getActiveTier().toUpperCase(); });
 });
 // Wave A1 (auth chip readiness): the boot promise is the proven completion
 // boundary — it resolves only after the initial getSession() settled, the auth

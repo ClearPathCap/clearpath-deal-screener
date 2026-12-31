@@ -491,7 +491,7 @@ reset(); signOut(); server['u-j'] = [{ id: 424242, name: 'old', type: 'ltr', ver
     setBrrrPreset: (id) => calls.push('brrr:' + id), setRentalPreset: (id) => calls.push('rental:' + id),
     updateRentRangeHint: (id) => calls.push('hint:' + id), updateRepairRangesForMarket: (id) => calls.push('repair:' + id),
   };
-  const srcT = 'let _activeSlot = 0;\n'
+  const srcT = 'let _activeSlot = 0, _chosenSlot = 0;\n'   // 3.5.27: the region chosen in this window
     + (mj.match(/\nconst staleSignature = [^\n]*\n/) || [''])[0]
     + (mj.match(/\nconst _presetMarket = [^\n]*\n/) || ['\nconst _presetMarket = {};\n'])[0]   // absent before T1: the checks fail, never crash
     + fnBody('renderMarketSlots') + '\nreturn { renderMarketSlots, staleSignature, _presetMarket };';

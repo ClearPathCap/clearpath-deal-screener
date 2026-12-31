@@ -1294,7 +1294,7 @@ body.uw-wide .uw-current{display:none}
 .brow{flex-wrap:wrap}
 /* 3.5.27 (owner phone walk 2026-12-31): a long label wraps inside its own column, so a short amount stays at the right edge
    instead of dropping to a line of its own; a long text value still takes the next line */
-.brow{column-gap:10px}.brow .bl{flex:1 1 55%;min-width:0}.brow .bv:empty{display:none}
+.brow{column-gap:10px}.brow .bl{flex:1 1 40%;min-width:0;overflow-wrap:break-word}.brow .bv:empty{display:none}
 
 /* Wave 2026-12-13: switch a deal to its market's benchmarks once the plan has the market (main.js dealMarketUseButton) */
 .dm-use{display:inline-block;background:none;border:0;padding:6px 0;margin-top:2px;color:var(--accent);font:inherit;font-size:12px;font-weight:700;cursor:pointer;text-align:left;min-height:32px}

@@ -29,11 +29,13 @@ const main = src('docs/src/js/main.js');
 { const store = new Map();
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   const a = main.indexOf('let _activeSlot = (() => {'), b = main.indexOf('  // Build 6 slot buttons using per-slot storage keys', a);
+  const fa = main.indexOf('function syncStaleWatch(type, result) {'), fin = 'const RESULTS_ID = {}, staleSignature = {}, formSignature = () => "s", setStaleUI = () => {}, clearStaleWatch = () => {}, CLEAR_RESULT = { page: () => {} };\n'
+    + main.slice(fa, main.indexOf('\n}', fa) + 2) + '\n';
   const open = async (n) => { const t = await import('../docs/src/js/tiers.js?w=' + n + '&f=.js');
     const p = new Function('localStorage', 'document', 'getUnlockedSlotCount', 'getMarketForSlot', 'noteActiveSlot', 'nameDefaultMarketOptions',
-      main.slice(a, b) + '\n}\nreturn { draw: () => { renderMarketSlots("flip-slots", "flip"); return getMarketForSlot(_activeSlot); }, tap: setActiveSlot };')(
-      globalThis.localStorage, { getElementById: () => ({}) }, t.getUnlockedSlotCount, t.getMarketForSlot, t.noteActiveSlot, () => {});
-    return { tap: p.tap, see: () => { const shown = p.draw(), says = t.getActiveMarketId(); return shown === says ? shown : shown + ' / ' + says; } }; };
+      fin + main.slice(a, b) + '\n}\nreturn { draw: () => { renderMarketSlots("flip-slots", "flip"); return getMarketForSlot(_activeSlot); }, tap: setActiveSlot, analyze: syncStaleWatch };')(
+      globalThis.localStorage, { getElementById: () => ({ style: {} }) }, t.getUnlockedSlotCount, t.getMarketForSlot, t.noteActiveSlot, () => {});
+    return { tap: p.tap, analyze: p.analyze, see: () => { const shown = p.draw(), says = t.getActiveMarketId(); return shown === says ? shown : shown + ' / ' + says; } }; };
   store.set('primaryMarket', 'charlotte-nc'); store.set('market_2', 'lake-murray-sc'); store.set('market_3', 'memphis-tn'); store.set('activeSlot', '2'); store.set('tier', 'pro');
   const A = await open(1), B = await open(2);
   ok(A.see() === 'memphis-tn' && B.see() === 'memphis-tn', 'L9 both windows start on Memphis');
@@ -41,6 +43,11 @@ const main = src('docs/src/js/main.js');
   store.set('tier', 'pro'); ok(A.see() === 'memphis-tn' && B.see() === 'memphis-tn', 'L11 the plan comes back: both return to Memphis (' + A.see() + ', ' + B.see() + ')');
   A.tap(1); ok(A.see() === 'lake-murray-sc' && B.see() === 'memphis-tn', 'L12 a tap in one window never moves the other');
   store.delete('tier'); A.see(); B.see(); B.tap(0); store.set('tier', 'pro'); ok(B.see() === 'charlotte-nc', 'L13 a region picked while the plan was down is the choice that stays');
+  // Recheck 21: analyze on the region shown while the choice is locked, then sign in: the finished result keeps its region.
+  store.set('activeSlot', '2'); store.delete('tier'); const C = await open(3); C.see(); C.analyze('page', null); store.set('tier', 'pro');
+  ok(C.see() === 'memphis-tn', 'L15 an analysis that did not finish changes nothing');
+  store.delete('tier'); C.see(); C.analyze('page', {}); store.set('tier', 'pro');
+  ok(C.see() === 'charlotte-nc' && store.get('activeSlot') === '2', 'L16 the region of a finished analysis stays when the plan arrives, and the stored choice is not rewritten (' + C.see() + ')');
   A.tap(2); store.delete('market_3'); ok(A.see() === 'charlotte-nc', 'L14 a chosen region that was emptied falls back to the first'); }
 console.log(`launch3527: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

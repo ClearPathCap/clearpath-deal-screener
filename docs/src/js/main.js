@@ -745,7 +745,8 @@ function clearStaleWatch(type) { staleSignature[type] = null; setStaleUI(type, f
 function syncStaleWatch(type, result) {
   const res = document.getElementById(RESULTS_ID[type]);
   const shown = !!result && !!res && res.style.display !== 'none';
-  if (shown) { staleSignature[type] = formSignature(type); setStaleUI(type, false); }
+  if (shown) { staleSignature[type] = formSignature(type); setStaleUI(type, false);
+    if (typeof _chosenSlot !== 'undefined') _chosenSlot = _activeSlot; }   // 3.5.27 (recheck 21): the region analyzed on is the choice, so signing in never swaps it under a finished result
   else { clearStaleWatch(type); CLEAR_RESULT[type](); }   // no rendered result → nothing saveable either
 }
 for (const [type, containerId] of Object.entries({ flip: 'page-flip', rental: 'rental-view-str', ltr: 'rental-view-ltr', brrr: 'rental-view-brrr' })) {
